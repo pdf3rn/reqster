@@ -766,6 +766,7 @@ mod tests {
             body: body.as_bytes().to_vec(),
             ttfb_ms: 10.0,
             total_ms: 42.0,
+            timing: None,
             sent: SentRequest { method: "GET".into(), url: "http://x/".into(), headers: vec![] },
         }
     }

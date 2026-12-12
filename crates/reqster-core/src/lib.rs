@@ -2,11 +2,13 @@
 //! colecciones JSON y cURL, WebSocket, gRPC y guardado. Lo usan tanto la app de escritorio como la CLI.
 
 pub mod actualizacion;
+pub mod arbol_json;
 pub mod bloque;
 pub mod buscar;
 pub mod codegen;
 pub mod curl;
 pub mod docs;
+pub mod errores;
 pub mod espacios;
 pub mod firmas;
 pub mod formato;
@@ -22,6 +24,7 @@ pub mod intercambio;
 pub mod script;
 pub mod sse;
 pub mod store;
+pub mod tiempos;
 pub mod tls;
 pub mod urlparts;
 pub mod vars;

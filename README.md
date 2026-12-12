@@ -93,13 +93,25 @@ Con el tema claro (se cambia con el botón de sol o luna arriba a la derecha):
 ![Generar código](docs/captura-generar-codigo.png)
 
 **Respuesta**
-- Estado, tiempo total, tiempo al primer byte, tamaño y versión HTTP.
+- Estado, tiempo total, tamaño y versión HTTP. Al tocar el tiempo se ve
+  cuánto tardó cada parte: búsqueda DNS, conexión TCP y TLS, espera del
+  servidor y descarga (o si se reutilizó una conexión abierta).
 - Cuerpo con formato y colores según su tipo: JSON, XML y HTML con sangría,
   y también JavaScript, CSS y YAML. Encabezados, cookies y la petición
   tal como salió (con las variables ya reemplazadas).
 - "Con formato" o "Tal cual": la respuesta se ve ordenada y con colores por
   defecto, y con un toque se ve el texto exacto que mandó el servidor. La
   elección se recuerda.
+- "Árbol" para respuestas JSON: se pliegan y despliegan los objetos y listas,
+  se filtra por clave o valor, y en cada fila se copia el valor o su ruta
+  (por ejemplo `usuarios[0].nombre`).
+- Buscar dentro de la respuesta con Ctrl+F o la lupa, con anterior y
+  siguiente.
+- La respuesta se puede ver abajo o al costado de la petición, con el botón
+  de la derecha de las pestañas. La elección se recuerda.
+- Los errores se explican en palabras simples, con qué revisar (servidor
+  apagado, dominio mal escrito, HTTPS en un puerto HTTP, certificado vencido
+  o de otro dominio, proxy, tiempo agotado), y el detalle técnico debajo.
 - Copiar o guardar la respuesta en un archivo. Las binarias se detectan.
 
 **WebSocket**

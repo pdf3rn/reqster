@@ -253,21 +253,139 @@ pub(crate) fn loading_state(text: &'static str, cx: &App) -> Div {
         .child(div().text_xs().text_color(muted).child(text))
 }
 
-/// Panel de error: título en rojo con su ícono y el detalle debajo.
-pub(crate) fn error_state(title: &'static str, detail: String, cx: &App) -> Div {
+/// Panel de error. Si el error es uno conocido, dice en palabras simples qué
+/// pasó y qué revisar, y deja el texto original como detalle técnico.
+/// `fallback` es el título cuando no se reconoce.
+pub(crate) fn error_state(fallback: &'static str, raw: String, cx: &App) -> Div {
     let theme = cx.theme();
+    let e = reqster_core::errores::explain(&raw, fallback);
+    let known = !e.hint.is_empty();
+    let copy_text = e.detail.clone();
     v_flex()
         .p_4()
-        .gap_1p5()
+        .gap_2()
+        .max_w(px(680.))
         .child(
             h_flex()
                 .gap_2()
                 .text_color(theme.danger)
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(Icon::new(IconName::CircleX).small())
-                .child(title),
+                .child(e.title),
         )
-        .child(div().pl_6().text_color(theme.foreground).child(detail))
+        .when(known, |d| d.child(div().pl_6().text_color(theme.foreground).child(e.hint)))
+        .child(
+            v_flex()
+                .pl_6()
+                .gap_1()
+                .when(known, |d| d.pt_1().child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(theme.muted_foreground).child("Detalle técnico")))
+                .child(
+                    div()
+                        .text_xs()
+                        .when(known, |d| d.text_color(theme.muted_foreground).font_family(theme.mono_font_family.clone()))
+                        .when(!known, |d| d.text_color(theme.foreground))
+                        .child(e.detail),
+                )
+                .child(
+                    h_flex().pt_1().child(
+                        boton("err-copy")
+                            .icon(IconName::Copy)
+                            .label("Copiar detalle")
+                            .xsmall()
+                            .ghost()
+                            .on_click(move |_, window, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(copy_text.clone()));
+                                window.push_notification("Detalle copiado.", cx);
+                            }),
+                    ),
+                ),
+        )
+}
+
+/// Duración legible: con un decimal si es menos de 10 ms.
+fn fmt_ms(ms: f64) -> String {
+    if ms < 10.0 { format!("{ms:.1} ms") } else { format!("{ms:.0} ms") }
+}
+
+/// Tiempo total de la respuesta. Si se midió por partes, al tocarlo se ve
+/// cuánto tardó cada una.
+pub(crate) fn timing_button(r: &reqster_core::ResponseData, cx: &App) -> AnyElement {
+    let total = r.total_ms;
+    let Some(t) = r.timing.clone() else {
+        return div().text_xs().text_color(cx.theme().muted_foreground).child(fmt_ms(total)).into_any_element();
+    };
+    let ttfb = r.ttfb_ms;
+    gpui_kit::component::popover::Popover::new("timing-pop")
+        .trigger(
+            boton("timing")
+                .icon(Lucide::Timer)
+                .label(fmt_ms(total))
+                .xsmall()
+                .ghost()
+                .tooltip("Ver cuánto tardó cada parte"),
+        )
+        .content(move |_, _, cx| {
+            let theme = cx.theme();
+            let muted = theme.muted_foreground;
+            let colors = [palette::teal(), palette::amber(), palette::blue(), palette::green()];
+            let phases = t.phases();
+            let scale = total.max(0.001);
+            let mut list = v_flex().gap_2();
+            let mut offset = 0.0;
+            let skip = if t.reused { 2 } else if t.dns_ms > 0.0 { 0 } else { 1 };
+            for (i, (name, ms)) in phases.iter().enumerate() {
+                let color = colors[(i + skip).min(3)];
+                let left = (offset / scale).clamp(0.0, 1.0) as f32;
+                let width = (ms / scale).clamp(0.0, 1.0 - left as f64) as f32;
+                offset += ms;
+                list = list.child(
+                    v_flex()
+                        .gap_1()
+                        .child(
+                            h_flex()
+                                .text_xs()
+                                .child(div().flex_1().text_color(theme.foreground).child(*name))
+                                .child(div().text_color(muted).child(fmt_ms(*ms))),
+                        )
+                        .child(
+                            div()
+                                .relative()
+                                .h(px(6.))
+                                .w_full()
+                                .rounded_full()
+                                .bg(theme.muted)
+                                .child(
+                                    div()
+                                        .absolute()
+                                        .top_0()
+                                        .bottom_0()
+                                        .left(relative(left))
+                                        .w(relative(width))
+                                        .min_w(px(3.))
+                                        .rounded_full()
+                                        .bg(color),
+                                ),
+                        ),
+                );
+            }
+            v_flex()
+                .w(px(300.))
+                .gap_3()
+                .child(
+                    h_flex()
+                        .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child("Tiempo de la petición"))
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(fmt_ms(total))),
+                )
+                .child(list)
+                .child(
+                    div().text_xs().text_color(muted).child(if t.reused {
+                        format!("Se usó una conexión ya abierta, sin buscar el dominio ni conectar de nuevo. Primer byte a los {}.", fmt_ms(ttfb))
+                    } else {
+                        format!("El primer byte llegó a los {}.", fmt_ms(ttfb))
+                    }),
+                )
+        })
+        .into_any_element()
 }
 
 /// Estado corto (200 OK, Conectado, 0 OK) en una pastilla de su color.
@@ -300,7 +418,7 @@ pub(crate) fn meta_line(items: Vec<String>, cx: &App) -> Div {
 /// Fila de datos arriba de cada respuesta: misma altura y alineación en
 /// HTTP, WebSocket y gRPC.
 pub(crate) fn stats_row() -> Div {
-    h_flex().min_h(px(28.)).gap_3().items_center()
+    h_flex().min_h(px(28.)).gap_x_3().gap_y_1().flex_wrap().items_center()
 }
 
 impl Render for Reqster {
@@ -798,7 +916,16 @@ impl Reqster {
             .child(self.render_tabstrip(cx))
             .child(self.render_request_line(cx))
             .child(
-                div().flex_1().min_h_0().child(
+                div().flex_1().min_h_0().child(if self.ws.settings.response_beside {
+                    h_resizable("req-resp-side")
+                        .child(
+                            resizable_panel()
+                                .size(px(480.))
+                                .size_range(px(320.)..px(1400.))
+                                .child(self.render_request_editor(window, cx)),
+                        )
+                        .child(resizable_panel().child(self.render_response(window, cx)))
+                } else {
                     v_resizable("req-resp")
                         .child(
                             resizable_panel()
@@ -806,8 +933,8 @@ impl Reqster {
                                 .size_range(px(120.)..px(900.))
                                 .child(self.render_request_editor(window, cx)),
                         )
-                        .child(resizable_panel().child(self.render_response(window, cx))),
-                ),
+                        .child(resizable_panel().child(self.render_response(window, cx)))
+                }),
             ),
         )
     }
@@ -817,13 +944,15 @@ impl Reqster {
         let n_tabs = self.tabs.len();
         let can_reopen = !self.closed_tabs.is_empty();
         let theme = cx.theme();
+        let beside = self.ws.settings.response_beside;
+        let border = theme.border;
         let mut strip = h_flex()
             .id("tabstrip")
-            .h(px(44.))
+            .flex_1()
+            .min_w_0()
+            .h_full()
             .px_2()
             .gap_1()
-            .border_b_1()
-            .border_color(theme.border)
             .overflow_x_scroll();
         for (ix, t) in self.tabs.iter().enumerate() {
             let selected = ix == self.active;
@@ -891,7 +1020,7 @@ impl Reqster {
                     ),
             );
         }
-        strip.child(
+        let strip = strip.child(
             div().px_1().child(
                 crate::ui::boton("tab-new")
                     .icon(IconName::Plus)
@@ -900,7 +1029,22 @@ impl Reqster {
                     .tooltip("Nueva pestaña (Ctrl+T)")
                     .on_click(cx.listener(|this, _, w, cx| this.new_tab(w, cx))),
             ),
-        )
+        );
+        h_flex()
+            .h(px(44.))
+            .border_b_1()
+            .border_color(border)
+            .child(strip)
+            .child(
+                div().flex_none().px_2().child(
+                    crate::ui::boton("layout-toggle")
+                        .icon(if beside { Lucide::PanelBottom } else { Lucide::PanelRight })
+                        .ghost()
+                        .small()
+                        .tooltip(if beside { "Ver la respuesta abajo" } else { "Ver la respuesta al costado" })
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_response_beside(cx))),
+                ),
+            )
     }
 
     fn render_request_line(&mut self, cx: &mut Cx) -> impl IntoElement {
@@ -1416,9 +1560,10 @@ impl Reqster {
 
     fn render_http_response(&mut self, _: &mut Window, cx: &mut Cx) -> impl IntoElement {
         let tests_view = (self.resp_section == 1).then(|| self.render_test_results(cx));
+        let tree_view = (self.resp_section == 0 && self.tree_view_active()).then(|| self.render_json_tree(cx)).flatten();
         let theme = cx.theme();
         let muted = theme.muted_foreground;
-        let shell = v_flex().size_full().border_t_1().border_color(theme.border).px_4().pt_3();
+        let shell = response_shell(self.ws.settings.response_beside, cx);
         let t = self.tab();
         if t.sending {
             return shell.child(
@@ -1477,16 +1622,13 @@ impl Reqster {
             .unwrap_or((0, 0, false));
         let example = t.example_view.clone();
         let is_http = t.req.kind == RequestKind::Http;
-        let meta = if example.is_some() {
-            vec![human_size(size)]
-        } else {
-            vec![
-                format!("{:.0} ms", r.total_ms),
-                format!("primer byte {:.0} ms", r.ttfb_ms),
-                human_size(size),
-                r.http_version.clone(),
-            ]
-        };
+        let timing = example.is_none().then(|| timing_button(r, cx));
+        let meta = if example.is_some() { vec![human_size(size)] } else { vec![human_size(size), r.http_version.clone()] };
+        let is_json = r.syntax() == "json";
+        let in_tree = tree_view.is_some();
+        let view_ix = if in_tree { 2 } else if pretty { 0 } else { 1 };
+        // Al costado hay menos lugar: los botones quedan solo con su ícono.
+        let compact = self.ws.settings.response_beside;
         let stats = stats_row()
             .child(status_pill(format!("{} {}", status, r.status_text), status_color(status)))
             .when_some(example, |el, name| el.child(status_pill(format!("Ejemplo · {name}"), palette::violet())))
@@ -1498,8 +1640,19 @@ impl Reqster {
                 };
                 el.child(status_pill(text, color))
             })
+            .when_some(timing, |el, t| el.child(t))
             .child(meta_line(meta, cx))
             .child(div().flex_1())
+            .when(!binary && self.resp_section == 0, |el| {
+                el.child(
+                    crate::ui::boton("resp-find")
+                        .icon(IconName::Search)
+                        .xsmall()
+                        .ghost()
+                        .tooltip(if in_tree { "Filtrar el árbol" } else { "Buscar en la respuesta (Ctrl+F)" })
+                        .on_click(cx.listener(|this, _, w, cx| this.open_response_search(w, cx))),
+                )
+            })
             .when(can_pretty && self.resp_section == 0, |el| {
                 el.child(
                     h_flex()
@@ -1512,19 +1665,31 @@ impl Reqster {
                                 .label("Con formato")
                                 .xsmall()
                                 .ghost()
-                                .selected(pretty)
+                                .selected(view_ix == 0)
                                 .tooltip("Ordenada y con colores")
-                                .on_click(cx.listener(|this, _, w, cx| this.set_pretty_response(true, w, cx))),
+                                .on_click(cx.listener(|this, _, w, cx| this.set_response_view(0, w, cx))),
                         )
                         .child(
                             crate::ui::boton("resp-raw")
                                 .label("Tal cual")
                                 .xsmall()
                                 .ghost()
-                                .selected(!pretty)
+                                .selected(view_ix == 1)
                                 .tooltip("El texto exacto que mandó el servidor")
-                                .on_click(cx.listener(|this, _, w, cx| this.set_pretty_response(false, w, cx))),
-                        ),
+                                .on_click(cx.listener(|this, _, w, cx| this.set_response_view(1, w, cx))),
+                        )
+                        .when(is_json, |el| {
+                            el.child(
+                                crate::ui::boton("resp-tree")
+                                    .icon(Lucide::ListTree)
+                                    .label("Árbol")
+                                    .xsmall()
+                                    .ghost()
+                                    .selected(view_ix == 2)
+                                    .tooltip("Plegar y desplegar los datos, y copiar valores o rutas")
+                                    .on_click(cx.listener(|this, _, w, cx| this.set_response_view(2, w, cx))),
+                            )
+                        }),
                 )
                 .child(div().w(px(8.)))
             })
@@ -1532,15 +1697,31 @@ impl Reqster {
                 el.child(
                     crate::ui::boton("save-example")
                         .icon(Lucide::BookmarkPlus)
-                        .label("Guardar como ejemplo")
+                        .when(!compact, |b| b.label("Guardar como ejemplo"))
                         .xsmall()
                         .ghost()
                         .tooltip("Guarda esta respuesta con la petición")
                         .on_click(cx.listener(|this, _, w, cx| this.open_name_dialog(NameDialog::SaveExample, w, cx))),
                 )
             })
-            .child(crate::ui::boton("copy-resp").icon(IconName::Copy).label("Copiar").xsmall().ghost().on_click(cx.listener(|this, _, w, cx| this.copy_response(w, cx))))
-            .child(crate::ui::boton("save-resp").icon(Lucide::Download).label("Guardar…").xsmall().ghost().on_click(cx.listener(|this, _, w, cx| this.save_response_file(w, cx))));
+            .child(
+                crate::ui::boton("copy-resp")
+                    .icon(IconName::Copy)
+                    .when(!compact, |b| b.label("Copiar"))
+                    .when(compact, |b| b.tooltip("Copiar la respuesta"))
+                    .xsmall()
+                    .ghost()
+                    .on_click(cx.listener(|this, _, w, cx| this.copy_response(w, cx))),
+            )
+            .child(
+                crate::ui::boton("save-resp")
+                    .icon(Lucide::Download)
+                    .when(!compact, |b| b.label("Guardar…"))
+                    .when(compact, |b| b.tooltip("Guardar la respuesta en un archivo"))
+                    .xsmall()
+                    .ghost()
+                    .on_click(cx.listener(|this, _, w, cx| this.save_response_file(w, cx))),
+            );
 
         let content: AnyElement = match self.resp_section {
             0 if binary => v_flex()
@@ -1550,6 +1731,7 @@ impl Reqster {
                 .child(format!("Respuesta binaria ({ctype}, {}).", human_size(size)))
                 .child("Usá Guardar… para escribirla en un archivo.")
                 .into_any_element(),
+            0 if in_tree => tree_view.unwrap_or_else(|| div().into_any_element()),
             0 => div()
                 .size_full()
                 .child(Editor::new(&self.resp_body).readonly(true).h(relative(1.)))
@@ -1616,8 +1798,25 @@ impl Reqster {
                     .child(itab(Lucide::Cookie, format!("Cookies ({n_cookies})")))
                     .child(itab(Lucide::FileOutput, "Petición enviada")),
             )
-            .child(div().id("resp-content").flex_1().min_h_0().pb_2().overflow_y_scrollbar().child(content))
+            .child(if in_tree && self.resp_section == 0 {
+                div().flex_1().min_h_0().pt_1().pb_2().child(content).into_any_element()
+            } else {
+                div().id("resp-content").flex_1().min_h_0().pb_2().overflow_y_scrollbar().child(content).into_any_element()
+            })
     }
+}
+
+/// Marco del panel de respuesta: con la línea divisoria arriba, o a la
+/// izquierda cuando la respuesta está al costado.
+pub(crate) fn response_shell(beside: bool, cx: &App) -> Div {
+    let border = cx.theme().border;
+    v_flex()
+        .size_full()
+        .when(beside, |d| d.border_l_1())
+        .when(!beside, |d| d.border_t_1())
+        .border_color(border)
+        .px_4()
+        .pt_3()
 }
 
 impl Reqster {

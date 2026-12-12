@@ -275,6 +275,11 @@ pub struct Reqster {
     pub palette_cache: std::cell::RefCell<crate::buscador_ui::PaletteCache>,
     /// Desplazamiento del árbol de colecciones.
     pub side_tree_scroll: UniformListScrollHandle,
+    /// Respuesta JSON vista como árbol (se arma al mostrarla).
+    pub jt: Option<crate::vista_json_ui::JsonTree>,
+    /// Filtro del árbol de la respuesta.
+    pub jt_filter: Entity<InputState>,
+    pub jt_scroll: UniformListScrollHandle,
     pub tree_cache: std::cell::RefCell<crate::arbol_ui::TreeCache>,
     /// Dónde caería lo que se arrastra en el árbol.
     pub drop_hint: Option<crate::arbol_ui::DropHint>,
@@ -359,6 +364,7 @@ impl Reqster {
             TextareaState::new(window, cx).rows(2).placeholder("Carpetas para los import (una por línea, opcional)")
         });
         let side_search = input(window, cx, "Buscar peticiones");
+        let jt_filter = input(window, cx, "Filtrar por clave o valor");
         let palette_input = input(window, cx, "Buscar peticiones por nombre, dirección o colección");
         let dlg_name = input(window, cx, "Nombre");
         let dlg_name2 = input(window, cx, "");
@@ -401,6 +407,12 @@ impl Reqster {
                 }
             }
             _ => {}
+        }));
+        subs.push(cx.subscribe_in(&jt_filter, window, |this, _, ev: &InputEvent, _window, cx| {
+            if let InputEvent::Change = ev {
+                this.jt_scroll.scroll_to_item(0, ScrollStrategy::Top);
+                cx.notify();
+            }
         }));
         subs.push(cx.subscribe_in(&side_search, window, |this, _, ev: &InputEvent, window, cx| match ev {
             InputEvent::Change => {
@@ -608,6 +620,9 @@ impl Reqster {
             palette_scroll: ScrollHandle::new(),
             palette_cache: Default::default(),
             side_tree_scroll: UniformListScrollHandle::new(),
+            jt: None,
+            jt_filter,
+            jt_scroll: UniformListScrollHandle::new(),
             tree_cache: Default::default(),
             drop_hint: None,
             _subs: subs,
@@ -683,6 +698,8 @@ impl Reqster {
     }
 
     pub fn show_response(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // El árbol se vuelve a armar con la respuesta nueva.
+        self.jt = None;
         let max = self.ws.settings.max_display_mb.max(1) * 1024 * 1024;
         if self.tab().req.kind == RequestKind::Grpc {
             let text = self.tab().grpc.as_ref().map(grpc_text).unwrap_or_default();
@@ -1205,6 +1222,13 @@ impl Reqster {
         self.ws.settings.pretty_response = on;
         self.persist();
         self.show_response(window, cx);
+        cx.notify();
+    }
+
+    /// Pone la respuesta al costado de la petición o abajo. Se recuerda.
+    pub fn toggle_response_beside(&mut self, cx: &mut Context<Self>) {
+        self.ws.settings.response_beside = !self.ws.settings.response_beside;
+        self.persist();
         cx.notify();
     }
 

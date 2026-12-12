@@ -75,6 +75,8 @@ fn make_client(
         .redirect(redirect)
         .connect_timeout(Duration::from_secs(settings.timeout_secs.clamp(1, 30)))
         .tls_danger_accept_invalid_certs(!settings.verify_tls)
+        .dns_resolver(crate::tiempos::TimedResolver)
+        .connector_layer(crate::tiempos::TimedConnect)
         .user_agent(concat!("Reqster/", env!("CARGO_PKG_VERSION")));
     if total_timeout && settings.timeout_secs > 0 {
         b = b.timeout(Duration::from_secs(settings.timeout_secs));
@@ -215,7 +217,8 @@ impl HttpClient {
         let rb = build_request(&client, &mut prepared)?;
 
         let mut start = Instant::now();
-        let mut resp = rb.send().await.map_err(|e| HttpError::Request(describe(&e)))?;
+        let (sent, mut probe) = crate::tiempos::measured(rb.send()).await;
+        let mut resp = sent.map_err(|e| HttpError::Request(describe(&e)))?;
         // Digest: el primer envío trae el desafío y se repite con la firma.
         if let Auth::Digest { username, password } = &auth {
             let challenge = (resp.status() == reqwest::StatusCode::UNAUTHORIZED)
@@ -249,7 +252,9 @@ impl HttpClient {
                 );
                 let rb = build_request(&client, &mut again)?;
                 start = Instant::now();
-                resp = rb.send().await.map_err(|e| HttpError::Request(describe(&e)))?;
+                let (sent, p) = crate::tiempos::measured(rb.send()).await;
+                probe = p;
+                resp = sent.map_err(|e| HttpError::Request(describe(&e)))?;
                 prepared = again;
             }
         }
@@ -290,6 +295,7 @@ impl HttpClient {
             body,
             ttfb_ms: ttfb.as_secs_f64() * 1000.0,
             total_ms: total.as_secs_f64() * 1000.0,
+            timing: Some(crate::tiempos::Timing::from_probe(&probe, ttfb, total, prepared.url.scheme() == "https")),
             sent: SentRequest {
                 method: prepared.method,
                 url: prepared.url.to_string(),
@@ -386,6 +392,9 @@ pub struct ResponseData {
     pub body: Vec<u8>,
     pub ttfb_ms: f64,
     pub total_ms: f64,
+    /// Cuánto tardó cada parte. `None` en ejemplos y respuestas viejas.
+    #[serde(default)]
+    pub timing: Option<crate::tiempos::Timing>,
     pub sent: SentRequest,
 }
 
@@ -424,6 +433,7 @@ impl ResponseData {
             body: ex.body.clone().into_bytes(),
             ttfb_ms: 0.0,
             total_ms: 0.0,
+            timing: None,
             sent: SentRequest {
                 method: req.method.as_str().to_string(),
                 url: req.url.clone(),

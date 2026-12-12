@@ -1158,6 +1158,10 @@ pub struct Settings {
     /// Certificados de cliente (TLS mutuo) por dominio.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub client_certs: Vec<ClientCert>,
+    /// Ver las respuestas JSON como árbol plegable.
+    pub json_tree: bool,
+    /// La respuesta a la derecha de la petición (si no, debajo).
+    pub response_beside: bool,
 }
 
 /// Certificado de cliente para un dominio: un par PEM (certificado y clave)
@@ -1242,6 +1246,8 @@ impl Default for Settings {
             code_lang: "curl".into(),
             check_updates: true,
             client_certs: Vec::new(),
+            json_tree: false,
+            response_beside: false,
         }
     }
 }

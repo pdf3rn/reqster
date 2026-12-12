@@ -39,7 +39,7 @@ pub fn expand_path(p: &str) -> std::path::PathBuf {
 }
 
 fn read(path: &str, what: &str) -> Result<Vec<u8>, String> {
-    std::fs::read(expand_path(path)).map_err(|e| format!("No se pudo leer {what} {}: {e}", path.trim()))
+    std::fs::read(expand_path(path)).map_err(|e| format!("No se pudo leer {what} {}", crate::errores::io_message(path, &e)))
 }
 
 /// Lee el certificado de cliente: un archivo PFX/P12 con su contraseña, o

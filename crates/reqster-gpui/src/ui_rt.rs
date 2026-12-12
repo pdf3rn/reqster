@@ -263,15 +263,23 @@ impl Reqster {
         } else {
             kv_list("ws-hs", handshake, cx).into_any_element()
         };
-        v_flex()
-            .size_full()
-            .border_t_1()
-            .border_color(theme.border)
-            .px_4()
-            .pt_3()
+        crate::ui::response_shell(self.ws.settings.response_beside, cx)
             .gap_1()
             .child(stats)
-            .when_some(failure, |d, e| d.child(div().text_color(theme.danger).child(e)))
+            .when_some(failure, |d, e| {
+                let ex = reqster_core::errores::explain(&e, "");
+                if ex.hint.is_empty() {
+                    d.child(div().text_color(theme.danger).child(e))
+                } else {
+                    d.child(
+                        v_flex()
+                            .gap_0p5()
+                            .child(div().text_color(theme.danger).font_weight(FontWeight::MEDIUM).child(ex.title))
+                            .child(div().text_xs().text_color(theme.foreground).child(ex.hint))
+                            .child(div().text_xs().text_color(muted).child(ex.detail)),
+                    )
+                }
+            })
             .child(tabs_shell(
                 "ws-resp-tabs",
                 section,
@@ -407,7 +415,7 @@ impl Reqster {
     pub fn render_grpc_response(&mut self, _: &mut Window, cx: &mut Cx) -> impl IntoElement {
         let theme = cx.theme().clone();
         let muted = theme.muted_foreground;
-        let shell = v_flex().size_full().border_t_1().border_color(theme.border).px_4().pt_3();
+        let shell = crate::ui::response_shell(self.ws.settings.response_beside, cx);
         let t = self.tab();
         let sending = t.sending;
         let Some(v) = &t.grpc else {
