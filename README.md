@@ -47,7 +47,10 @@ Con el tema claro (se cambia con el botón de sol o luna arriba a la derecha):
   método, dirección, encabezados, cuerpo y autorización. El aviso que aparece
   tiene un botón para deshacerlo. Si lo escribís a mano, se convierte al
   apretar Enter.
-- Buscador en la barra lateral (Ctrl+K): filtra por nombre, dirección o
+- Buscador rápido (Ctrl+K, o la caja de búsqueda de arriba): busca en todas
+  las colecciones por nombre, dirección, método, colección o carpeta, muestra
+  primero las usadas hace poco y se maneja con flechas y Enter.
+- Buscador en la barra lateral (Ctrl+Shift+K): filtra por nombre, dirección o
   método, sin importar mayúsculas ni acentos. Enter abre el primer resultado.
 - Menú con clic derecho en cada petición: abrir, renombrar, duplicar, copiar
   como cURL, mover a otra carpeta o colección y eliminar. Doble clic para
@@ -234,7 +237,8 @@ Atajos principales (Cmd en macOS):
 | Ctrl+T / Ctrl+W | Abrir / cerrar pestaña |
 | Ctrl+Shift+T | Volver a abrir la última pestaña cerrada |
 | Ctrl+Tab / Ctrl+Shift+Tab | Pestaña siguiente / anterior |
-| Ctrl+K | Buscar peticiones |
+| Ctrl+K o Ctrl+P | Buscador rápido: abrir cualquier petición del espacio |
+| Ctrl+Shift+K | Filtrar la barra lateral |
 | Ctrl+L | Ir a la dirección |
 | Ctrl+Shift+F | Dar formato al cuerpo (JSON, XML o HTML) |
 | Ctrl+Shift+C | Generar código de la petición |

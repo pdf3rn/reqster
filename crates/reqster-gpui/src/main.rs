@@ -1,6 +1,7 @@
 //! Reqster: cliente de APIs de escritorio hecho con GPUI (aceleración por GPU).
 
 mod app;
+mod buscador_ui;
 mod espacios_ui;
 mod kv;
 mod palette;
@@ -10,7 +11,7 @@ mod ui_help;
 mod ui_rt;
 
 use app::{
-    CloseTab, FocusSearch, FocusUrl, FormatBody, NewTab, NextTab, OpenSettings, PrevTab, ReopenTab, Reqster, SaveRequest,
+    CloseTab, FocusSearch, QuickSearch, FocusUrl, FormatBody, NewTab, NextTab, OpenSettings, PrevTab, ReopenTab, Reqster, SaveRequest,
     SendRequest, ShowCode, ShowShortcuts,
 };
 use gpui_kit::*;
@@ -21,7 +22,7 @@ gpui_kit::assets::icon_assets!(ExtraIcons, [
     Library, Clock, SlidersHorizontal, KeyRound, List, ListEnd, Braces, Cookie, FileOutput, FileCode, FileUp,
     Zap, Save, Trash, Pencil, CopyPlus, Download, Plug, Unplug, MessageSquare, MessagesSquare,
     BookmarkPlus, WandSparkles, Lock, LockOpen, Eraser, Radio, Keyboard, FolderInput, Terminal, ExternalLink, RotateCcw,
-    Layers, GitBranch, Cloud, CloudOff, CloudCheck, RefreshCw, Unlink
+    Layers, GitBranch, Cloud, CloudOff, CloudCheck, RefreshCw, Unlink, CornerDownLeft
 ]);
 
 /// Íconos básicos más los que agrega Reqster.
@@ -75,8 +76,12 @@ fn main() {
                 KeyBinding::new("ctrl-shift-tab", PrevTab, None),
                 KeyBinding::new("ctrl-pagedown", NextTab, None),
                 KeyBinding::new("ctrl-pageup", PrevTab, None),
-                KeyBinding::new("ctrl-k", FocusSearch, None),
-                KeyBinding::new("cmd-k", FocusSearch, None),
+                KeyBinding::new("ctrl-k", QuickSearch, None),
+                KeyBinding::new("cmd-k", QuickSearch, None),
+                KeyBinding::new("ctrl-p", QuickSearch, None),
+                KeyBinding::new("cmd-p", QuickSearch, None),
+                KeyBinding::new("ctrl-shift-k", FocusSearch, None),
+                KeyBinding::new("cmd-shift-k", FocusSearch, None),
                 KeyBinding::new("ctrl-l", FocusUrl, None),
                 KeyBinding::new("cmd-l", FocusUrl, None),
                 KeyBinding::new("ctrl-/", ShowShortcuts, None),

@@ -46,7 +46,8 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
     (
         "Colecciones",
         &[
-            ("Ctrl+K", "Buscar peticiones"),
+            ("Ctrl+K", "Buscar y abrir cualquier petición"),
+            ("Ctrl+Shift+K", "Filtrar la barra lateral"),
             ("Enter", "Abrir el primer resultado"),
             ("Doble clic", "Renombrar"),
             ("Clic derecho", "Mover, duplicar o copiar cURL"),

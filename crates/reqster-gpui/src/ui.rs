@@ -113,7 +113,7 @@ pub fn method_color(m: Method) -> Hsla {
     }
 }
 
-fn method_short(m: Method) -> &'static str {
+pub(crate) fn method_short(m: Method) -> &'static str {
     match m {
         Method::Delete => "DEL",
         Method::Options => "OPT",
@@ -316,6 +316,7 @@ impl Render for Reqster {
                 this.side_search.update(cx, |s, cx| s.focus(w, cx));
                 cx.notify();
             }))
+            .on_action(cx.listener(|this, _: &QuickSearch, w, cx| this.open_palette(w, cx)))
             .on_action(cx.listener(|this, _: &FocusUrl, w, cx| this.url.update(cx, |s, cx| s.focus(w, cx))))
             .on_action(cx.listener(|this, _: &ShowShortcuts, w, cx| this.open_shortcuts_dialog(w, cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, w, cx| this.open_settings_dialog(w, cx)))
@@ -387,7 +388,30 @@ impl Reqster {
                     .ghost()
                     .on_click(cx.listener(|this, _, w, cx| this.open_name_dialog(NameDialog::NewCollection, w, cx))),
             )
-            .child(div().flex_1())
+            .child(div().flex_1().min_w(px(12.)))
+            .child(
+                h_flex()
+                    .id("top-search")
+                    .w(px(300.))
+                    .flex_shrink(1.)
+                    .min_w(px(160.))
+                    .h(px(30.))
+                    .px_2p5()
+                    .gap_2()
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(cx.theme().border)
+                    .bg(cx.theme().secondary)
+                    .cursor_pointer()
+                    .hover(|s| s.border_color(cx.theme().muted_foreground.opacity(0.5)))
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .on_click(cx.listener(|this, _, w, cx| this.open_palette(w, cx)))
+                    .child(Icon::new(IconName::Search).small())
+                    .child(div().flex_1().truncate().child("Buscar peticiones"))
+                    .child(Kbd::label("Ctrl K")),
+            )
+            .child(div().flex_1().min_w(px(12.)))
             .child(
                 crate::ui::boton("top-env")
                     .icon(Lucide::Earth)

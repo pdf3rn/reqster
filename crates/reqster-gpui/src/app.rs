@@ -23,7 +23,7 @@ actions!(
     reqster,
     [
         SendRequest, SaveRequest, NewTab, CloseTab, ReopenTab, NextTab, PrevTab, FocusSearch, FocusUrl,
-        ShowShortcuts, OpenSettings, FormatBody, ShowCode
+        ShowShortcuts, OpenSettings, FormatBody, ShowCode, QuickSearch
     ]
 );
 
@@ -253,6 +253,10 @@ pub struct Reqster {
     /// Cuándo se guardó el último cambio (para esperar antes de sincronizar).
     pub changed_at: std::cell::Cell<std::time::Instant>,
     pub sync: crate::espacios_ui::SyncUi,
+    /// Buscador rápido (Ctrl+K).
+    pub palette_input: Entity<InputState>,
+    pub palette_sel: usize,
+    pub palette_scroll: ScrollHandle,
     _subs: Vec<Subscription>,
 }
 
@@ -329,6 +333,7 @@ impl Reqster {
             TextareaState::new(window, cx).rows(2).placeholder("Carpetas para los import (una por línea, opcional)")
         });
         let side_search = input(window, cx, "Buscar peticiones");
+        let palette_input = input(window, cx, "Buscar peticiones por nombre, dirección o colección");
         let dlg_name = input(window, cx, "Nombre");
         let dlg_name2 = input(window, cx, "");
         let dlg_text = cx.new(|cx| {
@@ -374,6 +379,18 @@ impl Reqster {
         subs.push(cx.subscribe_in(&side_search, window, |this, _, ev: &InputEvent, window, cx| match ev {
             InputEvent::Change => cx.notify(),
             InputEvent::PressEnter { .. } => this.open_first_match(window, cx),
+            _ => {}
+        }));
+        subs.push(cx.subscribe_in(&palette_input, window, |this, _, ev: &InputEvent, window, cx| match ev {
+            InputEvent::Change => {
+                this.palette_sel = 0;
+                this.palette_scroll.scroll_to_item(0);
+                cx.notify();
+            }
+            InputEvent::PressEnter { .. } => {
+                let ix = this.palette_sel;
+                this.open_palette_hit(ix, window, cx);
+            }
             _ => {}
         }));
         subs.push(cx.subscribe_in(&dlg_name, window, |this, _, ev: &InputEvent, window, cx| {
@@ -560,6 +577,9 @@ impl Reqster {
             espacios,
             changed_at: std::cell::Cell::new(std::time::Instant::now()),
             sync: Default::default(),
+            palette_input,
+            palette_sel: 0,
+            palette_scroll: ScrollHandle::new(),
             _subs: subs,
         };
         this.load_editors(window, cx);
