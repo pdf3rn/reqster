@@ -6584,6 +6584,7 @@ name = "reqster-gpui"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "embed-resource",
  "gpui-kit",
  "image",
  "reqster-core",

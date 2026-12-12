@@ -1,5 +1,8 @@
 //! Reqster: cliente de APIs de escritorio hecho con GPUI (aceleración por GPU).
 
+// En Windows, la versión release abre sin la consola negra detrás.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod app;
 mod arbol_ui;
 mod buscador_ui;

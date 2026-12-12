@@ -170,6 +170,35 @@ Con el tema claro (se cambia con el botón de sol o luna arriba a la derecha):
 
 **Terminal** (`reqster-cli`): mismas funciones de envío para scripts y CI.
 
+## Descargar
+
+En [Releases](https://github.com/pdf3rn/reqster/releases) hay versiones listas:
+
+- **Windows:** `Reqster-<versión>-windows-x86_64.zip` (trae `reqster.exe` y
+  `reqster-cli.exe`) o el `.exe` suelto.
+- **Debian, Ubuntu y derivadas:** `reqster_<versión>_amd64.deb`. Se instala con
+  `sudo apt install ./reqster_<versión>_amd64.deb` y deja Reqster en el menú.
+- **Cualquier Linux:** `Reqster-<versión>-x86_64.AppImage`. Se marca como
+  ejecutable (`chmod +x`) y se abre con doble clic.
+
+`SHA256SUMS.txt` tiene las sumas para verificar las descargas.
+
+### Publicar una versión nueva
+
+El flujo `.github/workflows/release.yml` compila para Windows y Linux en
+GitHub Actions. Al subir una etiqueta que empiece con `v` arma el `.zip`, el
+`.deb` y el AppImage y crea el release con todo adjunto:
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+Desde la pestaña Actions, con «Run workflow», compila lo mismo sin publicar
+nada: los archivos quedan como artefactos de esa ejecución. Para armar los
+paquetes de Linux en tu máquina: `packaging/linux/empaquetar.sh target/release
+0.2.0 dist` (el AppImage necesita `appimagetool`).
+
 ## Cómo compilar
 
 Requiere un Rust estable reciente (probado con 1.100; `rustup update stable`).
@@ -181,7 +210,7 @@ Vulkan (cualquier GPU moderna lo tiene):
 sudo apt install libxkbcommon-dev libxkbcommon-x11-dev libvulkan1 mesa-vulkan-drivers
 ```
 
-Probado en Linux. GPUI también corre en macOS y Windows, pero ahí todavía no lo probé.
+Se compila en Linux y Windows (ver el flujo de releases). GPUI también corre en macOS, pero ahí todavía no lo probé.
 
 ```bash
 cargo build --release

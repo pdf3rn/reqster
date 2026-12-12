@@ -8,6 +8,9 @@ license.workspace = true
 name = "reqster"
 path = "src/main.rs"
 
+[build-dependencies]
+embed-resource = "3"
+
 [dependencies]
 chrono = "0.4.46"
 reqster-core = { version = "0.1.0", path = "../reqster-core" }
