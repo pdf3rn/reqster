@@ -14,13 +14,23 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use reqster_core::{Item, Request, Workspace, count_requests, fold_text, request_matches};
+use reqster_core::{Item, Method, Request, RequestKind, Workspace, count_requests, fold_text, request_matches};
 use uuid::Uuid;
 
 use crate::app::*;
-use crate::ui::{NameDialog, act, req_badge};
+use crate::ui::{NameDialog, act};
 
 type Cx<'a> = Context<'a, Reqster>;
+
+fn kind_badge(kind: RequestKind, method: Method) -> (&'static str, Hsla) {
+    use crate::palette;
+    match kind {
+        RequestKind::WebSocket => ("WS", palette::cyan()),
+        RequestKind::Grpc => ("gRPC", palette::violet()),
+        RequestKind::Sse => ("SSE", palette::teal()),
+        RequestKind::Http => (crate::ui::method_short(method), crate::ui::method_color(method)),
+    }
+}
 
 /// Alto fijo de cada fila del árbol.
 const ROW_H: f32 = 30.;
@@ -29,7 +39,9 @@ const ROW_H: f32 = 30.;
 pub enum TreeRow {
     Coll { cid: Uuid, name: SharedString, count: usize, open: bool },
     Folder { cid: Uuid, fid: Uuid, name: SharedString, depth: usize, open: bool, scripts: bool },
-    Req { cid: Uuid, rid: Uuid, name: SharedString, badge: (&'static str, Hsla), depth: usize },
+    /// El método y el tipo se guardan sin color: el color depende del tema y
+    /// se calcula al dibujar.
+    Req { cid: Uuid, rid: Uuid, name: SharedString, method: Method, kind: RequestKind, depth: usize },
     /// Colección sin nada adentro.
     Empty,
 }
@@ -59,7 +71,8 @@ fn walk(
                         cid,
                         rid: r.id,
                         name: r.name.clone().into(),
-                        badge: req_badge(r),
+                        method: r.method,
+                        kind: r.kind,
                         depth,
                     });
                     n += 1;
@@ -292,7 +305,8 @@ impl Reqster {
                     })
                     .into_any_element()
             }
-            TreeRow::Req { cid, rid, name, badge, depth } => {
+            TreeRow::Req { cid, rid, name, method, kind, depth } => {
+                let badge = kind_badge(kind, method);
                 let t = self.tab();
                 let is_active = t.coll == Some(cid) && t.req.id == rid;
                 let v = view.clone();
@@ -352,7 +366,7 @@ impl Reqster {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use reqster_core::{Collection, Folder, Method};
+    use reqster_core::{Collection, Folder};
 
     fn ws() -> Workspace {
         let mut c = Collection::new("Tienda");

@@ -74,6 +74,40 @@ pub(crate) fn seg_control(
     row
 }
 
+/// Control segmentado solo con texto, del ancho de sus opciones. Se usa para
+/// elegir entre modos dentro de una pestaña (por ejemplo, el tipo de cuerpo).
+pub(crate) fn seg_text(
+    id: &'static str,
+    labels: &[&'static str],
+    selected: usize,
+    on_select: fn(&mut Reqster, usize, &mut Window, &mut Cx),
+    cx: &mut Cx,
+) -> impl IntoElement {
+    let theme = cx.theme();
+    let (bar, active_bg, active_fg, idle_fg, fg) =
+        (theme.tab_bar_segmented, theme.background, theme.tab_active_foreground, theme.muted_foreground, theme.foreground);
+    let mut row = h_flex().flex_none().p(px(2.)).gap(px(2.)).rounded(px(7.)).bg(bar);
+    for (ix, label) in labels.iter().enumerate() {
+        let on = ix == selected;
+        row = row.child(
+            h_flex()
+                .id((id, ix))
+                .h(px(22.))
+                .px(px(8.))
+                .justify_center()
+                .rounded(px(5.))
+                .text_xs()
+                .font_weight(if on { FontWeight::MEDIUM } else { FontWeight::NORMAL })
+                .text_color(if on { active_fg } else { idle_fg })
+                .when(on, |d| d.bg(active_bg).shadow_xs())
+                .when(!on, |d| d.cursor_pointer().hover(move |d| d.text_color(fg)))
+                .child(*label)
+                .on_click(cx.listener(move |this, _, w, cx| on_select(this, ix, w, cx))),
+        );
+    }
+    row
+}
+
 /// Botón con la mano como cursor, igual que en una página web. Los
 /// deshabilitados vuelven a la flecha con `.cursor_default()` después de
 /// `.disabled(..)`.
@@ -449,6 +483,8 @@ impl Reqster {
                     .on_click(cx.listener(|this, _, w, cx| this.open_vars_dialog(w, cx))),
             )
             .child(div().w(px(6.)))
+            .child(div().w(px(1.)).h(px(18.)).bg(cx.theme().border))
+            .child(div().w(px(6.)))
             .child(
                 crate::ui::boton("top-keys")
                     .icon(Lucide::Keyboard)
@@ -599,7 +635,7 @@ impl Reqster {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
         let active = self.ws.active_environment;
-        let mut list = v_flex().px_2().gap_1().pb_2();
+        let mut list = v_flex().px_3().gap_1().pb_2();
         list = list.child(
             h_flex()
                 .gap_2()
@@ -1041,7 +1077,7 @@ impl Reqster {
         v_flex()
             .px_4()
             .pt_4()
-            .pb_1()
+            .pb_2()
             .gap_1()
             .child(
                 h_flex()
@@ -1291,6 +1327,7 @@ impl Reqster {
             .label(AUTH_LABELS[current])
             .outline()
             .small()
+            .dropdown_caret(true)
             .dropdown_menu(move |mut menu, _, _| {
                 for (i, l) in AUTH_LABELS.iter().enumerate() {
                     menu = menu.item(
@@ -1356,26 +1393,29 @@ impl Reqster {
         let mode = body.mode;
         let lang = body.raw_lang;
         let muted = cx.theme().muted_foreground;
-        let mut modes = h_flex().w_full().gap_1().flex_wrap();
-        for m in BodyMode::ALL {
-            modes = modes.child(
-                crate::ui::boton(SharedString::from(format!("bm-{}", m.label())))
-                    .label(match m {
-                        BodyMode::None => "ninguno",
-                        other => other.label(),
-                    })
-                    .xsmall()
-                    .ghost()
-                    .selected(m == mode)
-                    .on_click(cx.listener(move |this, _, w, cx| this.set_body_mode(m, w, cx))),
-            );
-        }
+        let labels: Vec<&'static str> = BodyMode::ALL
+            .iter()
+            .map(|m| match m {
+                BodyMode::None => "Ninguno",
+                other => other.label(),
+            })
+            .collect();
+        let selected = BodyMode::ALL.iter().position(|m| *m == mode).unwrap_or(0);
+        let mut modes = h_flex().w_full().gap_2().items_center().child(seg_text(
+            "body-modes",
+            &labels,
+            selected,
+            |this, ix, w, cx| this.set_body_mode(BodyMode::ALL[ix], w, cx),
+            cx,
+        ));
         if mode == BodyMode::Raw {
-            modes = modes.child(div().w(px(8.))).child(
+            modes = modes.child(
                 crate::ui::boton("raw-lang")
                     .label(lang.label())
                     .xsmall()
                     .outline()
+                    .dropdown_caret(true)
+                    .tooltip("Tipo de contenido")
                     .dropdown_menu(move |mut menu, _, _| {
                         for l in RawLang::ALL {
                             menu = menu.item(
@@ -1706,7 +1746,7 @@ impl Reqster {
             );
         }
         if !ex.changes.is_empty() || !ex.warnings.is_empty() {
-            col = col.child(section("VARIABLES GUARDADAS"));
+            col = col.child(section("Variables guardadas"));
             let mut seen: Vec<(String, &'static str)> = Vec::new();
             for c in ex.changes.iter().rev() {
                 let key = (c.key.clone(), c.scope.label());
