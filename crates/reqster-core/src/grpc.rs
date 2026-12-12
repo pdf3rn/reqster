@@ -43,6 +43,8 @@ pub struct GrpcTarget {
     pub metadata: Vec<(String, String)>,
     /// Proxy de Ajustes (vacío = el del sistema).
     pub proxy: String,
+    /// Certificado de cliente que corresponde al servidor.
+    pub client_cert: Option<crate::model::ClientCert>,
 }
 
 impl GrpcTarget {
@@ -97,7 +99,9 @@ pub fn prepare(
     let (mut metadata, query) = header_pairs(req, auth, scope).map_err(|e| err(e.to_string()))?;
     // en gRPC no hay query: una API Key "en query" se manda como metadato
     metadata.extend(query);
+    let client_cert = if tls { crate::model::ClientCert::find(&settings.client_certs, &host, port).cloned() } else { None };
     Ok(GrpcTarget {
+        client_cert,
         host,
         port,
         tls,
@@ -129,9 +133,12 @@ pub async fn connect(target: &GrpcTarget) -> Result<Channel, GrpcError> {
         .user_agent(concat!("Reqster/", env!("CARGO_PKG_VERSION")))
         .map_err(|e| err(e.to_string()))?;
 
-    let tls = target
-        .tls
-        .then(|| tokio_rustls::TlsConnector::from(crate::tls::client_config(target.verify_tls, &[b"h2"])));
+    let tls = match target.tls {
+        true => Some(tokio_rustls::TlsConnector::from(
+            crate::tls::config_for(target.verify_tls, &[b"h2"], target.client_cert.as_ref()).map_err(err)?,
+        )),
+        false => None,
+    };
     let host = target.host.clone();
     let port = target.port;
     let proxy = target.proxy.clone();

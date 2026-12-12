@@ -362,7 +362,9 @@ impl Reqster {
                                     .item(PopupMenuItem::new("Nueva carpeta…").icon(Lucide::FolderPlus).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::NewFolder(cid), w, cx))))
                                     .separator()
                                     .item(PopupMenuItem::new("Ejecutar colección…").icon(IconName::Play).on_click(act(&v, move |this, w, cx| this.open_run_setup_dialog(cid, w, cx))))
+                                    .item(PopupMenuItem::new("Autorización de la colección…").icon(Lucide::KeyRound).on_click(act(&v, move |this, w, cx| this.open_auth_dialog(cid, None, w, cx))))
                                     .item(PopupMenuItem::new("Scripts de la colección…").icon(Lucide::CodeXml).on_click(act(&v, move |this, w, cx| this.open_scripts_dialog(cid, None, w, cx))))
+                                    .item(PopupMenuItem::new("Documentación…").icon(Lucide::BookOpenText).on_click(act(&v, move |this, w, cx| this.open_docs_dialog(cid, w, cx))))
                                     .item(PopupMenuItem::new("Variables de la colección…").icon(Lucide::Variable).on_click(act(&v, move |this, w, cx| this.open_env_dialog(EnvTarget::CollectionVars(cid), w, cx))))
                                     .separator()
                                     .item(PopupMenuItem::new("Renombrar…").icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::Rename(cid), w, cx))))
@@ -420,6 +422,7 @@ impl Reqster {
                     .context_menu(move |menu, w, cx| {
                         let menu = menu
                             .item(PopupMenuItem::new("Nueva petición").icon(IconName::Plus).on_click(act(&v, move |this, w, cx| this.add_request_to_folder(cid, fid, w, cx))))
+                            .item(PopupMenuItem::new("Autorización de la carpeta…").icon(Lucide::KeyRound).on_click(act(&v, move |this, w, cx| this.open_auth_dialog(cid, Some(fid), w, cx))))
                             .item(PopupMenuItem::new("Scripts de la carpeta…").icon(Lucide::CodeXml).on_click(act(&v, move |this, w, cx| this.open_scripts_dialog(cid, Some(fid), w, cx))))
                             .separator()
                             .item(PopupMenuItem::new("Renombrar…").icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::RenameFolder(cid, fid), w, cx))));

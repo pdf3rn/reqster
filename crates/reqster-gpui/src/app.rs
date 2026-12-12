@@ -89,6 +89,8 @@ pub struct Tab {
     // gRPC
     pub schema: SchemaState,
     pub grpc: Option<GrpcView>,
+    /// Nombre del ejemplo que se está mostrando en lugar de una respuesta real.
+    pub example_view: Option<String>,
 }
 
 impl Tab {
@@ -108,6 +110,7 @@ impl Tab {
             ws_handshake: Vec::new(),
             schema: SchemaState::Idle,
             grpc: None,
+            example_view: None,
         }
     }
 
@@ -216,6 +219,12 @@ pub struct Reqster {
     pub gql_vars: Entity<EditorState>,
     /// Un campo por cada dato de autorización (ver `AUTH_FIELD_LABELS`).
     pub auth_inputs: Vec<(&'static str, Entity<InputState>)>,
+    /// Colección o carpeta cuya autorización se edita en su diálogo.
+    pub auth_target: Option<crate::autorizacion_ui::AuthTarget>,
+    /// Formulario del diálogo de certificados de cliente (se crea al abrirlo).
+    pub cert_form: Option<crate::certificados_ui::CertForm>,
+    /// Esquemas de GraphQL leídos y el que usa el autocompletado.
+    pub gql: crate::graphql_ui::GqlState,
     /// Se está pidiendo un token de OAuth 2.0.
     pub oauth_busy: bool,
     pub resp_body: Entity<EditorState>,
@@ -228,6 +237,10 @@ pub struct Reqster {
     pub grpc_imports: Entity<TextareaState>,
     pub pre_script: Entity<EditorState>,
     pub test_script: Entity<EditorState>,
+    /// Descripción de la petición (Markdown), para la documentación.
+    pub req_desc: Entity<EditorState>,
+    /// Descripción de la colección en el diálogo de documentación.
+    pub dlg_md: Entity<EditorState>,
     /// 0 = script previo, 1 = pruebas.
     pub script_section: usize,
 
@@ -314,6 +327,13 @@ impl Reqster {
         let raw = editor(window, cx, "json");
         let binary = input(window, cx, "Ruta del archivo a enviar");
         let gql_query = editor(window, cx, "graphql");
+        let gql = crate::graphql_ui::GqlState::default();
+        {
+            let schema = gql.active.clone();
+            gql_query.update(cx, |s, _| {
+                s.lsp_mut().completion_provider = Some(std::rc::Rc::new(crate::graphql_ui::GqlCompletions { schema }));
+            });
+        }
         let gql_vars = editor(window, cx, "json");
         let auth_inputs = crate::autorizacion_ui::auth_inputs(window, cx);
         let resp_body = editor(window, cx, "json");
@@ -327,6 +347,8 @@ impl Reqster {
         let pre_script = editor(window, cx, "javascript");
         let test_script = editor(window, cx, "javascript");
         let dlg_pre = editor(window, cx, "javascript");
+        let req_desc = editor(window, cx, "markdown");
+        let dlg_md = editor(window, cx, "markdown");
         let dlg_test = editor(window, cx, "javascript");
         let dlg_rounds = input(window, cx, "1");
         let dlg_data = input(window, cx, "Archivo CSV o JSON (opcional)");
@@ -465,13 +487,13 @@ impl Reqster {
             subs.push(cx.subscribe(e, move |this, st, ev: &InputEvent, cx| {
                 if matches!(ev, InputEvent::Change) {
                     let v = st.read(cx).value().to_string();
-                    let tab = this.tab_mut();
-                    if let Some(f) = tab.req.auth.field_mut(id) {
-                        if *f != v {
+                    this.with_auth(|a| match a.field_mut(id) {
+                        Some(f) if *f != v => {
                             *f = v;
-                            tab.dirty = true;
+                            true
                         }
-                    }
+                        _ => false,
+                    });
                     cx.notify();
                 }
             }));
@@ -496,6 +518,7 @@ impl Reqster {
         subs.push(editor_sub(cx, &grpc_msg, |r, v| r.grpc.message = v));
         subs.push(editor_sub(cx, &pre_script, |r, v| r.scripts.pre_request = v));
         subs.push(editor_sub(cx, &test_script, |r, v| r.scripts.tests = v));
+        subs.push(editor_sub(cx, &req_desc, |r, v| r.description = v));
         let lines_sub = |cx: &mut Context<Self>,
                          e: &Entity<TextareaState>,
                          f: fn(&mut Request, Vec<String>)| {
@@ -543,8 +566,11 @@ impl Reqster {
             form,
             binary,
             gql_query,
+            gql,
             gql_vars,
             auth_inputs,
+            auth_target: None,
+            cert_form: None,
             oauth_busy: false,
             resp_body,
             code_view,
@@ -555,6 +581,8 @@ impl Reqster {
             grpc_imports,
             pre_script,
             test_script,
+            req_desc,
+            dlg_md,
             script_section: 1,
             dlg_name,
             dlg_name2,
@@ -630,6 +658,7 @@ impl Reqster {
         self.grpc_imports.update(cx, |s, cx| s.set_value(req.grpc.import_paths.join("\n"), window, cx));
         self.pre_script.update(cx, |s, cx| s.set_value(req.scripts.pre_request.clone(), window, cx));
         self.test_script.update(cx, |s, cx| s.set_value(req.scripts.tests.clone(), window, cx));
+        self.req_desc.update(cx, |s, cx| s.set_value(req.description.clone(), window, cx));
         // Mostrar primero el script que tenga algo (las pruebas si están los dos o ninguno).
         self.script_section = if !req.scripts.pre_request.trim().is_empty() && req.scripts.tests.trim().is_empty() { 0 } else { 1 };
         self.show_response(window, cx);
@@ -1091,6 +1120,7 @@ impl Reqster {
         let t = &mut self.tabs[ix];
         t.sending = false;
         t.job = None;
+        t.example_view = None;
         t.response = Some(outcome);
         if ix == self.active {
             self.show_response(window, cx);

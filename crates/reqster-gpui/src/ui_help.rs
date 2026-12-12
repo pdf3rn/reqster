@@ -30,6 +30,7 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("Ctrl+L", "Ir a la dirección"),
             ("Ctrl+Shift+F", "Dar formato al cuerpo (JSON, XML o HTML)"),
             ("Ctrl+Shift+C", "Generar código de la petición"),
+            ("Ctrl+Espacio", "Sugerencias en una consulta GraphQL"),
         ],
     ),
     (

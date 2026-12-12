@@ -170,7 +170,7 @@ pub(crate) fn grpc_code_color(code: i32) -> Hsla {
     if code == 0 { palette::green() } else { palette::red() }
 }
 
-fn status_color(s: u16) -> Hsla {
+pub(crate) fn status_color(s: u16) -> Hsla {
     match s {
         200..=299 => palette::green(),
         300..=399 => palette::blue(),
@@ -195,7 +195,7 @@ pub(crate) fn field_label(text: &'static str, cx: &App) -> Div {
 
 /// Panel vacío: ícono, título, una pista y, si corresponde, el atajo.
 pub(crate) fn empty_state(
-    icon: IconName,
+    icon: impl Into<Icon>,
     title: &'static str,
     hint: impl Into<SharedString>,
     shortcut: Option<&'static str>,
@@ -307,6 +307,11 @@ impl Render for Reqster {
     fn render(&mut self, window: &mut Window, cx: &mut Cx) -> impl IntoElement {
         if let Some(n) = self.startup_notice.take() {
             window.push_notification(n, cx);
+        }
+        // Si el diálogo de autorización se cerró por otro camino, los campos
+        // vuelven a la petición.
+        if self.auth_target.is_some() && !window.has_active_dialog(cx) {
+            cx.defer_in(window, |this, w, cx| this.end_auth_edit(w, cx));
         }
         let theme = cx.theme();
         let canvas = theme.sidebar;
@@ -1172,6 +1177,11 @@ impl Reqster {
         let count = |label: &str, n: usize| if n > 0 { format!("{label} ({n})") } else { label.to_string() };
         let body_label = if req.body.mode == BodyMode::None { "Cuerpo".to_string() } else { format!("Cuerpo · {}", req.body.mode.label()) };
         let n_scripts = [&req.scripts.pre_request, &req.scripts.tests].iter().filter(|s| !s.trim().is_empty()).count();
+        let n_examples = req.examples.len();
+        let with_examples = req.kind == RequestKind::Http;
+        if !with_examples && self.req_section > 4 {
+            self.req_section = 0;
+        }
         let content: AnyElement = match self.req_section {
             0 if has_path_vars => {
                 let muted = cx.theme().muted_foreground;
@@ -1196,10 +1206,11 @@ impl Reqster {
                     .into_any_element()
             }
             0 => self.params.clone().into_any_element(),
-            1 => self.render_auth_panel(cx).into_any_element(),
+            1 => self.render_request_auth(cx),
             2 => self.headers.clone().into_any_element(),
             3 => self.render_body(cx).into_any_element(),
-            _ => self.render_scripts(cx).into_any_element(),
+            4 => self.render_scripts(cx).into_any_element(),
+            _ => self.render_docs_tab(cx),
         };
         let body: AnyElement = if self.req_section == 4 {
             div().id("req-content").flex_1().min_h_0().py_2().child(content).into_any_element()
@@ -1229,7 +1240,8 @@ impl Reqster {
                     .child(itab(Lucide::KeyRound, "Autorización"))
                     .child(itab(Lucide::List, count("Encabezados", n_headers)))
                     .child(itab(Lucide::Braces, body_label))
-                    .child(itab(Lucide::CodeXml, count("Scripts", n_scripts))),
+                    .child(itab(Lucide::CodeXml, count("Scripts", n_scripts)))
+                    .when(with_examples, |b| b.child(itab(Lucide::BookOpenText, count("Docs", n_examples)))),
             )
             .child(body)
     }
@@ -1382,6 +1394,7 @@ impl Reqster {
                 .into_any_element(),
             BodyMode::GraphQl => v_flex()
                 .gap_1()
+                .child(self.render_gql_schema_bar(cx))
                 .child(field_label("Consulta", cx))
                 .child(Editor::new(&self.gql_query).h(px(160.)))
                 .child(field_label("Variables (JSON)", cx))
@@ -1462,8 +1475,21 @@ impl Reqster {
             .as_ref()
             .map(|e| (e.passed(), e.failed(), e.test_results().next().is_some() || e.script_errors().next().is_some()))
             .unwrap_or((0, 0, false));
+        let example = t.example_view.clone();
+        let is_http = t.req.kind == RequestKind::Http;
+        let meta = if example.is_some() {
+            vec![human_size(size)]
+        } else {
+            vec![
+                format!("{:.0} ms", r.total_ms),
+                format!("primer byte {:.0} ms", r.ttfb_ms),
+                human_size(size),
+                r.http_version.clone(),
+            ]
+        };
         let stats = stats_row()
             .child(status_pill(format!("{} {}", status, r.status_text), status_color(status)))
+            .when_some(example, |el, name| el.child(status_pill(format!("Ejemplo · {name}"), palette::violet())))
             .when(has_tests, |el| {
                 let (text, color) = if t_fail == 0 {
                     (format!("{t_pass} de {t_pass} pruebas bien"), palette::green())
@@ -1472,15 +1498,7 @@ impl Reqster {
                 };
                 el.child(status_pill(text, color))
             })
-            .child(meta_line(
-                vec![
-                    format!("{:.0} ms", r.total_ms),
-                    format!("primer byte {:.0} ms", r.ttfb_ms),
-                    human_size(size),
-                    r.http_version.clone(),
-                ],
-                cx,
-            ))
+            .child(meta_line(meta, cx))
             .child(div().flex_1())
             .when(can_pretty && self.resp_section == 0, |el| {
                 el.child(
@@ -1509,6 +1527,17 @@ impl Reqster {
                         ),
                 )
                 .child(div().w(px(8.)))
+            })
+            .when(is_http && !binary && t.example_view.is_none(), |el| {
+                el.child(
+                    crate::ui::boton("save-example")
+                        .icon(Lucide::BookmarkPlus)
+                        .label("Guardar como ejemplo")
+                        .xsmall()
+                        .ghost()
+                        .tooltip("Guarda esta respuesta con la petición")
+                        .on_click(cx.listener(|this, _, w, cx| this.open_name_dialog(NameDialog::SaveExample, w, cx))),
+                )
             })
             .child(crate::ui::boton("copy-resp").icon(IconName::Copy).label("Copiar").xsmall().ghost().on_click(cx.listener(|this, _, w, cx| this.copy_response(w, cx))))
             .child(crate::ui::boton("save-resp").icon(Lucide::Download).label("Guardar…").xsmall().ghost().on_click(cx.listener(|this, _, w, cx| this.save_response_file(w, cx))));
@@ -1758,6 +1787,9 @@ pub enum NameDialog {
     RenameFolder(Uuid, Uuid),
     /// Petición guardada en una colección: (colección, petición).
     RenameItem(Uuid, Uuid),
+    /// Guardar la respuesta actual como ejemplo de la petición.
+    SaveExample,
+    RenameExample(Uuid),
 }
 
 pub(crate) fn footer(view: &WeakEntity<Reqster>, ok: &'static str, f: impl Fn(&mut Reqster, &mut Window, &mut Context<Reqster>) -> bool + 'static) -> impl IntoElement {
@@ -1823,6 +1855,11 @@ impl Reqster {
                 "Renombrar carpeta",
                 self.ws.collection(cid).and_then(|c| c.find(fid)).map(|i| i.name().to_string()).unwrap_or_default(),
             ),
+            NameDialog::SaveExample => ("Guardar como ejemplo", self.example_default_name()),
+            NameDialog::RenameExample(id) => (
+                "Renombrar ejemplo",
+                self.tab().req.examples.iter().find(|e| e.id == id).map(|e| e.name.clone()).unwrap_or_default(),
+            ),
         };
         self.dlg_name.update(cx, |s, cx| {
             s.set_value(current, window, cx);
@@ -1830,9 +1867,11 @@ impl Reqster {
         });
         let view = cx.entity().downgrade();
         let name = self.dlg_name.clone();
-        let accept: EnterAction = Rc::new(move |this: &mut Reqster, _: &mut Window, cx: &mut Context<Reqster>| {
+        let accept: EnterAction = Rc::new(move |this: &mut Reqster, w: &mut Window, cx: &mut Context<Reqster>| {
             let n = this.dlg_name.read(cx).value().to_string();
             match kind {
+                NameDialog::SaveExample => this.save_example(n, w, cx),
+                NameDialog::RenameExample(id) => this.rename_example(id, n, cx),
                 NameDialog::NewCollection => this.new_collection(n, cx),
                 NameDialog::Rename(id) => this.rename_collection(id, n, cx),
                 NameDialog::NewFolder(cid) => {
@@ -2067,6 +2106,7 @@ impl Reqster {
                 let t = this.read(cx);
                 (t.dlg_flag_a, t.dlg_flag_b, t.dlg_flag_c)
             };
+            let n_certs = this.read(cx).ws.settings.client_certs.len();
             let data = reqster_core::store::data_dir();
             d.title("Ajustes")
                 .w(px(480.))
@@ -2077,6 +2117,21 @@ impl Reqster {
                         .child(Input::new(&timeout))
                         .child(field_label("Proxy (vacío usa el del sistema)", cx))
                         .child(Input::new(&proxy))
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .py_1()
+                                .child(field_label("Certificados de cliente (mTLS)", cx))
+                                .child(div().flex_1())
+                                .child(
+                                    crate::ui::boton("set-certs")
+                                        .icon(Lucide::FileKey)
+                                        .label(if n_certs > 0 { format!("Administrar ({n_certs})") } else { "Agregar…".to_string() })
+                                        .xsmall()
+                                        .outline()
+                                        .on_click(act(&view, |this, w, cx| this.open_certs_dialog(w, cx))),
+                                ),
+                        )
                         .child(
                             Checkbox::new("set-verify")
                                 .cursor_pointer()

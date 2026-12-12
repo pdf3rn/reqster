@@ -7,7 +7,11 @@ mod app;
 mod arbol_ui;
 mod autorizacion_ui;
 mod buscador_ui;
+mod certificados_ui;
+mod docs_ui;
+mod ejemplos_ui;
 mod espacios_ui;
+mod graphql_ui;
 mod kv;
 mod palette;
 mod realtime;
@@ -27,7 +31,7 @@ gpui_kit::assets::icon_assets!(ExtraIcons, [
     Library, Clock, SlidersHorizontal, KeyRound, List, ListEnd, Braces, Cookie, FileOutput, FileCode, FileUp,
     Zap, Save, Trash, Pencil, CopyPlus, Download, Plug, Unplug, MessageSquare, MessagesSquare,
     BookmarkPlus, WandSparkles, Lock, LockOpen, Eraser, Radio, Keyboard, FolderInput, Terminal, ExternalLink, RotateCcw,
-    Layers, GitBranch, Cloud, CloudOff, CloudCheck, RefreshCw, Unlink, CornerDownLeft
+    Layers, GitBranch, Cloud, CloudOff, CloudCheck, RefreshCw, Unlink, CornerDownLeft, BookOpenText, Inbox, FileKey, FileText
 ]);
 
 /// Íconos básicos más los que agrega Reqster.
@@ -94,6 +98,7 @@ fn main() {
                 KeyBinding::new("f1", ShowShortcuts, None),
                 KeyBinding::new("ctrl-,", OpenSettings, None),
                 KeyBinding::new("cmd-,", OpenSettings, None),
+                KeyBinding::new("ctrl-space", gpui_kit::component::input::ShowCompletions, Some("Input && mode == editor")),
                 KeyBinding::new("ctrl-shift-f", FormatBody, None),
                 KeyBinding::new("cmd-shift-f", FormatBody, None),
                 KeyBinding::new("ctrl-shift-c", ShowCode, None),

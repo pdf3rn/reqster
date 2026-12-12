@@ -21,6 +21,14 @@ use crate::ui::{act, field_label};
 
 type Cx<'a> = Context<'a, Reqster>;
 
+/// Autorización de una colección o carpeta que se está editando en su
+/// diálogo. Mientras existe, el panel y sus campos trabajan sobre ella.
+pub struct AuthTarget {
+    pub cid: uuid::Uuid,
+    pub folder: Option<uuid::Uuid>,
+    pub auth: Auth,
+}
+
 /// Nombres del menú de tipos, en el orden de `auth_index`.
 const AUTH_LABELS: [&str; 8] = [
     "Heredar del padre",
@@ -120,13 +128,37 @@ fn vencimiento(exp: Option<i64>) -> String {
 }
 
 impl Reqster {
+    /// Autorización que muestran los campos: la del diálogo abierto o la de la pestaña.
+    pub(crate) fn cur_auth(&self) -> &Auth {
+        match &self.auth_target {
+            Some(t) => &t.auth,
+            None => &self.tab().req.auth,
+        }
+    }
+
+    /// Cambia la autorización que muestran los campos. `f` devuelve si
+    /// hubo un cambio, para marcar la pestaña como modificada.
+    pub(crate) fn with_auth(&mut self, f: impl FnOnce(&mut Auth) -> bool) {
+        match &mut self.auth_target {
+            Some(t) => {
+                f(&mut t.auth);
+            }
+            None => {
+                let t = self.tab_mut();
+                if f(&mut t.req.auth) {
+                    t.dirty = true;
+                }
+            }
+        }
+    }
+
     fn auth_input(&self, id: &str) -> Entity<InputState> {
         self.auth_inputs.iter().find(|(i, _)| *i == id).map(|(_, e)| e.clone()).expect("campo de autorización")
     }
 
     /// Copia los datos de la autorización de la pestaña a los campos.
     pub fn load_auth_editors(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let auth = self.tab().req.auth.clone();
+        let auth = self.cur_auth().clone();
         let fields = auth.text_fields();
         for (id, e) in self.auth_inputs.clone() {
             let v = fields.iter().find(|(i, _)| *i == id).map(|(_, v)| v.to_string()).unwrap_or_default();
@@ -155,7 +187,7 @@ impl Reqster {
                 session_token: String::new(),
             },
         };
-        if std::mem::discriminant(&auth) == std::mem::discriminant(&self.tab().req.auth) {
+        if std::mem::discriminant(&auth) == std::mem::discriminant(self.cur_auth()) {
             return;
         }
         for (id, e) in &self.auth_inputs {
@@ -166,28 +198,33 @@ impl Reqster {
                 }
             }
         }
-        let t = self.tab_mut();
-        t.req.auth = auth;
-        t.dirty = true;
+        self.with_auth(|a| {
+            *a = auth;
+            true
+        });
         self.load_auth_editors(window, cx);
         cx.notify();
     }
 
     pub fn set_apikey_location(&mut self, loc: ApiKeyLocation, cx: &mut Context<Self>) {
-        let t = self.tab_mut();
-        if let Auth::ApiKey { location, .. } = &mut t.req.auth {
-            *location = loc;
-            t.dirty = true;
-        }
+        self.with_auth(|a| match a {
+            Auth::ApiKey { location, .. } => {
+                *location = loc;
+                true
+            }
+            _ => false,
+        });
         cx.notify();
     }
 
     fn edit_oauth(&mut self, f: impl FnOnce(&mut OAuth2), cx: &mut Context<Self>) {
-        let t = self.tab_mut();
-        if let Auth::OAuth2(o) = &mut t.req.auth {
-            f(o);
-            t.dirty = true;
-        }
+        self.with_auth(|a| match a {
+            Auth::OAuth2(o) => {
+                f(o);
+                true
+            }
+            _ => false,
+        });
         cx.notify();
     }
 
@@ -202,6 +239,17 @@ impl Reqster {
     /// Configuración de OAuth 2.0 que vale para esta pestaña: la propia o la
     /// heredada, con su alcance de variables.
     fn oauth_config(&self) -> Option<(OAuth2, bool, VarScope)> {
+        if let Some(t) = &self.auth_target {
+            let auth = match &t.auth {
+                Auth::Inherit => self.parent_auth_of_target(t)?,
+                a => a.clone(),
+            };
+            let own = matches!(t.auth, Auth::OAuth2(_));
+            return match auth {
+                Auth::OAuth2(o) => Some((o, own, self.scope(Some(t.cid)))),
+                _ => None,
+            };
+        }
         let t = self.tab();
         let own = matches!(t.req.auth, Auth::OAuth2(_));
         match self.effective_auth_for(&t.req, t.coll) {
@@ -220,6 +268,8 @@ impl Reqster {
             return;
         };
         let uid = self.tab().uid;
+        // Diálogo de colección o carpeta: el token va a su autorización.
+        let target = self.auth_target.as_ref().map(|t| (t.cid, t.folder));
         let client = self.client.clone();
         let (tx, rx) = tokio::sync::oneshot::channel();
         let interactive = !refresh && !cfg.grant.is_automatic();
@@ -242,6 +292,20 @@ impl Reqster {
                 this.oauth_busy = false;
                 match res {
                     Ok(Ok(tok)) => {
+                        if own && target.is_some() {
+                            match &mut this.auth_target {
+                                Some(t) if Some((t.cid, t.folder)) == target => {
+                                    if let Auth::OAuth2(o) = &mut t.auth {
+                                        oauth2::store(o, &tok);
+                                    }
+                                    this.load_auth_editors(window, cx);
+                                    window.push_notification("Token obtenido. Tocá Guardar para conservarlo.", cx);
+                                }
+                                _ => window.push_notification("Token obtenido (vale mientras la app está abierta).", cx),
+                            }
+                            cx.notify();
+                            return;
+                        }
                         if own {
                             if let Some(t) = this.tabs.iter_mut().find(|t| t.uid == uid) {
                                 if let Auth::OAuth2(o) = &mut t.req.auth {
@@ -270,7 +334,11 @@ impl Reqster {
     }
 
     fn clear_oauth_token(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let scope = self.scope(self.tab().coll);
+        let coll = match &self.auth_target {
+            Some(t) => Some(t.cid),
+            None => self.tab().coll,
+        };
+        let scope = self.scope(coll);
         self.edit_oauth(
             |o| {
                 oauth2::forget(o, &scope);
@@ -297,15 +365,42 @@ impl Reqster {
         h_flex().gap_3().items_start().child(self.field(a, cx)).child(self.field(b, cx))
     }
 
+    /// Autorización que hereda la carpeta del diálogo (None para la colección).
+    fn parent_auth_of_target(&self, t: &AuthTarget) -> Option<Auth> {
+        let fid = t.folder?;
+        self.ws.collection(t.cid).map(|c| c.parent_auth(fid))
+    }
+
+    /// Pestaña Autorización de la petición. Mientras el diálogo de una
+    /// colección o carpeta está abierto, los campos son de ese diálogo.
+    pub(crate) fn render_request_auth(&mut self, cx: &mut Cx) -> AnyElement {
+        if self.auth_target.is_some() {
+            return div()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child("Editando la autorización de una colección o carpeta.")
+                .into_any_element();
+        }
+        self.render_auth_panel(cx).into_any_element()
+    }
+
     pub(crate) fn render_auth_panel(&mut self, cx: &mut Cx) -> impl IntoElement {
         let view = cx.entity().downgrade();
-        let (auth, coll, rid) = {
-            let t = self.tab();
-            (t.req.auth.clone(), t.coll, t.req.id)
+        let view2 = view.clone();
+        let editing = self.auth_target.as_ref().map(|t| (t.cid, t.folder));
+        let auth = self.cur_auth().clone();
+        let (parent, parent_from) = match &self.auth_target {
+            Some(t) => (self.parent_auth_of_target(t).unwrap_or(Auth::None), None),
+            None => {
+                let (coll, rid) = (self.tab().coll, self.tab().req.id);
+                let parent = coll.and_then(|c| self.ws.collection(c)).map(|c| c.parent_auth(rid)).unwrap_or(Auth::None);
+                (parent, coll.and_then(|c| self.auth_source(c, rid)))
+            }
         };
+        // La colección no tiene de quién heredar.
+        let is_collection = matches!(editing, Some((_, None)));
         let current = auth_index(&auth);
         let muted = cx.theme().muted_foreground;
-        let parent = coll.and_then(|c| self.ws.collection(c)).map(|c| c.parent_auth(rid)).unwrap_or(Auth::None);
         let picker = crate::ui::boton("auth-kind")
             .label(AUTH_LABELS[current])
             .outline()
@@ -313,6 +408,9 @@ impl Reqster {
             .dropdown_caret(true)
             .dropdown_menu(move |mut menu, _, _| {
                 for (i, l) in AUTH_LABELS.iter().enumerate() {
+                    if i == 0 && is_collection {
+                        continue;
+                    }
                     if i == 5 {
                         menu = menu.separator();
                     }
@@ -327,7 +425,22 @@ impl Reqster {
         let note = |t: String| div().text_sm().text_color(muted).child(t);
         let body = match &auth {
             Auth::Inherit => {
-                let mut col = v_flex().gap_3().child(note(format!("Se usa la del padre: {}.", parent.label())));
+                let text = match &parent_from {
+                    Some((name, _)) => format!("Se usa la de «{name}»: {}.", parent.label()),
+                    None => format!("Se usa la del padre: {}.", parent.label()),
+                };
+                let mut row = h_flex().gap_3().child(note(text));
+                if let Some((_, (cid, fid))) = parent_from.clone() {
+                    row = row.child(
+                        crate::ui::boton("auth-edit-parent")
+                            .label("Editar")
+                            .icon(Lucide::Pencil)
+                            .xsmall()
+                            .outline()
+                            .on_click(act(&view2, move |this, w, cx| this.open_auth_dialog(cid, fid, w, cx))),
+                    );
+                }
+                let mut col = v_flex().gap_3().child(row);
                 if let Auth::OAuth2(o) = &parent {
                     if !o.grant.is_automatic() {
                         col = col.child(
@@ -339,7 +452,15 @@ impl Reqster {
                 }
                 col.into_any_element()
             }
-            Auth::None => note("Esta petición no envía autenticación.".into()).into_any_element(),
+            Auth::None => note(
+                match editing {
+                    Some((_, None)) => "Las peticiones de la colección no envían autenticación, salvo las que definan la suya.",
+                    Some(_) => "Las peticiones de esta carpeta no envían autenticación, salvo las que definan la suya.",
+                    None => "Esta petición no envía autenticación.",
+                }
+                .into(),
+            )
+            .into_any_element(),
             Auth::Bearer { .. } => v_flex()
                 .gap_3()
                 .child(self.field("token", cx))
@@ -518,5 +639,124 @@ impl Reqster {
                     }),
             );
         col.child(token_box)
+    }
+}
+
+impl Reqster {
+    /// Colección o carpeta de donde sale la autorización heredada de una
+    /// petición: su nombre y (colección, carpeta).
+    fn auth_source(&self, cid: uuid::Uuid, rid: uuid::Uuid) -> Option<(String, (uuid::Uuid, Option<uuid::Uuid>))> {
+        let c = self.ws.collection(cid)?;
+        fn walk<'a>(items: &'a [reqster_core::Item], id: uuid::Uuid, chain: &mut Vec<&'a reqster_core::Folder>) -> bool {
+            for it in items {
+                if it.id() == id {
+                    return true;
+                }
+                if let reqster_core::Item::Folder(f) = it {
+                    chain.push(f);
+                    if walk(&f.items, id, chain) {
+                        return true;
+                    }
+                    chain.pop();
+                }
+            }
+            false
+        }
+        let mut chain = Vec::new();
+        if !walk(&c.items, rid, &mut chain) {
+            return None;
+        }
+        for f in chain.iter().rev() {
+            if !matches!(f.auth, Auth::Inherit) {
+                return Some((f.name.clone(), (cid, Some(f.id))));
+            }
+        }
+        Some((c.name.clone(), (cid, None)))
+    }
+
+    /// Diálogo para la autorización de una colección (`folder` None) o de
+    /// una de sus carpetas. Las peticiones con «Heredar del padre» la usan.
+    pub fn open_auth_dialog(&mut self, cid: uuid::Uuid, folder: Option<uuid::Uuid>, window: &mut Window, cx: &mut Cx) {
+        let Some(c) = self.ws.collection(cid) else { return };
+        let (name, auth) = match folder {
+            None => (c.name.clone(), c.auth.clone()),
+            Some(fid) => match c.find(fid) {
+                Some(reqster_core::Item::Folder(f)) => (f.name.clone(), f.auth.clone()),
+                _ => return,
+            },
+        };
+        // Una colección no hereda: si quedó así de antes, se trata como sin autenticación.
+        let auth = if folder.is_none() && matches!(auth, Auth::Inherit) { Auth::None } else { auth };
+        self.auth_target = Some(AuthTarget { cid, folder, auth });
+        self.load_auth_editors(window, cx);
+        let view = cx.entity().downgrade();
+        let hint = if folder.is_none() {
+            "Vale para todas las peticiones de la colección que tengan «Heredar del padre», salvo las que estén en una carpeta con su propia autorización."
+        } else {
+            "Vale para las peticiones de esta carpeta (y sus subcarpetas) que tengan «Heredar del padre»."
+        };
+        let title = if folder.is_none() { format!("Autorización de la colección «{name}»") } else { format!("Autorización de la carpeta «{name}»") };
+        window.open_dialog(cx, move |d, _, cx| {
+            let Some(this) = view.upgrade() else { return d };
+            let back = view.clone();
+            let done = view.clone();
+            let cancel = view.clone();
+            d.title(title.clone())
+                .w(px(700.))
+                .on_close(move |_, w, cx| {
+                    let _ = back.update(cx, |this, cx| this.end_auth_edit(w, cx));
+                })
+                .child(
+                    v_flex()
+                        .id("auth-dlg")
+                        .gap_3()
+                        .max_h(px(560.))
+                        .overflow_y_scroll()
+                        .child(div().text_xs().text_color(cx.theme().muted_foreground).child(hint))
+                        .child(this.update(cx, |this, cx| this.render_auth_panel(cx).into_any_element())),
+                )
+                .footer(
+                    h_flex()
+                        .gap_2()
+                        .justify_end()
+                        .w_full()
+                        .child(crate::ui::boton("dlg-cancel").label("Cancelar").on_click(move |_, w, cx| {
+                            let _ = cancel.update(cx, |this, cx| this.end_auth_edit(w, cx));
+                            w.close_dialog(cx);
+                        }))
+                        .child(crate::ui::boton("dlg-ok").label("Guardar").primary().on_click(move |_, w, cx| {
+                            let _ = done.update(cx, |this, cx| {
+                                this.save_auth_target(w, cx);
+                                this.end_auth_edit(w, cx);
+                            });
+                            w.close_dialog(cx);
+                        })),
+                )
+        });
+    }
+
+    fn save_auth_target(&mut self, window: &mut Window, cx: &mut Cx) {
+        let Some(t) = &self.auth_target else { return };
+        let (cid, folder, auth) = (t.cid, t.folder, t.auth.clone());
+        let Some(c) = self.ws.collection_mut(cid) else { return };
+        let label = auth.label();
+        match folder {
+            None => c.auth = auth,
+            Some(fid) => match c.find_mut(fid) {
+                Some(reqster_core::Item::Folder(f)) => f.auth = auth,
+                _ => return,
+            },
+        }
+        self.persist();
+        window.push_notification(format!("Autorización guardada: {label}."), cx);
+    }
+
+    /// Cierra la edición de la colección o carpeta y los campos vuelven a
+    /// mostrar la petición.
+    pub fn end_auth_edit(&mut self, window: &mut Window, cx: &mut Cx) {
+        if self.auth_target.take().is_some() {
+            self.load_auth_editors(window, cx);
+            cx.notify();
+        }
     }
 }

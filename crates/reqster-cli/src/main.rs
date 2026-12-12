@@ -183,6 +183,17 @@ enum Cmd {
         #[arg(short = 'q', long)]
         quiet: bool,
     },
+    /// Genera la documentación de una colección (HTML o Markdown)
+    Docs {
+        /// Colección en JSON o nombre de una colección guardada en la app
+        collection: String,
+        /// Archivo de salida. Sin esto se escribe en la salida estándar
+        #[arg(short = 'o', long)]
+        output: Option<String>,
+        /// Markdown en vez de HTML
+        #[arg(long)]
+        markdown: bool,
+    },
 }
 
 fn load_env(path: &Option<String>) -> Result<Vec<KeyValue>> {
@@ -445,6 +456,10 @@ async fn run(cli: Cli) -> Result<bool> {
         timeout_secs: cli.timeout,
         verify_tls: !cli.insecure,
         proxy: cli.proxy.clone(),
+        // Los certificados de cliente configurados en la app también valen aquí.
+        client_certs: store::load(&store::workspace_path())
+            .map(|w| w.settings.client_certs)
+            .unwrap_or_default(),
         ..Default::default()
     };
     let client = HttpClient::new(&settings)?;
@@ -549,6 +564,22 @@ async fn run(cli: Cli) -> Result<bool> {
             req.grpc.import_paths = import_paths;
             let scope = VarScope::new().layer(&load_env(&env)?).layer(&parse_vars(&vars));
             run_grpc(req, scope, &settings, describe).await
+        }
+        Cmd::Docs { collection, output, markdown } => {
+            let c = find_collection(&collection)?;
+            let text = if markdown {
+                reqster_core::docs::collection_markdown(&c)
+            } else {
+                reqster_core::docs::collection_html(&c)
+            };
+            match output {
+                Some(p) => {
+                    std::fs::write(&p, text).with_context(|| format!("no se pudo escribir {p}"))?;
+                    eprintln!("Documentación de «{}» guardada en {p}", c.name);
+                }
+                None => print!("{text}"),
+            }
+            Ok(true)
         }
         Cmd::Run { collection, env, vars, bail: stop, iterations, data, export_env, quiet } => {
             let c = find_collection(&collection)?;

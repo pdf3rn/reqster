@@ -180,7 +180,41 @@ fn item(v: &Value) -> Option<Item> {
             req.params.push(q);
         }
     }
+    if let Some(Value::Array(list)) = v.get("response") {
+        req.examples = list.iter().filter_map(example).collect();
+    }
     Some(Item::Request(req))
+}
+
+/// Respuesta guardada (`response` de un ítem).
+fn example(v: &Value) -> Option<Example> {
+    let o = v.as_object()?;
+    let status = o.get("code").and_then(|c| c.as_u64()).unwrap_or(0) as u16;
+    let mut ex = Example::new(s(o.get("name")), status);
+    let text = s(o.get("status"));
+    if !text.is_empty() {
+        ex.status_text = text;
+    }
+    if ex.name.trim().is_empty() {
+        ex.name = format!("{} {}", ex.status, ex.status_text).trim().to_string();
+    }
+    ex.headers = kv_list(o.get("header"));
+    ex.body = s(o.get("body"));
+    Some(ex)
+}
+
+fn example_json(ex: &Example, original: &Value) -> Value {
+    let mut o = json!({
+        "name": ex.name,
+        "originalRequest": original,
+        "code": ex.status,
+        "header": kv_json(&ex.headers),
+        "body": ex.body,
+    });
+    if !ex.status_text.is_empty() {
+        o["status"] = json!(ex.status_text);
+    }
+    o
 }
 
 fn url(v: Option<&Value>) -> String {
@@ -526,7 +560,8 @@ fn item_json(it: &Item) -> Value {
             if !r.description.is_empty() {
                 req["description"] = json!(r.description);
             }
-            let mut o = json!({"name": r.name, "request": req, "response": []});
+            let responses: Vec<Value> = r.examples.iter().map(|e| example_json(e, &req)).collect();
+            let mut o = json!({"name": r.name, "request": req, "response": responses});
             if let Some(e) = events_json(&r.scripts) {
                 o["event"] = e;
             }
@@ -686,5 +721,21 @@ mod realtime_export_tests {
         c.items = vec![Item::Request(http), Item::Request(ws), Item::Request(g)];
         let v: Value = serde_json::from_str(&export_collection(&c)).unwrap();
         assert_eq!(v["item"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn examples_roundtrip() {
+        let src = r#"{"info":{"name":"C","schema":"collection/v2.1.0/collection.json"},
+          "item":[{"name":"Uno","request":{"method":"GET","url":"https://x.com/a"},
+            "response":[{"name":"Bien","code":200,"status":"OK","header":[{"key":"Content-Type","value":"application/json"}],"body":"{\"ok\":true}"},
+                        {"code":404,"body":""}]}]}"#;
+        let Imported::Collection(c) = import(src).unwrap() else { panic!() };
+        let r = c.requests()[0].1;
+        assert_eq!(r.examples.len(), 2);
+        assert_eq!(r.examples[0].name, "Bien");
+        assert_eq!(r.examples[0].content_type(), "application/json");
+        assert_eq!(r.examples[1].name, "404 Not Found");
+        let Imported::Collection(again) = import(&export_collection(&c)).unwrap() else { panic!() };
+        assert_eq!(again.requests()[0].1.examples, r.examples.iter().cloned().map(|mut e| { e.id = again.requests()[0].1.examples.iter().find(|x| x.name == e.name).unwrap().id; e }).collect::<Vec<_>>());
     }
 }

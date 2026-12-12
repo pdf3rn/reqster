@@ -571,6 +571,89 @@ pub struct Request {
     /// Scripts en JavaScript con la API `pm`.
     #[serde(default, skip_serializing_if = "Scripts::is_empty")]
     pub scripts: Scripts,
+    /// Respuestas guardadas como ejemplo.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub examples: Vec<Example>,
+}
+
+/// Respuesta guardada como ejemplo de una petición.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Example {
+    #[serde(default = "Uuid::new_v4")]
+    pub id: Uuid,
+    pub name: String,
+    #[serde(default)]
+    pub status: u16,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub status_text: String,
+    #[serde(default)]
+    pub headers: Vec<KeyValue>,
+    #[serde(default)]
+    pub body: String,
+}
+
+impl Example {
+    pub fn new(name: impl Into<String>, status: u16) -> Self {
+        Example {
+            id: Uuid::new_v4(),
+            name: name.into(),
+            status,
+            status_text: reason_phrase(status).to_string(),
+            headers: Vec::new(),
+            body: String::new(),
+        }
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|h| h.enabled && h.key.eq_ignore_ascii_case(name))
+            .map(|h| h.value.as_str())
+    }
+
+    pub fn content_type(&self) -> &str {
+        self.header("content-type").unwrap_or("")
+    }
+}
+
+/// Texto estándar de un código de estado HTTP ("OK", "Not Found"...).
+pub fn reason_phrase(status: u16) -> &'static str {
+    match status {
+        100 => "Continue",
+        101 => "Switching Protocols",
+        200 => "OK",
+        201 => "Created",
+        202 => "Accepted",
+        204 => "No Content",
+        206 => "Partial Content",
+        301 => "Moved Permanently",
+        302 => "Found",
+        303 => "See Other",
+        304 => "Not Modified",
+        307 => "Temporary Redirect",
+        308 => "Permanent Redirect",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        402 => "Payment Required",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        406 => "Not Acceptable",
+        408 => "Request Timeout",
+        409 => "Conflict",
+        410 => "Gone",
+        412 => "Precondition Failed",
+        413 => "Payload Too Large",
+        415 => "Unsupported Media Type",
+        422 => "Unprocessable Entity",
+        429 => "Too Many Requests",
+        500 => "Internal Server Error",
+        501 => "Not Implemented",
+        502 => "Bad Gateway",
+        503 => "Service Unavailable",
+        504 => "Gateway Timeout",
+        _ => "",
+    }
 }
 
 /// Scripts de una petición: el previo corre antes de enviarla y el de
@@ -606,6 +689,7 @@ impl Default for Request {
             ws: WsConfig::default(),
             grpc: GrpcConfig::default(),
             scripts: Scripts::default(),
+            examples: Vec::new(),
         }
     }
 }
@@ -1071,6 +1155,77 @@ pub struct Settings {
     pub code_lang: String,
     /// Al abrir, consultar si hay una versión nueva publicada.
     pub check_updates: bool,
+    /// Certificados de cliente (TLS mutuo) por dominio.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub client_certs: Vec<ClientCert>,
+}
+
+/// Certificado de cliente para un dominio: un par PEM (certificado y clave)
+/// o un archivo PFX/P12 con su contraseña.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct ClientCert {
+    pub enabled: bool,
+    /// Dominio, con puerto opcional: `api.ejemplo.com`, `*.ejemplo.com`,
+    /// `localhost:8443`.
+    pub host: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub cert_path: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub key_path: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub pfx_path: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub passphrase: String,
+}
+
+impl Default for ClientCert {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            host: String::new(),
+            cert_path: String::new(),
+            key_path: String::new(),
+            pfx_path: String::new(),
+            passphrase: String::new(),
+        }
+    }
+}
+
+impl ClientCert {
+    /// ¿Corresponde a este destino? Sin puerto vale para cualquiera.
+    pub fn matches(&self, host: &str, port: u16) -> bool {
+        if !self.enabled {
+            return false;
+        }
+        let pat = self.host.trim().trim_start_matches("https://").trim_start_matches("wss://").trim_end_matches('/');
+        if pat.is_empty() {
+            return false;
+        }
+        let (pat_host, pat_port) = match pat.rsplit_once(':') {
+            Some((h, p)) if !h.contains(']') || h.ends_with(']') => match p.parse::<u16>() {
+                Ok(p) => (h, Some(p)),
+                Err(_) => (pat, None),
+            },
+            _ => (pat, None),
+        };
+        if let Some(p) = pat_port {
+            if p != port {
+                return false;
+            }
+        }
+        let pat_host = pat_host.trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase();
+        let host = host.trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase();
+        match pat_host.strip_prefix("*.") {
+            Some(suffix) => host.len() > suffix.len() && host.ends_with(&format!(".{suffix}")),
+            None => host == pat_host,
+        }
+    }
+
+    /// Primer certificado activo que corresponde al destino.
+    pub fn find<'a>(certs: &'a [ClientCert], host: &str, port: u16) -> Option<&'a ClientCert> {
+        certs.iter().find(|c| c.matches(host, port))
+    }
 }
 
 impl Default for Settings {
@@ -1086,6 +1241,7 @@ impl Default for Settings {
             pretty_response: true,
             code_lang: "curl".into(),
             check_updates: true,
+            client_certs: Vec::new(),
         }
     }
 }
@@ -1413,5 +1569,19 @@ mod move_tests {
         // Destino inexistente: no cambia nada.
         assert!(!ws.move_item_to(cid, b.id, did, DropPlace::Before(Uuid::new_v4())));
         assert_eq!(names(&ws.collections[0].items), ["b"]);
+    }
+
+    #[test]
+    fn client_cert_matching() {
+        let c = |h: &str| ClientCert { host: h.into(), cert_path: "x".into(), ..Default::default() };
+        assert!(c("api.x.com").matches("api.x.com", 443));
+        assert!(c("api.x.com").matches("API.X.com", 8443));
+        assert!(!c("api.x.com:8443").matches("api.x.com", 443));
+        assert!(c("api.x.com:8443").matches("api.x.com", 8443));
+        assert!(c("*.x.com").matches("a.b.x.com", 443));
+        assert!(!c("*.x.com").matches("x.com", 443));
+        assert!(c("https://localhost:9443/").matches("localhost", 9443));
+        assert!(c("[::1]:9443").matches("::1", 9443));
+        assert!(!ClientCert { enabled: false, ..c("a.com") }.matches("a.com", 443));
     }
 }

@@ -26,6 +26,11 @@ Con el tema claro (se cambia con el botón de sol o luna arriba a la derecha):
   form-data (con archivos usando `@ruta`), binario y GraphQL.
 - Autorización: Bearer, Basic, API Key (encabezado o query), Digest (MD5 y
   SHA-256), AWS Signature v4 y "heredar" de la colección o carpeta.
+  La autorización de una colección o carpeta se edita desde su menú, y en una
+  petición que hereda se ve de dónde sale, con un botón para editarla.
+- Certificados de cliente (TLS mutuo) por dominio en Ajustes: un certificado
+  PEM con su clave, o un archivo PFX/P12 con contraseña. Se usan en HTTPS,
+  WebSocket seguro y gRPC con TLS.
 - OAuth 2.0 con código de autorización (abre el navegador y recibe la
   respuesta en una dirección local, con PKCE), credenciales del cliente y
   usuario y contraseña. El token se guarda con su vencimiento, se renueva
@@ -41,6 +46,14 @@ Con el tema claro (se cambia con el botón de sol o luna arriba a la derecha):
   archivo con la extensión que corresponde. La app recuerda el último lenguaje.
 - Colores de sintaxis en el cuerpo según el tipo elegido (JSON, XML, HTML o
   JavaScript) y en las consultas GraphQL.
+- Autocompletar en GraphQL: «Cargar esquema» lo pide al servidor por
+  introspección (con la autorización y los encabezados de la petición) y
+  después sugiere campos, argumentos, tipos y valores de enumeraciones
+  mientras se escribe, o con Ctrl+Espacio.
+- Ejemplos de respuesta: «Guardar como ejemplo» guarda la respuesta actual
+  con un nombre. La pestaña Docs de la petición muestra su descripción en
+  Markdown y sus ejemplos, que se abren con un clic. Se importan y exportan
+  con las colecciones y salen de las respuestas de una especificación OpenAPI.
 - Botón "Dar formato" para el cuerpo en JSON, XML o HTML. En JSON respeta el
   orden de las claves y las variables sueltas como `"id": {{id}}`, y si hay un
   error dice en qué línea está y qué falta. En XML avisa si una etiqueta quedó
@@ -165,8 +178,13 @@ Con el tema claro (se cambia con el botón de sol o luna arriba a la derecha):
   La dirección base queda en la variable `{{baseUrl}}` de la colección.
 - Exportar colecciones al formato JSON v2.1 (ese formato no tiene
   WebSocket ni gRPC, así que esas peticiones quedan afuera del archivo).
+- Documentación de la colección: con la descripción de la colección, de sus
+  carpetas y de cada petición, sus parámetros, encabezados, cuerpo, un
+  ejemplo en cURL y las respuestas de ejemplo. Se abre en el navegador o se
+  exporta como HTML o Markdown. Los valores secretos no se incluyen.
 - Cookies que se mantienen entre peticiones.
-- Ajustes: tiempo máximo, proxy, verificación TLS, seguir redirecciones.
+- Ajustes: tiempo máximo, proxy, verificación TLS, seguir redirecciones y
+  certificados de cliente.
 - Aviso de versión nueva: al abrir consulta la última publicación en GitHub
   y, si hay una más nueva, muestra un botón que lleva a la descarga. Se
   puede apagar en Ajustes.
@@ -353,6 +371,10 @@ reqster-cli sse https://api.ejemplo.com/eventos -w 30 -n 10
 reqster-cli code '{{base}}/usuarios' -X POST -d '{"nombre":"Ana"}' \
   -l python -e entorno.json
 
+# Documentación de una colección guardada, en HTML o Markdown
+reqster-cli docs "API de prueba" -o api.html
+reqster-cli docs coleccion.json --markdown -o api.md
+
 # Cualquier comando a través de un proxy
 reqster-cli --proxy http://proxy.local:3128 grpc servidor:50051
 ```
@@ -360,6 +382,7 @@ reqster-cli --proxy http://proxy.local:3128 grpc servidor:50051
 Sale con código 0 si todo respondió bien, 1 si hubo un estado 4xx o 5xx (o
 un código gRPC distinto de OK, o falló alguna prueba) y 2 si hubo un error de red o de formato.
 `-k` desactiva la verificación de certificados en todos los comandos.
+Los certificados de cliente que se configuran en la app también se usan acá.
 
 ## Estructura
 
@@ -391,5 +414,3 @@ Inter se distribuye con la licencia SIL Open Font License 1.1, incluida en
 
 - `require` de bibliotecas dentro de los scripts.
 - Socket.IO.
-- Elegir certificados de cliente (TLS mutuo) para gRPC y WebSocket.
-- Editar la autorización de una carpeta desde la app.

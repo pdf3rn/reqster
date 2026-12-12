@@ -27,6 +27,8 @@ pub struct WsTarget {
     pub connect_timeout: Duration,
     /// Proxy de Ajustes (vacío = el del sistema).
     pub proxy: String,
+    /// Certificado de cliente que corresponde al servidor.
+    pub client_cert: Option<crate::model::ClientCert>,
 }
 
 /// Arma el destino de una petición WebSocket. Acepta `ws://`, `wss://`,
@@ -65,12 +67,17 @@ pub fn prepare(
             qp.append_pair(k, v);
         }
     }
+    let client_cert = url
+        .host_str()
+        .and_then(|h| crate::model::ClientCert::find(&settings.client_certs, h, url.port_or_known_default().unwrap_or(443)))
+        .cloned();
     Ok(WsTarget {
         url: url.to_string(),
         headers,
         verify_tls: settings.verify_tls,
         connect_timeout: Duration::from_secs(settings.timeout_secs.clamp(1, 60)),
         proxy: settings.proxy.clone(),
+        client_cert,
     })
 }
 
@@ -172,7 +179,13 @@ pub async fn run(target: WsTarget, mut cmds: UnboundedReceiver<WsCommand>, event
     }
     let secure = target.url.starts_with("wss://");
     let connector = if secure {
-        Connector::Rustls(crate::tls::client_config(target.verify_tls, &[b"http/1.1"]))
+        match crate::tls::config_for(target.verify_tls, &[b"http/1.1"], target.client_cert.as_ref()) {
+            Ok(c) => Connector::Rustls(c),
+            Err(e) => {
+                let _ = events.send(WsEvent::Error(e));
+                return;
+            }
+        }
     } else {
         Connector::Plain
     };

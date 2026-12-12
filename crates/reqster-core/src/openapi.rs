@@ -608,7 +608,62 @@ fn operation(spec: &Spec, path: &str, method: &str, op: &Value, shared: &[&Value
             }
         }
     }
+    req.examples = response_examples(spec, op);
     req
+}
+
+/// Respuestas documentadas de la operación como ejemplos guardados.
+fn response_examples(spec: &Spec, op: &Value) -> Vec<Example> {
+    let Some(responses) = op.get("responses").and_then(|r| r.as_object()) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (code, resp) in responses {
+        let Ok(status) = code.parse::<u16>() else { continue };
+        let resp = spec.deref(resp);
+        let desc = st(resp.get("description"));
+        let base_name = if desc.trim().is_empty() || desc.len() > 60 {
+            format!("{status} {}", reason_phrase(status)).trim().to_string()
+        } else {
+            desc.trim().to_string()
+        };
+        let make = |name: String, ct: &str, v: Value| {
+            let mut ex = Example::new(name, status);
+            ex.headers.push(KeyValue::new("Content-Type", ct));
+            ex.body = match v {
+                Value::String(s) if !ct.contains("json") => s,
+                Value::Null => String::new(),
+                other => serde_json::to_string_pretty(&other).unwrap_or_default(),
+            };
+            ex
+        };
+        if let Some(content) = resp.get("content").and_then(|c| c.as_object()) {
+            // OpenAPI 3
+            let Some(ct) = content.keys().find(|k| k.contains("json")).or_else(|| content.keys().next()).cloned() else { continue };
+            let media = &content[&ct];
+            if let Some(named) = media.get("examples").and_then(|e| e.as_object()).filter(|o| !o.is_empty()) {
+                for (key, e) in named.iter().take(4) {
+                    let e = spec.deref(e);
+                    let summary = st(e.get("summary"));
+                    let name = if summary.trim().is_empty() { format!("{base_name} ({key})") } else { summary };
+                    out.push(make(name, &ct, e.get("value").cloned().unwrap_or(Value::Null)));
+                }
+            } else if let Some(v) = media.get("example") {
+                out.push(make(base_name, &ct, v.clone()));
+            } else if let Some(schema) = media.get("schema") {
+                out.push(make(base_name, &ct, spec.example(schema, 0)));
+            }
+        } else if let Some(v) = resp.get("examples").and_then(|e| e.get("application/json")) {
+            // Swagger 2
+            out.push(make(base_name, "application/json", v.clone()));
+        } else if let Some(schema) = resp.get("schema") {
+            out.push(make(base_name, "application/json", spec.example(schema, 0)));
+        }
+        if out.len() >= 8 {
+            break;
+        }
+    }
+    out
 }
 
 fn set_json(req: &mut Request, v: Value) {
@@ -648,6 +703,17 @@ paths:
         - name: tipo
           in: query
           schema: { type: string, enum: [perro, gato] }
+      responses:
+        '200':
+          description: Lista de mascotas
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Mascota' } }
+        '404':
+          description: No hay
+          content:
+            application/json:
+              example: { error: sin mascotas }
     post:
       tags: [mascotas]
       operationId: crearMascota
@@ -715,6 +781,12 @@ components:
         assert_eq!(list.params.len(), 2);
         assert!(!list.params[1].enabled);
         assert_eq!(list.params[1].value, "perro");
+        assert_eq!(list.examples.len(), 2);
+        assert_eq!(list.examples[0].name, "Lista de mascotas");
+        assert_eq!(list.examples[0].status, 200);
+        assert!(list.examples[0].body.contains("Firulais"));
+        assert_eq!(list.examples[1].status_text, "Not Found");
+        assert!(list.examples[1].body.contains("sin mascotas"));
 
         let create = reqs[1];
         assert_eq!(create.name, "crearMascota");

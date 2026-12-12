@@ -54,45 +54,88 @@ pub struct HttpClient {
     /// llegan de a poco (eventos del servidor). Comparte las cookies.
     stream_client: reqwest::Client,
     settings: Settings,
+    jar: std::sync::Arc<reqwest::cookie::Jar>,
+    /// Clientes con certificado de cliente, por posición en `client_certs`.
+    with_cert: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<usize, (reqwest::Client, reqwest::Client)>>>,
+}
+
+fn make_client(
+    settings: &Settings,
+    jar: &std::sync::Arc<reqwest::cookie::Jar>,
+    total_timeout: bool,
+    identity: Option<reqwest::Identity>,
+) -> Result<reqwest::Client, HttpError> {
+    let redirect = if settings.follow_redirects {
+        reqwest::redirect::Policy::limited(settings.max_redirects)
+    } else {
+        reqwest::redirect::Policy::none()
+    };
+    let mut b = reqwest::Client::builder()
+        .cookie_provider(jar.clone())
+        .redirect(redirect)
+        .connect_timeout(Duration::from_secs(settings.timeout_secs.clamp(1, 30)))
+        .tls_danger_accept_invalid_certs(!settings.verify_tls)
+        .user_agent(concat!("Reqster/", env!("CARGO_PKG_VERSION")));
+    if total_timeout && settings.timeout_secs > 0 {
+        b = b.timeout(Duration::from_secs(settings.timeout_secs));
+    }
+    if !settings.proxy.trim().is_empty() {
+        let p = reqwest::Proxy::all(settings.proxy.trim()).map_err(|e| HttpError::Client(e.to_string()))?;
+        b = b.proxy(p);
+    }
+    if let Some(id) = identity {
+        b = b.identity(id);
+    }
+    b.build().map_err(|e| {
+        use std::error::Error;
+        let mut msg = e.to_string();
+        let mut src = e.source();
+        while let Some(s) = src {
+            msg.push_str(": ");
+            msg.push_str(&s.to_string());
+            src = s.source();
+        }
+        HttpError::Client(msg)
+    })
 }
 
 impl HttpClient {
     pub fn new(settings: &Settings) -> Result<Self, HttpError> {
-        let redirect = if settings.follow_redirects {
-            reqwest::redirect::Policy::limited(settings.max_redirects)
-        } else {
-            reqwest::redirect::Policy::none()
-        };
         let jar = std::sync::Arc::new(reqwest::cookie::Jar::default());
-        let builder = |redirect: reqwest::redirect::Policy, total_timeout: bool| -> Result<reqwest::Client, HttpError> {
-            let mut b = reqwest::Client::builder()
-                .cookie_provider(jar.clone())
-                .redirect(redirect)
-                .connect_timeout(Duration::from_secs(settings.timeout_secs.clamp(1, 30)))
-                .tls_danger_accept_invalid_certs(!settings.verify_tls)
-                .user_agent(concat!("Reqster/", env!("CARGO_PKG_VERSION")));
-            if total_timeout && settings.timeout_secs > 0 {
-                b = b.timeout(Duration::from_secs(settings.timeout_secs));
-            }
-            if !settings.proxy.trim().is_empty() {
-                let p = reqwest::Proxy::all(settings.proxy.trim())
-                    .map_err(|e| HttpError::Client(e.to_string()))?;
-                b = b.proxy(p);
-            }
-            b.build().map_err(|e| HttpError::Client(e.to_string()))
-        };
-        let stream_redirect = if settings.follow_redirects {
-            reqwest::redirect::Policy::limited(settings.max_redirects)
-        } else {
-            reqwest::redirect::Policy::none()
-        };
-        let client = builder(redirect, true)?;
-        let stream_client = builder(stream_redirect, false)?;
+        let client = make_client(settings, &jar, true, None)?;
+        let stream_client = make_client(settings, &jar, false, None)?;
         Ok(Self {
             client,
             stream_client,
             settings: settings.clone(),
+            jar,
+            with_cert: Default::default(),
         })
+    }
+
+    /// Clientes (normal y sin tiempo máximo) para una URL: con el
+    /// certificado de cliente de su dominio si hay uno configurado.
+    fn clients_for(&self, url: &reqwest::Url) -> Result<(reqwest::Client, reqwest::Client), HttpError> {
+        let host = url.host_str().unwrap_or("");
+        let port = url.port_or_known_default().unwrap_or(443);
+        let Some(ix) = self.settings.client_certs.iter().position(|c| url.scheme() == "https" && c.matches(host, port)) else {
+            return Ok((self.client.clone(), self.stream_client.clone()));
+        };
+        let mut cache = self.with_cert.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(c) = cache.get(&ix) {
+            return Ok(c.clone());
+        }
+        let cert = &self.settings.client_certs[ix];
+        let fail = |e: String| HttpError::Client(format!("Certificado de cliente para {}: {e}", cert.host.trim()));
+        let id = crate::tls::load_identity(cert).map_err(fail)?;
+        let pem = crate::tls::identity_pem(&id);
+        let identity = || reqwest::Identity::from_pem(&pem).map_err(|e| fail(e.to_string()));
+        let pair = (
+            make_client(&self.settings, &self.jar, true, Some(identity()?))?,
+            make_client(&self.settings, &self.jar, false, Some(identity()?))?,
+        );
+        cache.insert(ix, pair.clone());
+        Ok(pair)
     }
 
     pub fn settings(&self) -> &Settings {
@@ -168,7 +211,8 @@ impl HttpClient {
     ) -> Result<ResponseData, HttpError> {
         let auth = self.resolve_auth(auth.unwrap_or(&req.auth), scope).await?;
         let mut prepared = prepare(req, Some(&auth), scope)?;
-        let rb = build_request(&self.client, &mut prepared)?;
+        let (client, _) = self.clients_for(&prepared.url)?;
+        let rb = build_request(&client, &mut prepared)?;
 
         let mut start = Instant::now();
         let mut resp = rb.send().await.map_err(|e| HttpError::Request(describe(&e)))?;
@@ -203,7 +247,7 @@ impl HttpClient {
                     AUTHORIZATION,
                     HeaderValue::from_str(&h).map_err(|_| HttpError::InvalidHeader("Authorization".into()))?,
                 );
-                let rb = build_request(&self.client, &mut again)?;
+                let rb = build_request(&client, &mut again)?;
                 start = Instant::now();
                 resp = rb.send().await.map_err(|e| HttpError::Request(describe(&e)))?;
                 prepared = again;
@@ -303,7 +347,8 @@ impl HttpClient {
                 prepared.headers.insert(name, val);
             }
         }
-        let rb = build_request(&self.stream_client, &mut prepared)?;
+        let (_, stream_client) = self.clients_for(&prepared.url)?;
+        let rb = build_request(&stream_client, &mut prepared)?;
         rb.send().await.map_err(|e| HttpError::Request(describe(&e)))
     }
 }
@@ -345,6 +390,48 @@ pub struct ResponseData {
 }
 
 impl ResponseData {
+    /// Copia de la respuesta como ejemplo de la petición.
+    pub fn to_example(&self, name: &str) -> crate::model::Example {
+        let mut ex = crate::model::Example::new(name, self.status);
+        if !self.status_text.is_empty() {
+            ex.status_text = self.status_text.clone();
+        }
+        ex.headers = self
+            .headers
+            .iter()
+            .map(|(k, v)| crate::model::KeyValue::new(k.clone(), v.clone()))
+            .collect();
+        ex.body = self.body_text();
+        ex
+    }
+
+    /// Respuesta armada con un ejemplo guardado, para verla como si hubiera
+    /// llegado del servidor.
+    pub fn from_example(ex: &crate::model::Example, req: &crate::model::Request) -> Self {
+        let headers: Vec<(String, String)> =
+            ex.headers.iter().filter(|h| h.enabled).map(|h| (h.key.clone(), h.value.clone())).collect();
+        ResponseData {
+            status: ex.status,
+            status_text: if ex.status_text.is_empty() {
+                crate::model::reason_phrase(ex.status).to_string()
+            } else {
+                ex.status_text.clone()
+            },
+            http_version: String::new(),
+            final_url: req.url.clone(),
+            headers,
+            cookies: Vec::new(),
+            body: ex.body.clone().into_bytes(),
+            ttfb_ms: 0.0,
+            total_ms: 0.0,
+            sent: SentRequest {
+                method: req.method.as_str().to_string(),
+                url: req.url.clone(),
+                headers: Vec::new(),
+            },
+        }
+    }
+
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
