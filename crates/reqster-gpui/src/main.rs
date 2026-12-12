@@ -1,6 +1,7 @@
 //! Reqster: cliente de APIs de escritorio hecho con GPUI (aceleración por GPU).
 
 mod app;
+mod arbol_ui;
 mod buscador_ui;
 mod espacios_ui;
 mod kv;

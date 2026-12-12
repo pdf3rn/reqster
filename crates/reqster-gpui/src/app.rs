@@ -257,6 +257,10 @@ pub struct Reqster {
     pub palette_input: Entity<InputState>,
     pub palette_sel: usize,
     pub palette_scroll: ScrollHandle,
+    pub palette_cache: std::cell::RefCell<crate::buscador_ui::PaletteCache>,
+    /// Desplazamiento del árbol de colecciones.
+    pub side_tree_scroll: UniformListScrollHandle,
+    pub tree_cache: std::cell::RefCell<crate::arbol_ui::TreeCache>,
     _subs: Vec<Subscription>,
 }
 
@@ -377,7 +381,11 @@ impl Reqster {
             _ => {}
         }));
         subs.push(cx.subscribe_in(&side_search, window, |this, _, ev: &InputEvent, window, cx| match ev {
-            InputEvent::Change => cx.notify(),
+            InputEvent::Change => {
+                // Al cambiar el filtro, la lista vuelve al principio.
+                this.side_tree_scroll.scroll_to_item(0, ScrollStrategy::Top);
+                cx.notify();
+            }
             InputEvent::PressEnter { .. } => this.open_first_match(window, cx),
             _ => {}
         }));
@@ -580,6 +588,9 @@ impl Reqster {
             palette_input,
             palette_sel: 0,
             palette_scroll: ScrollHandle::new(),
+            palette_cache: Default::default(),
+            side_tree_scroll: UniformListScrollHandle::new(),
+            tree_cache: Default::default(),
             _subs: subs,
         };
         this.load_editors(window, cx);
@@ -597,6 +608,8 @@ impl Reqster {
     }
 
     pub fn persist(&self) {
+        // El árbol y el buscador se vuelven a armar con lo que cambió.
+        self.forget_palette_index();
         if !self.ws_writable {
             return;
         }

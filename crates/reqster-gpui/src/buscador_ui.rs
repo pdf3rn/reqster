@@ -6,6 +6,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use std::rc::Rc;
+
 use reqster_core::buscar::{self, Hit};
 use reqster_core::{Item, RequestKind};
 
@@ -13,6 +15,13 @@ use crate::app::*;
 use crate::palette;
 
 type Cx<'a> = Context<'a, Reqster>;
+
+/// Índice del buscador y los últimos resultados.
+#[derive(Default)]
+pub struct PaletteCache {
+    index: Option<Rc<buscar::SearchIndex>>,
+    hits: Option<(String, Rc<Vec<Hit>>)>,
+}
 
 /// Cuántos resultados se muestran como máximo.
 const LIMIT: usize = 60;
@@ -27,9 +36,28 @@ fn badge(h: &Hit) -> (&'static str, Hsla) {
 }
 
 impl Reqster {
-    pub fn palette_hits(&self, cx: &App) -> Vec<Hit> {
+    /// Resultados para el texto actual. El índice se arma una vez y los
+    /// resultados se guardan hasta que cambia el texto, así redibujar o mover
+    /// la selección no vuelve a buscar entre todas las peticiones.
+    pub fn palette_hits(&self, cx: &App) -> Rc<Vec<Hit>> {
         let q = self.palette_input.read(cx).value().to_string();
-        buscar::quick_search(&self.ws, &q, LIMIT)
+        let mut cache = self.palette_cache.borrow_mut();
+        if let Some((cached_q, hits)) = &cache.hits {
+            if *cached_q == q {
+                return hits.clone();
+            }
+        }
+        let index = cache.index.get_or_insert_with(|| Rc::new(buscar::SearchIndex::new(&self.ws))).clone();
+        let hits = Rc::new(index.search(&q, LIMIT));
+        cache.hits = Some((q, hits.clone()));
+        hits
+    }
+
+    /// Hay que llamarla cuando cambian las peticiones guardadas o el historial:
+    /// el buscador y el árbol lateral se vuelven a armar.
+    pub fn forget_palette_index(&self) {
+        *self.palette_cache.borrow_mut() = PaletteCache::default();
+        *self.tree_cache.borrow_mut() = Default::default();
     }
 
     pub fn open_palette(&mut self, window: &mut Window, cx: &mut Cx) {
@@ -37,6 +65,7 @@ impl Reqster {
             return;
         }
         self.palette_sel = 0;
+        self.forget_palette_index();
         self.palette_input.update(cx, |s, cx| {
             s.set_value("", window, cx);
             s.focus(window, cx);
@@ -74,7 +103,7 @@ impl Reqster {
     }
 
     pub fn open_palette_hit(&mut self, ix: usize, window: &mut Window, cx: &mut Cx) {
-        let Some(h) = self.palette_hits(cx).into_iter().nth(ix) else { return };
+        let Some(h) = self.palette_hits(cx).get(ix).cloned() else { return };
         let req = self.ws.collection(h.collection).and_then(|c| c.find(h.request)).and_then(|it| match it {
             Item::Request(r) => Some(r.clone()),
             _ => None,
@@ -82,7 +111,7 @@ impl Reqster {
         window.close_dialog(cx);
         if let Some(r) = req {
             // Que se vea en el árbol.
-            self.collapsed.remove(&h.collection);
+            self.reveal_in_tree(h.collection, h.request, cx);
             self.open_request(r, Some(h.collection), window, cx);
             self.url.update(cx, |s, cx| s.focus(window, cx));
         } else {

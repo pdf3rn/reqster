@@ -134,6 +134,7 @@ impl Reqster {
                     let junto = gitsync::aplicar(&actual, &antes, &r.contenido);
                     if junto != actual {
                         self.ws.collections = junto.collections;
+                        self.forget_palette_index();
                         self.ws.environments = junto.environments;
                         self.ws.globals = junto.globals;
                         if self.ws.active_environment.is_some_and(|id| !self.ws.environments.iter().any(|e| e.id == id)) {
@@ -197,6 +198,7 @@ impl Reqster {
         self.ws_path = self.espacios.active().workspace_file();
         let loaded = store::load_or_recover(&self.ws_path);
         self.ws = loaded.workspace;
+        self.forget_palette_index();
         self.ws_writable = loaded.writable;
         // Los ajustes valen para todos los espacios.
         self.ws.settings = settings;

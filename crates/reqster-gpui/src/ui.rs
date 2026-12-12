@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use reqster_core::{
-    ApiKeyLocation, Auth, BodyMode, Item, Method, RawLang, Request, RequestKind, count_requests, filter_items, fold_text,
+    ApiKeyLocation, Auth, BodyMode, Item, Method, RawLang, Request, RequestKind, fold_text,
 };
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, WindowExt as _,
@@ -512,23 +512,20 @@ impl Reqster {
                     ),
                 )
             })
-            .child(
-                div()
-                    .id("side-scroll")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scrollbar()
-                    .child(content),
-            )
+            .child(if self.side_section == 0 {
+                // La lista de colecciones se desplaza sola y dibuja solo lo que se ve.
+                div().flex_1().min_h_0().child(content).into_any_element()
+            } else {
+                div().id("side-scroll").flex_1().min_h_0().overflow_y_scrollbar().child(content).into_any_element()
+            })
     }
 
     fn render_collections(&mut self, cx: &mut Cx) -> impl IntoElement {
-        let view = cx.entity().downgrade();
         let muted = cx.theme().muted_foreground;
         let raw_query = self.side_search.read(cx).value().trim().to_string();
         let q = fold_text(&raw_query);
         let searching = !q.is_empty();
-        let mut list = v_flex().px_1().pb_2();
+        let mut list = v_flex().size_full().pb_1();
         if self.ws.collections.is_empty() {
             list = list.child(
                 v_flex()
@@ -546,23 +543,8 @@ impl Reqster {
                     ),
             );
         }
-        let colls: Vec<(Uuid, String, Vec<Item>)> = self
-            .ws
-            .collections
-            .iter()
-            .filter_map(|c| {
-                if !searching {
-                    return Some((c.id, c.name.clone(), c.items.clone()));
-                }
-                let name = fold_text(&c.name);
-                if q.split_whitespace().all(|w| name.contains(w)) {
-                    return Some((c.id, c.name.clone(), c.items.clone()));
-                }
-                let items = filter_items(&c.items, &q);
-                (!items.is_empty()).then(|| (c.id, c.name.clone(), items))
-            })
-            .collect();
-        if searching && colls.is_empty() {
+        let rows = self.cached_tree_rows(&q);
+        if searching && rows.is_empty() {
             list = list.child(
                 v_flex()
                     .p_3()
@@ -582,64 +564,22 @@ impl Reqster {
             );
         }
         let targets = self.move_targets();
-        for (cid, name, items) in colls {
-            let open = searching || !self.collapsed.contains(&cid);
-            let v = view.clone();
-            let count = count_requests(&items);
-            list = list.child(
-                h_flex()
-                    .id(SharedString::from(format!("coll-{cid}")))
-                    .gap_1()
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .hover(|s| s.bg(cx.theme().list_hover))
-                    .on_click(cx.listener(move |this, ev: &ClickEvent, w, cx| {
-                        if ev.click_count() >= 2 {
-                            this.open_name_dialog(NameDialog::Rename(cid), w, cx);
-                            return;
-                        }
-                        if !this.collapsed.remove(&cid) {
-                            this.collapsed.insert(cid);
-                        }
-                        cx.notify();
-                    }))
-                    .child(if open { IconName::ChevronDown } else { IconName::ChevronRight })
-                    .child(IconName::Folder)
-                    .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).truncate().child(name))
-                    .child(div().text_xs().text_color(muted).child(count.to_string()))
-                    .child(
-                        crate::ui::boton(SharedString::from(format!("coll-menu-{cid}")))
-                            .icon(IconName::Ellipsis)
-                            .ghost()
-                            .xsmall()
-                            .tooltip("Más opciones")
-                            .dropdown_menu(move |menu, _, _| {
-                                menu.item(PopupMenuItem::new("Nueva petición").icon(IconName::Plus).on_click(act(&v, move |this, w, cx| this.add_request_to(cid, w, cx))))
-                                    .item(PopupMenuItem::new("Nueva carpeta…").icon(Lucide::FolderPlus).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::NewFolder(cid), w, cx))))
-                                    .separator()
-                                    .item(PopupMenuItem::new("Ejecutar colección…").icon(IconName::Play).on_click(act(&v, move |this, w, cx| this.open_run_setup_dialog(cid, w, cx))))
-                                    .item(PopupMenuItem::new("Scripts de la colección…").icon(Lucide::CodeXml).on_click(act(&v, move |this, w, cx| this.open_scripts_dialog(cid, None, w, cx))))
-                                    .item(PopupMenuItem::new("Variables de la colección…").icon(Lucide::Variable).on_click(act(&v, move |this, w, cx| this.open_env_dialog(EnvTarget::CollectionVars(cid), w, cx))))
-                                    .separator()
-                                    .item(PopupMenuItem::new("Renombrar…").icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::Rename(cid), w, cx))))
-                                    .item(PopupMenuItem::new("Exportar colección…").icon(Lucide::Download).on_click(act(&v, move |this, w, cx| this.export_collection(cid, w, cx))))
-                                    .separator()
-                                    .item(PopupMenuItem::new("Eliminar colección…").icon(Lucide::Trash).danger().on_click(act(&v, move |this, w, cx| this.ask_delete_collection(cid, w, cx))))
-                            }),
-                    ),
-            );
-            if open {
-                let mut rows = Vec::new();
-                self.render_items(cid, &items, 1, searching, &targets, &mut rows, cx);
-                if items.is_empty() {
-                    rows.push(div().pl(px(34.)).py_1().text_xs().text_color(muted).child("Vacía").into_any_element());
-                }
-                list = list.children(rows);
-            }
-        }
-        list
+        let count = rows.len();
+        list.child(
+            div().relative().flex_1().min_h_0().child(
+                uniform_list(
+                    "side-tree",
+                    count,
+                    cx.processor(move |this, range: std::ops::Range<usize>, _w, cx| {
+                        range.map(|i| this.render_tree_row(&rows[i], &targets, cx)).collect::<Vec<_>>()
+                    }),
+                )
+                .track_scroll(&self.side_tree_scroll)
+                .px_1()
+                .size_full(),
+            )
+            .vertical_scrollbar(&self.side_tree_scroll),
+        )
     }
 
     /// Lugares a los que se puede mover algo: cada colección y sus carpetas.
@@ -652,142 +592,6 @@ impl Reqster {
             }
         }
         Rc::new(out)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn render_items(
-        &self,
-        cid: Uuid,
-        items: &[Item],
-        depth: usize,
-        force_open: bool,
-        targets: &Rc<Vec<(Uuid, Option<Uuid>, String)>>,
-        out: &mut Vec<AnyElement>,
-        cx: &mut Cx,
-    ) {
-        let view = cx.entity().downgrade();
-        let active_req = {
-            let t = self.tab();
-            (t.coll, t.req.id)
-        };
-        let muted = cx.theme().muted_foreground;
-        for it in items {
-            let pad = px(10. + depth as f32 * 14.);
-            match it {
-                Item::Folder(f) => {
-                    let fid = f.id;
-                    let open = force_open || !self.collapsed.contains(&fid);
-                    let v = view.clone();
-                    let has_scripts = !f.scripts.is_empty();
-                    let tg = targets.clone();
-                    out.push(
-                        h_flex()
-                            .id(SharedString::from(format!("fold-{fid}")))
-                            .gap_1()
-                            .pl(pad)
-                            .pr_2()
-                            .py_1()
-                            .rounded_md()
-                            .cursor_pointer()
-                            .hover(|s| s.bg(cx.theme().list_hover))
-                            .on_click(cx.listener(move |this, ev: &ClickEvent, w, cx| {
-                                if ev.click_count() >= 2 {
-                                    this.open_name_dialog(NameDialog::RenameFolder(cid, fid), w, cx);
-                                    return;
-                                }
-                                if !this.collapsed.remove(&fid) {
-                                    this.collapsed.insert(fid);
-                                }
-                                cx.notify();
-                            }))
-                            .child(if open { IconName::ChevronDown } else { IconName::ChevronRight })
-                            .child(IconName::FolderOpen)
-                            .child(div().flex_1().truncate().child(f.name.clone()))
-                            .when(has_scripts, |d| {
-                                d.child(div().text_color(muted).child(Icon::new(Lucide::CodeXml).xsmall()))
-                            })
-                            .context_menu(move |menu, w, cx| {
-                                let menu = menu
-                                    .item(PopupMenuItem::new("Nueva petición").icon(IconName::Plus).on_click(act(&v, move |this, w, cx| this.add_request_to_folder(cid, fid, w, cx))))
-                                    .item(PopupMenuItem::new("Scripts de la carpeta…").icon(Lucide::CodeXml).on_click(act(&v, move |this, w, cx| this.open_scripts_dialog(cid, Some(fid), w, cx))))
-                                    .separator()
-                                    .item(PopupMenuItem::new("Renombrar…").icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::RenameFolder(cid, fid), w, cx))));
-                                let v2 = v.clone();
-                                let tg = tg.clone();
-                                menu.submenu_with_icon(Some(Icon::new(Lucide::FolderInput)), "Mover a", w, cx, move |mut sub, _, _| {
-                                    for (to_c, to_f, label) in tg.iter().cloned() {
-                                        if to_f == Some(fid) {
-                                            continue;
-                                        }
-                                        sub = sub.item(PopupMenuItem::new(label).on_click(act(&v2, move |this, w, cx| this.move_item(cid, fid, to_c, to_f, w, cx))));
-                                    }
-                                    sub
-                                })
-                                .separator()
-                                .item(PopupMenuItem::new("Eliminar carpeta…").icon(Lucide::Trash).danger().on_click(act(&v, move |this, w, cx| this.ask_delete_folder(cid, fid, w, cx))))
-                            })
-                            .into_any_element(),
-                    );
-                    if open {
-                        self.render_items(cid, &f.items, depth + 1, force_open, targets, out, cx);
-                    }
-                }
-                Item::Request(r) => {
-                    let rid = r.id;
-                    let is_active = active_req == (Some(cid), rid);
-                    let req = r.clone();
-                    let req2 = r.clone();
-                    let v = view.clone();
-                    let tg = targets.clone();
-                    out.push(
-                        h_flex()
-                            .id(SharedString::from(format!("req-{rid}")))
-                            .gap_2()
-                            .pl(pad + px(16.))
-                            .pr_2()
-                            .py_1()
-                            .rounded_md()
-                            .cursor_pointer()
-                            .when(is_active, |d| d.bg(cx.theme().list_active))
-                            .hover(|s| s.bg(cx.theme().list_hover))
-                            .on_click(cx.listener(move |this, ev: &ClickEvent, w, cx| {
-                                this.open_request(req.clone(), Some(cid), w, cx);
-                                if ev.click_count() >= 2 {
-                                    this.open_name_dialog(NameDialog::RenameItem(cid, rid), w, cx);
-                                }
-                            }))
-                            .child(
-                                div()
-                                    .w(px(42.))
-                                    .text_xs()
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(req_badge(r).1)
-                                    .child(req_badge(r).0),
-                            )
-                            .child(div().flex_1().truncate().child(r.name.clone()))
-                            .context_menu(move |menu, w, cx| {
-                                let req = req2.clone();
-                                let menu = menu
-                                    .item(PopupMenuItem::new("Abrir").icon(Lucide::ExternalLink).on_click(act(&v, move |this, w, cx| this.open_request(req.clone(), Some(cid), w, cx))))
-                                    .item(PopupMenuItem::new("Renombrar…").icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::RenameItem(cid, rid), w, cx))))
-                                    .item(PopupMenuItem::new("Duplicar").icon(Lucide::CopyPlus).on_click(act(&v, move |this, w, cx| this.duplicate_item(cid, rid, w, cx))))
-                                    .item(PopupMenuItem::new("Copiar como cURL").icon(IconName::SquareTerminal).on_click(act(&v, move |this, w, cx| this.copy_curl_of(cid, rid, w, cx))));
-                                let v2 = v.clone();
-                                let tg = tg.clone();
-                                menu.submenu_with_icon(Some(Icon::new(Lucide::FolderInput)), "Mover a", w, cx, move |mut sub, _, _| {
-                                    for (to_c, to_f, label) in tg.iter().cloned() {
-                                        sub = sub.item(PopupMenuItem::new(label).on_click(act(&v2, move |this, w, cx| this.move_item(cid, rid, to_c, to_f, w, cx))));
-                                    }
-                                    sub
-                                })
-                                .separator()
-                                .item(PopupMenuItem::new("Eliminar…").icon(Lucide::Trash).danger().on_click(act(&v, move |this, w, cx| this.ask_delete_item(cid, rid, w, cx))))
-                            })
-                            .into_any_element(),
-                    );
-                }
-            }
-        }
     }
 
     fn render_envs(&mut self, cx: &mut Cx) -> impl IntoElement {
