@@ -186,6 +186,14 @@ fn flatten(req: &Request, auth: &Auth, scope: &VarScope) -> Flat {
                 urlencode(&scope.resolve(value))
             );
         }
+        // OAuth 2.0: el token actual va como encabezado (si todavía no hay
+        // uno, queda el lugar marcado).
+        Auth::OAuth2(o) => {
+            let r = crate::oauth2::resolved(o, scope);
+            let token = crate::oauth2::usable_token(&r).unwrap_or_else(|| "<token>".into());
+            let v = if r.header_prefix.is_empty() { token } else { format!("{} {token}", r.header_prefix) };
+            headers.push(("Authorization".into(), v));
+        }
         _ => {}
     }
     let b = &req.body;

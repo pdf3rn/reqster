@@ -5,6 +5,7 @@
 
 mod app;
 mod arbol_ui;
+mod autorizacion_ui;
 mod buscador_ui;
 mod espacios_ui;
 mod kv;

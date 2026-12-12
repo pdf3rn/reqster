@@ -30,6 +30,26 @@ pub fn to_curl(req: &Request, auth: &Auth, scope: &VarScope) -> String {
         Auth::ApiKey { key, value, location: ApiKeyLocation::Header } => {
             parts.push(format!("-H {}", quote(&format!("{}: {}", scope.resolve(key), scope.resolve(value)))))
         }
+        Auth::OAuth2(o) => {
+            let r = crate::oauth2::resolved(o, scope);
+            let token = crate::oauth2::usable_token(&r).unwrap_or_else(|| "<token>".into());
+            let v = if r.header_prefix.is_empty() { token } else { format!("{} {token}", r.header_prefix) };
+            parts.push(format!("-H {}", quote(&format!("Authorization: {v}"))));
+        }
+        Auth::Digest { username, password } => {
+            parts.push("--digest".into());
+            parts.push(format!("-u {}", quote(&format!("{}:{}", scope.resolve(username), scope.resolve(password)))));
+        }
+        Auth::AwsSigV4 { access_key, secret_key, region, service, session_token } => {
+            let region = scope.resolve(region);
+            let region = if region.trim().is_empty() { "us-east-1".to_string() } else { region };
+            parts.push(format!("--aws-sigv4 {}", quote(&format!("aws:amz:{}:{}", region.trim(), scope.resolve(service).trim()))));
+            parts.push(format!("-u {}", quote(&format!("{}:{}", scope.resolve(access_key), scope.resolve(secret_key)))));
+            let st = scope.resolve(session_token);
+            if !st.trim().is_empty() {
+                parts.push(format!("-H {}", quote(&format!("x-amz-security-token: {}", st.trim()))));
+            }
+        }
         _ => {}
     }
     let has_ct = req.headers.iter().any(|h| h.enabled && h.key.eq_ignore_ascii_case("content-type"));
@@ -157,6 +177,8 @@ pub fn from_curl(cmd: &str) -> Result<Request, CurlError> {
     let mut form: Vec<FormField> = Vec::new();
     let mut get_mode = false;
     let mut url: Option<String> = None;
+    let mut digest = false;
+    let mut aws: Option<String> = None;
 
     while let Some(a) = it.next() {
         // soporta --opcion=valor
@@ -196,6 +218,9 @@ pub fn from_curl(cmd: &str) -> Result<Request, CurlError> {
             "-A" | "--user-agent" => req.headers.push(KeyValue::new("User-Agent", val(&mut it))),
             "-e" | "--referer" => req.headers.push(KeyValue::new("Referer", val(&mut it))),
             "-b" | "--cookie" => req.headers.push(KeyValue::new("Cookie", val(&mut it))),
+            "--digest" => digest = true,
+            "--basic" => digest = false,
+            "--aws-sigv4" => aws = Some(val(&mut it)),
             "-G" | "--get" => get_mode = true,
             "-I" | "--head" => method = Some(Method::Head),
             "--url" => url = Some(val(&mut it)),
@@ -211,6 +236,29 @@ pub fn from_curl(cmd: &str) -> Result<Request, CurlError> {
     }
 
     req.url = url.ok_or(CurlError::NoUrl)?;
+    if let Auth::Basic { username, password } = &req.auth {
+        if let Some(spec) = &aws {
+            // aws:amz:<región>:<servicio>
+            let mut p = spec.split(':').skip(2);
+            let region = p.next().unwrap_or_default().to_string();
+            let service = p.next().unwrap_or_default().to_string();
+            let token = req
+                .headers
+                .iter()
+                .position(|h| h.key.eq_ignore_ascii_case("x-amz-security-token"))
+                .map(|i| req.headers.remove(i).value)
+                .unwrap_or_default();
+            req.auth = Auth::AwsSigV4 {
+                access_key: username.clone(),
+                secret_key: password.clone(),
+                region,
+                service,
+                session_token: token,
+            };
+        } else if digest {
+            req.auth = Auth::Digest { username: username.clone(), password: password.clone() };
+        }
+    }
     if get_mode && !data.is_empty() {
         let sep = if req.url.contains('?') { "&" } else { "?" };
         req.url = format!("{}{sep}{}", req.url, data.join("&"));

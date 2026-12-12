@@ -24,8 +24,13 @@ Con el tema claro (se cambia con el botón de sol o luna arriba a la derecha):
 - Encabezados, cada uno se puede activar o desactivar.
 - Cuerpo: raw (JSON, texto, XML, HTML, JavaScript), x-www-form-urlencoded,
   form-data (con archivos usando `@ruta`), binario y GraphQL.
-- Autorización: Bearer, Basic, API Key (encabezado o query) y "heredar"
-  de la colección o carpeta.
+- Autorización: Bearer, Basic, API Key (encabezado o query), Digest (MD5 y
+  SHA-256), AWS Signature v4 y "heredar" de la colección o carpeta.
+- OAuth 2.0 con código de autorización (abre el navegador y recibe la
+  respuesta en una dirección local, con PKCE), credenciales del cliente y
+  usuario y contraseña. El token se guarda con su vencimiento, se renueva
+  solo al enviar si hay token de renovación, y con credenciales del cliente
+  se pide solo cuando hace falta.
 - Varias pestañas, envío con Ctrl+Enter, cancelar un envío en curso.
 - Botón «Código» junto a Guardar (o Ctrl+Shift+C) para generar la petición en
   16 lenguajes y herramientas: cURL, wget, HTTPie, PowerShell, JavaScript
@@ -137,6 +142,8 @@ Con el tema claro (se cambia con el botón de sol o luna arriba a la derecha):
 **Organización**
 - Colecciones con carpetas, variables y autorización propias. Las carpetas se
   crean, renombran y borran desde la app.
+- Arrastrar peticiones y carpetas en el árbol para ordenarlas, meterlas en
+  otra carpeta o pasarlas a otra colección.
 - Entornos y variables globales; `{{variable}}` en URL, encabezados, cuerpo
   y autorización. Variables dinámicas: `{{$guid}}`, `{{$timestamp}}`,
   `{{$isoTimestamp}}`, `{{$randomInt}}`, `{{$randomBoolean}}`.
@@ -152,10 +159,17 @@ Con el tema claro (se cambia con el botón de sol o luna arriba a la derecha):
   por vuelta, disponible en `pm.iterationData` y como `{{variable}}`).
   Las de gRPC se ejecutan; las de WebSocket y SSE se saltean.
 - Importar colecciones y entornos en el formato JSON v2.0 y v2.1, y comandos cURL.
+- Importar especificaciones OpenAPI 3 y Swagger 2, en JSON o YAML: una
+  carpeta por etiqueta, una petición por operación con sus parámetros, un
+  cuerpo de ejemplo armado desde el esquema y la autenticación declarada.
+  La dirección base queda en la variable `{{baseUrl}}` de la colección.
 - Exportar colecciones al formato JSON v2.1 (ese formato no tiene
   WebSocket ni gRPC, así que esas peticiones quedan afuera del archivo).
 - Cookies que se mantienen entre peticiones.
 - Ajustes: tiempo máximo, proxy, verificación TLS, seguir redirecciones.
+- Aviso de versión nueva: al abrir consulta la última publicación en GitHub
+  y, si hay una más nueva, muestra un botón que lleva a la descarga. Se
+  puede apagar en Ajustes.
   El proxy (o `HTTPS_PROXY` / `NO_PROXY` del sistema) vale también para
   WebSocket y gRPC.
 - Guardado seguro: el archivo se escribe completo antes de reemplazar al
@@ -378,6 +392,4 @@ Inter se distribuye con la licencia SIL Open Font License 1.1, incluida en
 - `require` de bibliotecas dentro de los scripts.
 - Socket.IO.
 - Elegir certificados de cliente (TLS mutuo) para gRPC y WebSocket.
-- Reordenar peticiones arrastrando en el árbol (por ahora se mueven con el
-  menú "Mover a").
 - Editar la autorización de una carpeta desde la app.

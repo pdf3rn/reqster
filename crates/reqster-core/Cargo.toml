@@ -10,6 +10,8 @@ boa_engine = "0.22"
 chrono = { version = "0.4.46", features = ["serde"] }
 directories = "6.0.0"
 futures-util = "0.3"
+hmac = "0.12"
+md-5 = "0.10"
 http = "1"
 hyper-util = { version = "0.1", features = ["tokio"] }
 prost = "0.14"
@@ -19,7 +21,9 @@ protox = "0.10"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "cookies", "multipart", "gzip", "brotli", "deflate", "stream", "http2", "charset", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-platform-verifier = "0.7"
+sha2 = "0.10"
 serde = { version = "1.0.230", features = ["derive"] }
+serde_norway = "0.9"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 shell-words = "1.1.1"
 thiserror = "2.0.21"

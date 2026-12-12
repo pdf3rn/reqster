@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use reqster_core::{
-    ApiKeyLocation, Auth, BodyMode, Item, Method, RawLang, Request, RequestKind, fold_text,
+    BodyMode, Item, Method, RawLang, Request, RequestKind, fold_text,
 };
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, WindowExt as _,
@@ -188,18 +188,6 @@ pub(crate) fn human_size(n: usize) -> String {
         format!("{:.2} MB", n as f64 / 1024.0 / 1024.0)
     }
 }
-
-fn auth_index(a: &Auth) -> usize {
-    match a {
-        Auth::Inherit => 0,
-        Auth::None => 1,
-        Auth::Bearer { .. } => 2,
-        Auth::Basic { .. } => 3,
-        Auth::ApiKey { .. } => 4,
-    }
-}
-
-const AUTH_LABELS: [&str; 5] = ["Heredar del padre", "Sin autenticación", "Bearer Token", "Basic Auth", "API Key"];
 
 pub(crate) fn field_label(text: &'static str, cx: &App) -> Div {
     div().text_xs().text_color(cx.theme().muted_foreground).child(text)
@@ -446,6 +434,18 @@ impl Reqster {
                     .child(Kbd::label("Ctrl K")),
             )
             .child(div().flex_1().min_w(px(12.)))
+            .when_some(self.update.clone(), |row, r| {
+                row.child(
+                    crate::ui::boton("top-update")
+                        .icon(Lucide::Download)
+                        .label(format!("Versión {}", r.version))
+                        .small()
+                        .primary()
+                        .tooltip("Abrir la página de descarga")
+                        .on_click(move |_, _, cx| cx.open_url(&r.url)),
+                )
+                .child(div().w(px(6.)))
+            })
             .child(
                 crate::ui::boton("top-env")
                     .icon(Lucide::Earth)
@@ -1196,7 +1196,7 @@ impl Reqster {
                     .into_any_element()
             }
             0 => self.params.clone().into_any_element(),
-            1 => self.render_auth(cx).into_any_element(),
+            1 => self.render_auth_panel(cx).into_any_element(),
             2 => self.headers.clone().into_any_element(),
             3 => self.render_body(cx).into_any_element(),
             _ => self.render_scripts(cx).into_any_element(),
@@ -1305,86 +1305,6 @@ impl Reqster {
                         .child(format!("Antes de estos también corren los scripts de la {}.", inherited.join(" y de la "))),
                 )
             })
-    }
-
-    pub(crate) fn render_auth_panel(&mut self, cx: &mut Cx) -> impl IntoElement {
-        self.render_auth(cx)
-    }
-
-    fn render_auth(&mut self, cx: &mut Cx) -> impl IntoElement {
-        let view = cx.entity().downgrade();
-        let (auth, coll, rid) = {
-            let t = self.tab();
-            (t.req.auth.clone(), t.coll, t.req.id)
-        };
-        let current = auth_index(&auth);
-        let muted = cx.theme().muted_foreground;
-        let inherited = coll
-            .and_then(|c| self.ws.collection(c))
-            .map(|c| c.parent_auth(rid).label())
-            .unwrap_or("Sin autenticación");
-        let picker = crate::ui::boton("auth-kind")
-            .label(AUTH_LABELS[current])
-            .outline()
-            .small()
-            .dropdown_caret(true)
-            .dropdown_menu(move |mut menu, _, _| {
-                for (i, l) in AUTH_LABELS.iter().enumerate() {
-                    menu = menu.item(
-                        PopupMenuItem::new(*l)
-                            .checked(i == current)
-                            .on_click(act(&view, move |this, w, cx| this.set_auth_kind(i, w, cx))),
-                    );
-                }
-                menu
-            });
-        let body = match auth {
-            Auth::Inherit => div().text_color(muted).child(format!("Se usa la del padre: {inherited}.")).into_any_element(),
-            Auth::None => div().text_color(muted).child("Esta petición no envía autenticación.").into_any_element(),
-            Auth::Bearer { .. } => v_flex()
-                .gap_1()
-                .child(field_label("Token (se envía como Authorization: Bearer …)", cx))
-                .child(Input::new(&self.auth_token))
-                .into_any_element(),
-            Auth::Basic { .. } => v_flex()
-                .gap_1()
-                .child(field_label("Usuario", cx))
-                .child(Input::new(&self.auth_user))
-                .child(field_label("Contraseña", cx))
-                .child(Input::new(&self.auth_pass).mask_toggle())
-                .into_any_element(),
-            Auth::ApiKey { location, .. } => v_flex()
-                .gap_1()
-                .child(field_label("Nombre", cx))
-                .child(Input::new(&self.auth_key))
-                .child(field_label("Valor", cx))
-                .child(Input::new(&self.auth_value))
-                .child(field_label("Enviar en", cx))
-                .child(
-                    h_flex()
-                        .gap_1()
-                        .child(
-                            crate::ui::boton("ak-header")
-                                .label("Encabezado")
-                                .small()
-                                .selected(location == ApiKeyLocation::Header)
-                                .on_click(cx.listener(|this, _, _, cx| this.set_apikey_location(ApiKeyLocation::Header, cx))),
-                        )
-                        .child(
-                            crate::ui::boton("ak-query")
-                                .label("Query params")
-                                .small()
-                                .selected(location == ApiKeyLocation::Query)
-                                .on_click(cx.listener(|this, _, _, cx| this.set_apikey_location(ApiKeyLocation::Query, cx))),
-                        ),
-                )
-                .into_any_element(),
-        };
-        v_flex()
-            .gap_3()
-            .max_w(px(560.))
-            .child(h_flex().gap_2().child(field_label("Tipo", cx)).child(picker))
-            .child(body)
     }
 
     fn render_body(&mut self, cx: &mut Cx) -> impl IntoElement {
@@ -1866,7 +1786,7 @@ impl Reqster {
                 .child(
                     v_flex()
                         .gap_2()
-                        .child(field_label("Colección o entorno en JSON (formato v2.0 o v2.1), o un comando cURL.", cx))
+                        .child(field_label("Colección o entorno en JSON (v2.0 o v2.1), especificación OpenAPI 3 o Swagger 2 (JSON o YAML), o un comando cURL.", cx))
                         .child(Textarea::new(&text).h(px(280.)))
                         .child(
                             crate::ui::boton("imp-file")
@@ -2138,13 +2058,14 @@ impl Reqster {
         self.dlg_name2.update(cx, |e, cx| e.set_value(s.proxy.clone(), window, cx));
         self.dlg_flag_a = s.verify_tls;
         self.dlg_flag_b = s.follow_redirects;
+        self.dlg_flag_c = s.check_updates;
         let view = cx.entity().downgrade();
         let (timeout, proxy) = (self.dlg_name.clone(), self.dlg_name2.clone());
         window.open_dialog(cx, move |d, _, cx| {
             let Some(this) = view.upgrade() else { return d };
-            let (verify, follow) = {
+            let (verify, follow, updates) = {
                 let t = this.read(cx);
-                (t.dlg_flag_a, t.dlg_flag_b)
+                (t.dlg_flag_a, t.dlg_flag_b, t.dlg_flag_c)
             };
             let data = reqster_core::store::data_dir();
             d.title("Ajustes")
@@ -2188,14 +2109,41 @@ impl Reqster {
                                     }
                                 }),
                         )
+                        .child(
+                            h_flex()
+                                .gap_3()
+                                .child(
+                                    Checkbox::new("set-updates")
+                                        .cursor_pointer()
+                                        .label("Avisar cuando haya una versión nueva")
+                                        .checked(updates)
+                                        .on_click({
+                                            let v = view.clone();
+                                            move |on: &bool, _, cx| {
+                                                let on = *on;
+                                                let _ = v.update(cx, |this, cx| {
+                                                    this.dlg_flag_c = on;
+                                                    cx.notify();
+                                                });
+                                            }
+                                        }),
+                                )
+                                .child(
+                                    crate::ui::boton("set-check-now")
+                                        .label("Buscar ahora")
+                                        .xsmall()
+                                        .ghost()
+                                        .on_click(act(&view, |this, w, cx| this.check_for_update(true, w, cx))),
+                                ),
+                        )
                         .child(field_label("Los datos se guardan en:", cx))
                         .child(div().text_xs().child(data.display().to_string())),
                 )
                 .footer(footer(&view, "Guardar", |this, w, cx| {
                     let t = this.dlg_name.read(cx).value().to_string();
                     let p = this.dlg_name2.read(cx).value().to_string();
-                    let (a, b) = (this.dlg_flag_a, this.dlg_flag_b);
-                    this.apply_settings(t, p, a, b, w, cx);
+                    let (a, b, c) = (this.dlg_flag_a, this.dlg_flag_b, this.dlg_flag_c);
+                    this.apply_settings(t, p, a, b, c, w, cx);
                     true
                 }))
         });

@@ -14,7 +14,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use reqster_core::{Item, Method, Request, RequestKind, Workspace, count_requests, fold_text, request_matches};
+use reqster_core::{DropPlace, Item, Method, Request, RequestKind, Workspace, count_requests, fold_text, request_matches};
 use uuid::Uuid;
 
 use crate::app::*;
@@ -30,6 +30,51 @@ fn kind_badge(kind: RequestKind, method: Method) -> (&'static str, Hsla) {
         RequestKind::Sse => ("SSE", palette::teal()),
         RequestKind::Http => (crate::ui::method_short(method), crate::ui::method_color(method)),
     }
+}
+
+/// Lo que se arrastra en el árbol: una petición o una carpeta. También se
+/// dibuja como la etiqueta que sigue al puntero.
+#[derive(Clone)]
+pub struct DragTreeItem {
+    pub cid: Uuid,
+    pub id: Uuid,
+    pub label: SharedString,
+    pub badge: Option<(&'static str, Hsla)>,
+    /// Dónde se tomó la fila; la etiqueta se corre para no tapar el destino.
+    pub grab: Point<Pixels>,
+}
+
+impl Render for DragTreeItem {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let pill = h_flex()
+            .gap_2()
+            .h(px(28.))
+            .px_3()
+            .max_w(px(280.))
+            .rounded(px(7.))
+            .bg(theme.popover)
+            .border_1()
+            .border_color(theme.border)
+            .shadow_md()
+            .text_sm()
+            .text_color(theme.foreground)
+            .child(match self.badge {
+                Some((t, c)) => div().text_xs().font_weight(FontWeight::BOLD).text_color(c).child(t).into_any_element(),
+                None => Icon::new(IconName::FolderOpen).small().into_any_element(),
+            })
+            .child(div().truncate().child(self.label.clone()));
+        div().pl(self.grab.x + px(14.)).pt(self.grab.y + px(10.)).child(pill)
+    }
+}
+
+/// Dónde caería lo arrastrado según la fila bajo el puntero.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DropHint {
+    Before(Uuid),
+    After(Uuid),
+    /// Dentro de una carpeta, o de la colección si es su id.
+    Into(Uuid),
 }
 
 /// Alto fijo de cada fila del árbol.
@@ -193,6 +238,48 @@ impl Reqster {
         }
     }
 
+    /// Suelta lo arrastrado según la última indicación del puntero.
+    pub(crate) fn drop_tree_item(&mut self, d: &DragTreeItem, to: Uuid, window: &mut Window, cx: &mut Context<Self>) {
+        let place = match self.drop_hint.take() {
+            Some(DropHint::Before(t)) => DropPlace::Before(t),
+            Some(DropHint::After(t)) => DropPlace::After(t),
+            Some(DropHint::Into(id)) if id == to => DropPlace::Into(None),
+            Some(DropHint::Into(id)) => DropPlace::Into(Some(id)),
+            None => return,
+        };
+        if !self.ws.move_item_to(d.cid, d.id, to, place) {
+            if d.badge.is_none() && matches!(place, DropPlace::After(_) | DropPlace::Before(_) | DropPlace::Into(Some(_))) && d.cid == to {
+                // Soltar una carpeta sobre sí misma o adentro no hace nada.
+            }
+            cx.notify();
+            return;
+        }
+        if d.cid != to {
+            let mut ids = Vec::new();
+            fn walk(it: &Item, out: &mut Vec<Uuid>) {
+                match it {
+                    Item::Request(r) => out.push(r.id),
+                    Item::Folder(f) => f.items.iter().for_each(|i| walk(i, out)),
+                }
+            }
+            if let Some(it) = self.ws.collection(to).and_then(|c| c.find(d.id)) {
+                walk(it, &mut ids);
+            }
+            for t in &mut self.tabs {
+                if t.coll == Some(d.cid) && ids.contains(&t.req.id) {
+                    t.coll = Some(to);
+                }
+            }
+        }
+        self.collapsed.remove(&to);
+        if let DropPlace::Into(Some(f)) = place {
+            self.collapsed.remove(&f);
+        }
+        self.persist();
+        let _ = window;
+        cx.notify();
+    }
+
     fn saved_request(&self, cid: Uuid, rid: Uuid) -> Option<Request> {
         match self.ws.collection(cid)?.find(rid)? {
             Item::Request(r) => Some(r.clone()),
@@ -209,6 +296,22 @@ impl Reqster {
         let view = cx.entity().downgrade();
         let muted = cx.theme().muted_foreground;
         let hover = cx.theme().list_hover;
+        let accent = crate::palette::accent();
+        let dragging = cx.has_active_drag();
+        let hint = if dragging { self.drop_hint } else { None };
+        // Línea o recuadro que muestra dónde va a caer lo arrastrado.
+        let marks = move |d: Stateful<Div>, me: Uuid| -> Stateful<Div> {
+            match hint {
+                Some(DropHint::Before(t)) if t == me => {
+                    d.child(div().absolute().left(px(6.)).right(px(6.)).top_0().h(px(2.)).rounded_full().bg(accent))
+                }
+                Some(DropHint::After(t)) if t == me => {
+                    d.child(div().absolute().left(px(6.)).right(px(6.)).bottom_0().h(px(2.)).rounded_full().bg(accent))
+                }
+                Some(DropHint::Into(t)) if t == me => d.bg(accent.opacity(0.12)).border_1().border_color(accent.opacity(0.6)),
+                _ => d,
+            }
+        };
         let base = |id: String| {
             h_flex()
                 .id(SharedString::from(id))
@@ -216,6 +319,7 @@ impl Reqster {
                 .h(px(ROW_H))
                 .flex_shrink_0()
                 .overflow_hidden()
+                .relative()
                 .rounded_md()
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
@@ -223,9 +327,16 @@ impl Reqster {
         match row.clone() {
             TreeRow::Coll { cid, name, count, open } => {
                 let v = view.clone();
-                base(format!("coll-{cid}"))
+                marks(base(format!("coll-{cid}")), cid)
                     .gap_1()
                     .px_2()
+                    .on_drag_move(cx.listener(move |this, ev: &DragMoveEvent<DragTreeItem>, _, cx| {
+                        if ev.bounds.contains(&ev.event.position) && this.drop_hint != Some(DropHint::Into(cid)) {
+                            this.drop_hint = Some(DropHint::Into(cid));
+                            cx.notify();
+                        }
+                    }))
+                    .on_drop(cx.listener(move |this, d: &DragTreeItem, w, cx| this.drop_tree_item(d, cid, w, cx)))
                     .on_click(cx.listener(move |this, ev: &ClickEvent, w, cx| {
                         if ev.click_count() >= 2 {
                             this.open_name_dialog(NameDialog::Rename(cid), w, cx);
@@ -265,10 +376,33 @@ impl Reqster {
             TreeRow::Folder { cid, fid, name, depth, open, scripts } => {
                 let v = view.clone();
                 let tg = targets.clone();
-                base(format!("fold-{fid}"))
+                let drag = DragTreeItem { cid, id: fid, label: name.clone(), badge: None, grab: Point::default() };
+                marks(base(format!("fold-{fid}")), fid)
                     .gap_1()
                     .pl(px(10. + depth as f32 * 14.))
                     .pr_2()
+                    .on_drag(drag, |d, grab, _, cx| {
+                        let d = DragTreeItem { grab, ..d.clone() };
+                        cx.new(|_| d)
+                    })
+                    .on_drag_move(cx.listener(move |this, ev: &DragMoveEvent<DragTreeItem>, _, cx| {
+                        if !ev.bounds.contains(&ev.event.position) {
+                            return;
+                        }
+                        let rel = f32::from(ev.event.position.y - ev.bounds.top()) / f32::from(ev.bounds.size.height);
+                        let h = if rel < 0.25 {
+                            DropHint::Before(fid)
+                        } else if rel > 0.75 && !open {
+                            DropHint::After(fid)
+                        } else {
+                            DropHint::Into(fid)
+                        };
+                        if this.drop_hint != Some(h) {
+                            this.drop_hint = Some(h);
+                            cx.notify();
+                        }
+                    }))
+                    .on_drop(cx.listener(move |this, d: &DragTreeItem, w, cx| this.drop_tree_item(d, cid, w, cx)))
                     .on_click(cx.listener(move |this, ev: &ClickEvent, w, cx| {
                         if ev.click_count() >= 2 {
                             this.open_name_dialog(NameDialog::RenameFolder(cid, fid), w, cx);
@@ -311,10 +445,27 @@ impl Reqster {
                 let is_active = t.coll == Some(cid) && t.req.id == rid;
                 let v = view.clone();
                 let tg = targets.clone();
-                base(format!("req-{rid}"))
+                let drag = DragTreeItem { cid, id: rid, label: name.clone(), badge: Some(badge), grab: Point::default() };
+                marks(base(format!("req-{rid}")), rid)
                     .gap_2()
                     .pl(px(26. + depth as f32 * 14.))
                     .pr_2()
+                    .on_drag(drag, |d, grab, _, cx| {
+                        let d = DragTreeItem { grab, ..d.clone() };
+                        cx.new(|_| d)
+                    })
+                    .on_drag_move(cx.listener(move |this, ev: &DragMoveEvent<DragTreeItem>, _, cx| {
+                        if !ev.bounds.contains(&ev.event.position) {
+                            return;
+                        }
+                        let mid = ev.bounds.top() + ev.bounds.size.height / 2.;
+                        let h = if ev.event.position.y < mid { DropHint::Before(rid) } else { DropHint::After(rid) };
+                        if this.drop_hint != Some(h) {
+                            this.drop_hint = Some(h);
+                            cx.notify();
+                        }
+                    }))
+                    .on_drop(cx.listener(move |this, d: &DragTreeItem, w, cx| this.drop_tree_item(d, cid, w, cx)))
                     .when(is_active, |d| d.bg(cx.theme().list_active))
                     .on_click(cx.listener(move |this, ev: &ClickEvent, w, cx| {
                         if let Some(r) = this.saved_request(cid, rid) {

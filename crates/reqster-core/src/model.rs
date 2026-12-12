@@ -120,7 +120,142 @@ pub enum Auth {
         value: String,
         location: ApiKeyLocation,
     },
+    #[serde(rename = "oauth2")]
+    OAuth2(OAuth2),
+    Digest {
+        username: String,
+        password: String,
+    },
+    #[serde(rename = "aws_sigv4")]
+    AwsSigV4 {
+        #[serde(default)]
+        access_key: String,
+        #[serde(default)]
+        secret_key: String,
+        #[serde(default)]
+        region: String,
+        #[serde(default)]
+        service: String,
+        #[serde(default)]
+        session_token: String,
+    },
 }
+
+/// Cómo se consigue el token de OAuth 2.0.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum OAuth2Grant {
+    /// Se abre el navegador para iniciar sesión (con PKCE).
+    #[default]
+    AuthorizationCode,
+    /// Solo con el id y el secreto del cliente (servidor a servidor).
+    ClientCredentials,
+    /// Usuario y contraseña del dueño de la cuenta.
+    Password,
+}
+
+impl OAuth2Grant {
+    pub const ALL: [OAuth2Grant; 3] = [OAuth2Grant::AuthorizationCode, OAuth2Grant::ClientCredentials, OAuth2Grant::Password];
+    pub fn label(self) -> &'static str {
+        match self {
+            OAuth2Grant::AuthorizationCode => "Código de autorización",
+            OAuth2Grant::ClientCredentials => "Credenciales del cliente",
+            OAuth2Grant::Password => "Usuario y contraseña",
+        }
+    }
+    /// Se puede pedir el token sin que el usuario intervenga.
+    pub fn is_automatic(self) -> bool {
+        !matches!(self, OAuth2Grant::AuthorizationCode)
+    }
+}
+
+/// Dónde van el id y el secreto del cliente al pedir el token.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum OAuth2ClientAuth {
+    /// Encabezado Authorization: Basic.
+    #[default]
+    Header,
+    /// Campos client_id y client_secret en el cuerpo.
+    Body,
+}
+
+/// Configuración de OAuth 2.0 y el último token obtenido.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct OAuth2 {
+    pub grant: OAuth2Grant,
+    pub auth_url: String,
+    pub token_url: String,
+    pub client_id: String,
+    pub client_secret: String,
+    pub scope: String,
+    pub username: String,
+    pub password: String,
+    pub redirect_uri: String,
+    pub pkce: bool,
+    pub client_auth: OAuth2ClientAuth,
+    /// Prefijo del encabezado Authorization (casi siempre "Bearer").
+    pub header_prefix: String,
+    pub access_token: String,
+    pub refresh_token: String,
+    /// Vencimiento del token en segundos Unix.
+    pub expires_at: Option<i64>,
+}
+
+impl Default for OAuth2 {
+    fn default() -> Self {
+        Self {
+            grant: OAuth2Grant::default(),
+            auth_url: String::new(),
+            token_url: String::new(),
+            client_id: String::new(),
+            client_secret: String::new(),
+            scope: String::new(),
+            username: String::new(),
+            password: String::new(),
+            redirect_uri: OAuth2::DEFAULT_REDIRECT.into(),
+            pkce: true,
+            client_auth: OAuth2ClientAuth::default(),
+            header_prefix: "Bearer".into(),
+            access_token: String::new(),
+            refresh_token: String::new(),
+            expires_at: None,
+        }
+    }
+}
+
+impl OAuth2 {
+    pub const DEFAULT_REDIRECT: &'static str = "http://127.0.0.1:7777/callback";
+
+    /// El token guardado sirve todavía (con un margen de 30 s).
+    pub fn token_valid(&self, now: i64) -> bool {
+        !self.access_token.trim().is_empty() && self.expires_at.is_none_or(|t| t > now + 30)
+    }
+}
+
+/// Campos de texto editables de cada tipo de autenticación: (id, etiqueta).
+pub const AUTH_FIELD_LABELS: &[(&str, &str)] = &[
+    ("token", "Token"),
+    ("username", "Usuario"),
+    ("password", "Contraseña"),
+    ("key", "Nombre"),
+    ("value", "Valor"),
+    ("auth_url", "URL de autorización"),
+    ("token_url", "URL del token"),
+    ("client_id", "Id del cliente"),
+    ("client_secret", "Secreto del cliente"),
+    ("scope", "Alcance (scope)"),
+    ("redirect_uri", "URL de retorno"),
+    ("header_prefix", "Prefijo del encabezado"),
+    ("access_token", "Token de acceso"),
+    ("refresh_token", "Token de renovación"),
+    ("access_key", "Access key"),
+    ("secret_key", "Secret key"),
+    ("region", "Región"),
+    ("service", "Servicio"),
+    ("session_token", "Session token"),
+];
 
 impl Auth {
     pub fn label(&self) -> &'static str {
@@ -130,6 +265,72 @@ impl Auth {
             Auth::Bearer { .. } => "Bearer Token",
             Auth::Basic { .. } => "Basic Auth",
             Auth::ApiKey { .. } => "API Key",
+            Auth::OAuth2(_) => "OAuth 2.0",
+            Auth::Digest { .. } => "Digest Auth",
+            Auth::AwsSigV4 { .. } => "AWS Signature",
+        }
+    }
+
+    /// Los campos de texto de este tipo, con su id (ver `AUTH_FIELD_LABELS`).
+    pub fn text_fields(&self) -> Vec<(&'static str, &str)> {
+        match self {
+            Auth::Inherit | Auth::None => vec![],
+            Auth::Bearer { token } => vec![("token", token)],
+            Auth::Basic { username, password } | Auth::Digest { username, password } => {
+                vec![("username", username), ("password", password)]
+            }
+            Auth::ApiKey { key, value, .. } => vec![("key", key), ("value", value)],
+            Auth::OAuth2(o) => vec![
+                ("auth_url", &o.auth_url),
+                ("token_url", &o.token_url),
+                ("client_id", &o.client_id),
+                ("client_secret", &o.client_secret),
+                ("scope", &o.scope),
+                ("username", &o.username),
+                ("password", &o.password),
+                ("redirect_uri", &o.redirect_uri),
+                ("header_prefix", &o.header_prefix),
+                ("access_token", &o.access_token),
+                ("refresh_token", &o.refresh_token),
+            ],
+            Auth::AwsSigV4 { access_key, secret_key, region, service, session_token } => vec![
+                ("access_key", access_key),
+                ("secret_key", secret_key),
+                ("region", region),
+                ("service", service),
+                ("session_token", session_token),
+            ],
+        }
+    }
+
+    /// El campo de texto con ese id, si este tipo lo tiene.
+    pub fn field_mut(&mut self, id: &str) -> Option<&mut String> {
+        match (self, id) {
+            (Auth::Bearer { token }, "token") => Some(token),
+            (Auth::Basic { username, .. } | Auth::Digest { username, .. }, "username") => Some(username),
+            (Auth::Basic { password, .. } | Auth::Digest { password, .. }, "password") => Some(password),
+            (Auth::ApiKey { key, .. }, "key") => Some(key),
+            (Auth::ApiKey { value, .. }, "value") => Some(value),
+            (Auth::OAuth2(o), id) => match id {
+                "auth_url" => Some(&mut o.auth_url),
+                "token_url" => Some(&mut o.token_url),
+                "client_id" => Some(&mut o.client_id),
+                "client_secret" => Some(&mut o.client_secret),
+                "scope" => Some(&mut o.scope),
+                "username" => Some(&mut o.username),
+                "password" => Some(&mut o.password),
+                "redirect_uri" => Some(&mut o.redirect_uri),
+                "header_prefix" => Some(&mut o.header_prefix),
+                "access_token" => Some(&mut o.access_token),
+                "refresh_token" => Some(&mut o.refresh_token),
+                _ => None,
+            },
+            (Auth::AwsSigV4 { access_key, .. }, "access_key") => Some(access_key),
+            (Auth::AwsSigV4 { secret_key, .. }, "secret_key") => Some(secret_key),
+            (Auth::AwsSigV4 { region, .. }, "region") => Some(region),
+            (Auth::AwsSigV4 { service, .. }, "service") => Some(service),
+            (Auth::AwsSigV4 { session_token, .. }, "session_token") => Some(session_token),
+            _ => None,
         }
     }
 }
@@ -441,17 +642,8 @@ impl Request {
             BodyMode::Binary => texts.push(&self.body.binary_path),
             _ => {}
         }
-        match &self.auth {
-            Auth::Bearer { token } => texts.push(token),
-            Auth::Basic { username, password } => {
-                texts.push(username);
-                texts.push(password);
-            }
-            Auth::ApiKey { key, value, .. } => {
-                texts.push(key);
-                texts.push(value);
-            }
-            _ => {}
+        for (_, t) in self.auth.text_fields() {
+            texts.push(t);
         }
         texts.push(&self.ws.message);
         texts.push(&self.grpc.message);
@@ -691,6 +883,33 @@ impl Collection {
         }
     }
 
+    /// Pone `item` antes o después de `target`, en la carpeta de `target`.
+    /// Si `target` no está, devuelve el ítem.
+    pub fn insert_next_to(&mut self, target: Uuid, after: bool, item: Item) -> Result<(), Item> {
+        fn walk(items: &mut Vec<Item>, target: Uuid, after: bool, item: &mut Option<Item>) {
+            if let Some(pos) = items.iter().position(|i| i.id() == target) {
+                if let Some(it) = item.take() {
+                    items.insert(if after { pos + 1 } else { pos }, it);
+                }
+                return;
+            }
+            for it in items.iter_mut() {
+                if item.is_none() {
+                    return;
+                }
+                if let Item::Folder(f) = it {
+                    walk(&mut f.items, target, after, item);
+                }
+            }
+        }
+        let mut slot = Some(item);
+        walk(&mut self.items, target, after, &mut slot);
+        match slot {
+            Some(it) => Err(it),
+            None => Ok(()),
+        }
+    }
+
     /// Carpetas de la colección en orden, con su profundidad (0 = raíz).
     pub fn folders(&self) -> Vec<(Uuid, String, usize)> {
         fn walk(items: &[Item], depth: usize, out: &mut Vec<(Uuid, String, usize)>) {
@@ -850,6 +1069,8 @@ pub struct Settings {
     pub pretty_response: bool,
     /// Último lenguaje elegido en «Generar código».
     pub code_lang: String,
+    /// Al abrir, consultar si hay una versión nueva publicada.
+    pub check_updates: bool,
 }
 
 impl Default for Settings {
@@ -864,6 +1085,7 @@ impl Default for Settings {
             max_display_mb: 5,
             pretty_response: true,
             code_lang: "curl".into(),
+            check_updates: true,
         }
     }
 }
@@ -879,7 +1101,55 @@ pub struct Workspace {
     pub settings: Settings,
 }
 
+/// Dónde soltar un ítem arrastrado en el árbol.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DropPlace {
+    Before(Uuid),
+    After(Uuid),
+    /// Al final de una carpeta, o de la raíz de la colección con `None`.
+    Into(Option<Uuid>),
+}
+
 impl Workspace {
+    /// Mueve el ítem `id` de la colección `from` a `place` en la colección
+    /// `to`. Devuelve falso, sin cambiar nada, si el destino no existe o si
+    /// es la misma carpeta que se mueve (o algo dentro de ella).
+    pub fn move_item_to(&mut self, from: Uuid, id: Uuid, to: Uuid, place: DropPlace) -> bool {
+        let target = match place {
+            DropPlace::Before(t) | DropPlace::After(t) => Some(t),
+            DropPlace::Into(f) => f,
+        };
+        if target == Some(id) {
+            return false;
+        }
+        let Some(dest) = self.collection(to) else { return false };
+        match place {
+            DropPlace::Into(Some(f)) if !matches!(dest.find(f), Some(Item::Folder(_))) => return false,
+            DropPlace::Before(t) | DropPlace::After(t) if dest.find(t).is_none() => return false,
+            _ => {}
+        }
+        let Some(moving) = self.collection(from).and_then(|c| c.find(id)) else { return false };
+        if let (Item::Folder(f), Some(t)) = (moving, target) {
+            if from == to && (Collection { items: f.items.clone(), ..Collection::new("") }).find(t).is_some() {
+                return false;
+            }
+        }
+        let Some(item) = self.collection_mut(from).and_then(|c| c.remove(id)) else { return false };
+        let c = self.collection_mut(to).expect("destino comprobado");
+        match place {
+            DropPlace::Before(t) | DropPlace::After(t) => {
+                if let Err(item) = c.insert_next_to(t, matches!(place, DropPlace::After(_)), item) {
+                    c.items.push(item);
+                }
+            }
+            DropPlace::Into(f) => match c.children_mut(f) {
+                Some(list) => list.push(item),
+                None => c.items.push(item),
+            },
+        }
+        true
+    }
+
     /// Da un id nuevo a cada colección, carpeta, petición o entorno que
     /// repita uno ya usado (puede pasar con archivos editados a mano o
     /// copiados). Sin esto, la app confunde dos peticiones con el mismo id.
@@ -1093,5 +1363,55 @@ mod kind_tests {
             })
             .collect();
         assert_eq!(kinds, vec![RequestKind::WebSocket, RequestKind::Grpc]);
+    }
+}
+
+#[cfg(test)]
+mod move_tests {
+    use super::*;
+
+    fn names(items: &[Item]) -> Vec<String> {
+        items
+            .iter()
+            .map(|i| match i {
+                Item::Request(r) => r.name.clone(),
+                Item::Folder(f) => format!("{}[{}]", f.name, names(&f.items).join(",")),
+            })
+            .collect()
+    }
+
+    fn req(n: &str) -> Request {
+        Request { name: n.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn mueve_antes_despues_y_dentro() {
+        let (a, b, c) = (req("a"), req("b"), req("c"));
+        let mut f = Folder::new("F");
+        let inner = req("x");
+        f.items.push(Item::Request(inner.clone()));
+        let mut col = Collection::new("C");
+        col.items = vec![Item::Request(a.clone()), Item::Request(b.clone()), Item::Folder(f.clone()), Item::Request(c.clone())];
+        let other = Collection::new("D");
+        let (cid, did) = (col.id, other.id);
+        let mut ws = Workspace { collections: vec![col, other], ..Default::default() };
+
+        assert!(ws.move_item_to(cid, c.id, cid, DropPlace::Before(a.id)));
+        assert_eq!(names(&ws.collections[0].items), ["c", "a", "b", "F[x]"]);
+        assert!(ws.move_item_to(cid, c.id, cid, DropPlace::After(inner.id)));
+        assert_eq!(names(&ws.collections[0].items), ["a", "b", "F[x,c]"]);
+        assert!(ws.move_item_to(cid, a.id, cid, DropPlace::Into(Some(f.id))));
+        assert_eq!(names(&ws.collections[0].items), ["b", "F[x,c,a]"]);
+        // Una carpeta no entra en sí misma.
+        assert!(!ws.move_item_to(cid, f.id, cid, DropPlace::After(inner.id)));
+        assert!(!ws.move_item_to(cid, f.id, cid, DropPlace::Into(Some(f.id))));
+        assert_eq!(names(&ws.collections[0].items), ["b", "F[x,c,a]"]);
+        // A otra colección.
+        assert!(ws.move_item_to(cid, f.id, did, DropPlace::Into(None)));
+        assert_eq!(names(&ws.collections[0].items), ["b"]);
+        assert_eq!(names(&ws.collections[1].items), ["F[x,c,a]"]);
+        // Destino inexistente: no cambia nada.
+        assert!(!ws.move_item_to(cid, b.id, did, DropPlace::Before(Uuid::new_v4())));
+        assert_eq!(names(&ws.collections[0].items), ["b"]);
     }
 }

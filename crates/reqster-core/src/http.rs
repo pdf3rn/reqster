@@ -2,10 +2,10 @@
 
 use std::time::{Duration, Instant};
 
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue, CONTENT_TYPE};
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION, CONTENT_TYPE, WWW_AUTHENTICATE};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{ApiKeyLocation, Auth, BodyMode, FormFieldKind, Request, Settings};
+use crate::model::{ApiKeyLocation, Auth, BodyMode, FormFieldKind, OAuth2, Request, Settings};
 use crate::vars::VarScope;
 
 #[derive(Debug, thiserror::Error)]
@@ -22,6 +22,8 @@ pub enum HttpError {
     Request(String),
     #[error("No se pudo crear el cliente HTTP: {0}")]
     Client(String),
+    #[error("{0}")]
+    Auth(String),
 }
 
 fn describe(e: &reqwest::Error) -> String {
@@ -97,6 +99,65 @@ impl HttpClient {
         &self.settings
     }
 
+    /// Para OAuth 2.0 consigue un token válido (guardado, en memoria,
+    /// renovado o nuevo) y lo deja en `access_token`. El resto pasa igual.
+    pub async fn resolve_auth(&self, auth: &Auth, scope: &VarScope) -> Result<Auth, HttpError> {
+        match auth {
+            Auth::OAuth2(o) => {
+                let mut r = crate::oauth2::resolved(o, scope);
+                r.access_token = crate::oauth2::ensure_token(&self.client, &r).await.map_err(HttpError::Auth)?;
+                Ok(Auth::OAuth2(r))
+            }
+            other => Ok(other.clone()),
+        }
+    }
+
+    /// Pide un token nuevo (en el navegador si es código de autorización)
+    /// y lo devuelve para guardarlo en la petición.
+    pub async fn oauth2_get_token(&self, o: &OAuth2, scope: &VarScope) -> Result<crate::oauth2::Token, HttpError> {
+        let r = crate::oauth2::resolved(o, scope);
+        let res = if r.grant.is_automatic() {
+            crate::oauth2::obtain(&self.client, &r).await
+        } else {
+            crate::oauth2::authorize_interactive(&self.client, &r, |u| {
+                crate::oauth2::open_in_browser(u).map_err(|e| format!("No se pudo abrir el navegador: {e}. Abrí a mano: {u}"))
+            })
+            .await
+        };
+        res.map_err(HttpError::Auth)
+    }
+
+    /// Renueva el token con el de renovación guardado.
+    /// Última versión publicada, si se pudo consultar. `Ok(None)` cuando no
+    /// hay ninguna publicación todavía.
+    pub async fn latest_release(&self, current: &str) -> Result<Option<crate::actualizacion::Release>, HttpError> {
+        let res = self
+            .client
+            .get(crate::actualizacion::LATEST_RELEASE_API)
+            .header(reqwest::header::USER_AGENT, format!("Reqster/{current}"))
+            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+            .timeout(std::time::Duration::from_secs(15))
+            .send()
+            .await
+            .map_err(|e| HttpError::Client(e.to_string()))?;
+        if res.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if !res.status().is_success() {
+            return Err(HttpError::Client(format!("GitHub respondió {}", res.status())));
+        }
+        let text = res.text().await.map_err(|e| HttpError::Client(e.to_string()))?;
+        Ok(crate::actualizacion::parse_release(&text))
+    }
+
+    pub async fn oauth2_refresh(&self, o: &OAuth2, scope: &VarScope) -> Result<crate::oauth2::Token, HttpError> {
+        let r = crate::oauth2::resolved(o, scope);
+        if r.refresh_token.is_empty() {
+            return Err(HttpError::Auth("No hay token de renovación guardado.".into()));
+        }
+        crate::oauth2::refresh_token(&self.client, &r, &r.refresh_token).await.map_err(HttpError::Auth)
+    }
+
     /// Ejecuta una petición. `auth` es la autenticación ya resuelta (ver
     /// `Collection::effective_auth`); si es `None` se usa la de la petición.
     pub async fn send(
@@ -105,11 +166,49 @@ impl HttpClient {
         auth: Option<&Auth>,
         scope: &VarScope,
     ) -> Result<ResponseData, HttpError> {
-        let mut prepared = prepare(req, auth, scope)?;
+        let auth = self.resolve_auth(auth.unwrap_or(&req.auth), scope).await?;
+        let mut prepared = prepare(req, Some(&auth), scope)?;
         let rb = build_request(&self.client, &mut prepared)?;
 
-        let start = Instant::now();
-        let resp = rb.send().await.map_err(|e| HttpError::Request(describe(&e)))?;
+        let mut start = Instant::now();
+        let mut resp = rb.send().await.map_err(|e| HttpError::Request(describe(&e)))?;
+        // Digest: el primer envío trae el desafío y se repite con la firma.
+        if let Auth::Digest { username, password } = &auth {
+            let challenge = (resp.status() == reqwest::StatusCode::UNAUTHORIZED)
+                .then(|| {
+                    resp.headers()
+                        .get_all(WWW_AUTHENTICATE)
+                        .iter()
+                        .filter_map(|v| v.to_str().ok())
+                        .find_map(crate::firmas::parse_digest_challenge)
+                })
+                .flatten();
+            if let Some(ch) = challenge {
+                let mut again = prepare(req, Some(&auth), scope)?;
+                let uri = match again.url.query() {
+                    Some(q) => format!("{}?{q}", again.url.path()),
+                    None => again.url.path().to_string(),
+                };
+                let cnonce = uuid::Uuid::new_v4().simple().to_string()[..16].to_string();
+                let h = crate::firmas::digest_authorization(
+                    &ch,
+                    &scope.resolve(username),
+                    &scope.resolve(password),
+                    &again.method,
+                    &uri,
+                    &cnonce,
+                    1,
+                );
+                again.headers.insert(
+                    AUTHORIZATION,
+                    HeaderValue::from_str(&h).map_err(|_| HttpError::InvalidHeader("Authorization".into()))?,
+                );
+                let rb = build_request(&self.client, &mut again)?;
+                start = Instant::now();
+                resp = rb.send().await.map_err(|e| HttpError::Request(describe(&e)))?;
+                prepared = again;
+            }
+        }
         let ttfb = start.elapsed();
         let status = resp.status();
         let version = format!("{:?}", resp.version());
@@ -195,7 +294,8 @@ impl HttpClient {
         scope: &VarScope,
         extra_headers: &[(&str, &str)],
     ) -> Result<reqwest::Response, HttpError> {
-        let mut prepared = prepare(req, auth, scope)?;
+        let auth = self.resolve_auth(auth.unwrap_or(&req.auth), scope).await?;
+        let mut prepared = prepare(req, Some(&auth), scope)?;
         for (k, v) in extra_headers {
             let name = HeaderName::from_bytes(k.as_bytes()).map_err(|_| HttpError::InvalidHeader(k.to_string()))?;
             if !prepared.headers.contains_key(&name) {
@@ -377,6 +477,20 @@ fn prepare(req: &Request, auth: Option<&Auth>, scope: &VarScope) -> Result<Prepa
                 }
             }
         }
+        Auth::OAuth2(o) => {
+            let token = scope.resolve(&o.access_token);
+            if !token.trim().is_empty() {
+                let prefix = scope.resolve(&o.header_prefix);
+                let v = if prefix.trim().is_empty() { token.trim().to_string() } else { format!("{} {}", prefix.trim(), token.trim()) };
+                headers.insert(
+                    AUTHORIZATION,
+                    HeaderValue::from_str(&v).map_err(|_| HttpError::InvalidHeader("Authorization".into()))?,
+                );
+            }
+        }
+        // Digest se resuelve al enviar (necesita el desafío del servidor) y
+        // AWS al final, cuando el cuerpo ya está armado.
+        Auth::Digest { .. } | Auth::AwsSigV4 { .. } => {}
     }
 
     let set_ct = |headers: &mut HeaderMap, ct: &str| {
@@ -444,6 +558,31 @@ fn prepare(req: &Request, auth: Option<&Auth>, scope: &VarScope) -> Result<Prepa
         }
     };
 
+    if let Auth::AwsSigV4 { access_key, secret_key, region, service, session_token } = auth {
+        let creds = crate::firmas::AwsCredentials {
+            access_key: scope.resolve(access_key).trim().to_string(),
+            secret_key: scope.resolve(secret_key).trim().to_string(),
+            region: scope.resolve(region).trim().to_string(),
+            service: scope.resolve(service).trim().to_string(),
+            session_token: scope.resolve(session_token).trim().to_string(),
+        };
+        let payload = match &body {
+            PreparedBody::None => crate::firmas::sha256_hex(b""),
+            PreparedBody::Bytes(b) => crate::firmas::sha256_hex(b),
+            PreparedBody::Multipart(_) => "UNSIGNED-PAYLOAD".to_string(),
+        };
+        let current: Vec<(String, String)> = headers
+            .iter()
+            .map(|(k, v)| (k.to_string(), String::from_utf8_lossy(v.as_bytes()).into_owned()))
+            .collect();
+        let signed = crate::firmas::aws_sigv4(&creds, req.method.as_str(), &url, &current, &payload, chrono::Utc::now());
+        for (k, v) in signed {
+            let name = HeaderName::from_bytes(k.as_bytes()).map_err(|_| HttpError::InvalidHeader(k.clone()))?;
+            let val = HeaderValue::from_str(&v).map_err(|_| HttpError::InvalidHeader(k.clone()))?;
+            headers.insert(name, val);
+        }
+    }
+
     Ok(Prepared {
         method: req.method.as_str().to_string(),
         url,
@@ -493,6 +632,99 @@ pub fn header_pairs(
                 }
             }
         }
+        Auth::OAuth2(o) => {
+            let r = crate::oauth2::resolved(o, scope);
+            if let Some(t) = crate::oauth2::usable_token(&r) {
+                let v = if r.header_prefix.is_empty() { t } else { format!("{} {t}", r.header_prefix) };
+                set(&mut headers, "authorization", v);
+            }
+        }
+        // Necesitan la petición HTTP completa; acá no aplican.
+        Auth::Digest { .. } | Auth::AwsSigV4 { .. } => {}
     }
     Ok((headers, query))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{OAuth2Grant, Request};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    /// Servidor mínimo: /token da un token, /api devuelve el Authorization
+    /// recibido y /dig pide Digest.
+    async fn servidor() -> String {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        tokio::spawn(async move {
+            loop {
+                let (mut s, _) = l.accept().await.unwrap();
+                tokio::spawn(async move {
+                    let mut buf = vec![0u8; 16384];
+                    let mut n = 0;
+                    loop {
+                        let r = s.read(&mut buf[n..]).await.unwrap();
+                        n += r;
+                        if r == 0 || buf[..n].windows(4).any(|w| w == b"\r\n\r\n") {
+                            break;
+                        }
+                    }
+                    let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                    let path = req.split_whitespace().nth(1).unwrap_or("/").to_string();
+                    let auth = req
+                        .lines()
+                        .find(|l| l.to_ascii_lowercase().starts_with("authorization:"))
+                        .map(|l| l[14..].trim().to_string())
+                        .unwrap_or_default();
+                    let (status, extra, body) = if path.starts_with("/token") {
+                        ("200 OK", "Content-Type: application/json\r\n".to_string(), format!(r#"{{"access_token":"tok-{}","expires_in":3600}}"#, if auth.starts_with("Basic ") { "basic" } else { "body" }))
+                    } else if path.starts_with("/dig") && !auth.starts_with("Digest ") {
+                        ("401 Unauthorized", "WWW-Authenticate: Digest realm=\"r\", nonce=\"n1\", qop=\"auth\"\r\n".to_string(), String::new())
+                    } else {
+                        ("200 OK", String::new(), auth)
+                    };
+                    let resp = format!("HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                    let _ = s.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    #[tokio::test]
+    async fn oauth2_credenciales_y_digest() {
+        let base = servidor().await;
+        let client = HttpClient::new(&Settings::default()).unwrap();
+        let scope = VarScope::new();
+
+        let auth = Auth::OAuth2(OAuth2 {
+            grant: OAuth2Grant::ClientCredentials,
+            token_url: format!("{base}/token"),
+            client_id: "app".into(),
+            client_secret: "s".into(),
+            ..Default::default()
+        });
+        let req = Request { url: format!("{base}/api"), ..Default::default() };
+        let r = client.send(&req, Some(&auth), &scope).await.unwrap();
+        assert_eq!(r.body_text(), "Bearer tok-basic");
+
+        let auth = Auth::Digest { username: "u".into(), password: "p".into() };
+        let req = Request { url: format!("{base}/dig?x=1"), ..Default::default() };
+        let r = client.send(&req, Some(&auth), &scope).await.unwrap();
+        assert_eq!(r.status, 200);
+        let t = r.body_text();
+        assert!(t.starts_with("Digest username=\"u\", realm=\"r\", nonce=\"n1\", uri=\"/dig?x=1\""), "{t}");
+
+        let auth = Auth::AwsSigV4 {
+            access_key: "AK".into(),
+            secret_key: "SK".into(),
+            region: "us-east-2".into(),
+            service: "execute-api".into(),
+            session_token: String::new(),
+        };
+        let req = Request { url: format!("{base}/api"), ..Default::default() };
+        let r = client.send(&req, Some(&auth), &scope).await.unwrap();
+        assert!(r.body_text().starts_with("AWS4-HMAC-SHA256 Credential=AK/"), "{}", r.body_text());
+        assert!(r.body_text().contains("/us-east-2/execute-api/aws4_request, SignedHeaders=host;x-amz-date"));
+    }
 }

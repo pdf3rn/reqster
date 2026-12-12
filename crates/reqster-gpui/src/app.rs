@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use reqster_core::{
-    ApiKeyLocation, Auth, BodyMode, Collection, Environment, Folder, FormField, FormFieldKind,
+    Auth, BodyMode, Collection, Environment, Folder, FormField, FormFieldKind,
     HistoryEntry, HttpClient, Item, KeyValue, Method, RawLang, Request, RequestKind, ResponseData,
     VarScope, Workspace, codegen, curl, grpc, intercambio, script, store, ws,
 };
@@ -214,11 +214,10 @@ pub struct Reqster {
     pub binary: Entity<InputState>,
     pub gql_query: Entity<EditorState>,
     pub gql_vars: Entity<EditorState>,
-    pub auth_token: Entity<InputState>,
-    pub auth_user: Entity<InputState>,
-    pub auth_pass: Entity<InputState>,
-    pub auth_key: Entity<InputState>,
-    pub auth_value: Entity<InputState>,
+    /// Un campo por cada dato de autorización (ver `AUTH_FIELD_LABELS`).
+    pub auth_inputs: Vec<(&'static str, Entity<InputState>)>,
+    /// Se está pidiendo un token de OAuth 2.0.
+    pub oauth_busy: bool,
     pub resp_body: Entity<EditorState>,
     /// Código generado en el diálogo "Generar código".
     pub code_view: Entity<EditorState>,
@@ -241,6 +240,9 @@ pub struct Reqster {
     pub dlg_env: EnvTarget,
     pub dlg_flag_a: bool,
     pub dlg_flag_b: bool,
+    pub dlg_flag_c: bool,
+    /// Versión nueva publicada, si la hay.
+    pub update: Option<reqster_core::actualizacion::Release>,
     pub dlg_pre: Entity<EditorState>,
     pub dlg_test: Entity<EditorState>,
     pub dlg_rounds: Entity<InputState>,
@@ -261,6 +263,8 @@ pub struct Reqster {
     /// Desplazamiento del árbol de colecciones.
     pub side_tree_scroll: UniformListScrollHandle,
     pub tree_cache: std::cell::RefCell<crate::arbol_ui::TreeCache>,
+    /// Dónde caería lo que se arrastra en el árbol.
+    pub drop_hint: Option<crate::arbol_ui::DropHint>,
     _subs: Vec<Subscription>,
 }
 
@@ -311,11 +315,7 @@ impl Reqster {
         let binary = input(window, cx, "Ruta del archivo a enviar");
         let gql_query = editor(window, cx, "graphql");
         let gql_vars = editor(window, cx, "json");
-        let auth_token = input(window, cx, "Token");
-        let auth_user = input(window, cx, "Usuario");
-        let auth_pass = cx.new(|cx| InputState::new(window, cx).placeholder("Contraseña").masked(true));
-        let auth_key = input(window, cx, "Nombre (ej. X-API-Key)");
-        let auth_value = input(window, cx, "Valor");
+        let auth_inputs = crate::autorizacion_ui::auth_inputs(window, cx);
         let resp_body = editor(window, cx, "json");
         let code_view = cx.new(|cx| {
             let mut s = EditorState::new(window, cx).language("bash");
@@ -460,31 +460,22 @@ impl Reqster {
             })
         };
         subs.push(text_sub(cx, &binary, |r, v| r.body.binary_path = v));
-        subs.push(text_sub(cx, &auth_token, |r, v| {
-            if let Auth::Bearer { token } = &mut r.auth {
-                *token = v;
-            }
-        }));
-        subs.push(text_sub(cx, &auth_user, |r, v| {
-            if let Auth::Basic { username, .. } = &mut r.auth {
-                *username = v;
-            }
-        }));
-        subs.push(text_sub(cx, &auth_pass, |r, v| {
-            if let Auth::Basic { password, .. } = &mut r.auth {
-                *password = v;
-            }
-        }));
-        subs.push(text_sub(cx, &auth_key, |r, v| {
-            if let Auth::ApiKey { key, .. } = &mut r.auth {
-                *key = v;
-            }
-        }));
-        subs.push(text_sub(cx, &auth_value, |r, v| {
-            if let Auth::ApiKey { value, .. } = &mut r.auth {
-                *value = v;
-            }
-        }));
+        for (id, e) in &auth_inputs {
+            let id: &'static str = id;
+            subs.push(cx.subscribe(e, move |this, st, ev: &InputEvent, cx| {
+                if matches!(ev, InputEvent::Change) {
+                    let v = st.read(cx).value().to_string();
+                    let tab = this.tab_mut();
+                    if let Some(f) = tab.req.auth.field_mut(id) {
+                        if *f != v {
+                            *f = v;
+                            tab.dirty = true;
+                        }
+                    }
+                    cx.notify();
+                }
+            }));
+        }
         let editor_sub = |cx: &mut Context<Self>,
                           e: &Entity<EditorState>,
                           f: fn(&mut Request, String)| {
@@ -553,11 +544,8 @@ impl Reqster {
             binary,
             gql_query,
             gql_vars,
-            auth_token,
-            auth_user,
-            auth_pass,
-            auth_key,
-            auth_value,
+            auth_inputs,
+            oauth_busy: false,
             resp_body,
             code_view,
             code_lang,
@@ -576,6 +564,8 @@ impl Reqster {
             dlg_env: EnvTarget::New,
             dlg_flag_a: false,
             dlg_flag_b: false,
+            dlg_flag_c: false,
+            update: None,
             dlg_pre,
             dlg_test,
             dlg_rounds,
@@ -591,10 +581,14 @@ impl Reqster {
             palette_cache: Default::default(),
             side_tree_scroll: UniformListScrollHandle::new(),
             tree_cache: Default::default(),
+            drop_hint: None,
             _subs: subs,
         };
         this.load_editors(window, cx);
         this.start_sync_ticker(window, cx);
+        if this.ws.settings.check_updates {
+            this.check_for_update(false, window, cx);
+        }
         this
     }
 
@@ -657,20 +651,6 @@ impl Reqster {
         self.binary.update(cx, |s, cx| s.set_value(body.binary_path.clone(), window, cx));
         self.gql_query.update(cx, |s, cx| s.set_value(body.graphql_query.clone(), window, cx));
         self.gql_vars.update(cx, |s, cx| s.set_value(body.graphql_variables.clone(), window, cx));
-    }
-
-    pub fn load_auth_editors(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (t, u, p, k, v) = match self.tab().req.auth.clone() {
-            Auth::Bearer { token } => (token, String::new(), String::new(), String::new(), String::new()),
-            Auth::Basic { username, password } => (String::new(), username, password, String::new(), String::new()),
-            Auth::ApiKey { key, value, .. } => (String::new(), String::new(), String::new(), key, value),
-            _ => Default::default(),
-        };
-        self.auth_token.update(cx, |s, cx| s.set_value(t, window, cx));
-        self.auth_user.update(cx, |s, cx| s.set_value(u, window, cx));
-        self.auth_pass.update(cx, |s, cx| s.set_value(p, window, cx));
-        self.auth_key.update(cx, |s, cx| s.set_value(k, window, cx));
-        self.auth_value.update(cx, |s, cx| s.set_value(v, window, cx));
     }
 
     pub fn show_response(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -884,35 +864,6 @@ impl Reqster {
         t.req.body.raw_lang = lang;
         t.dirty = true;
         self.raw.update(cx, |s, cx| s.set_highlighter(lang.highlight(), cx));
-        cx.notify();
-    }
-
-    pub fn set_auth_kind(&mut self, kind: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let v = |e: &Entity<InputState>, cx: &Context<Self>| e.read(cx).value().to_string();
-        let auth = match kind {
-            0 => Auth::Inherit,
-            1 => Auth::None,
-            2 => Auth::Bearer { token: v(&self.auth_token, cx) },
-            3 => Auth::Basic { username: v(&self.auth_user, cx), password: v(&self.auth_pass, cx) },
-            _ => Auth::ApiKey {
-                key: v(&self.auth_key, cx),
-                value: v(&self.auth_value, cx),
-                location: ApiKeyLocation::Header,
-            },
-        };
-        let t = self.tab_mut();
-        t.req.auth = auth;
-        t.dirty = true;
-        self.load_auth_editors(window, cx);
-        cx.notify();
-    }
-
-    pub fn set_apikey_location(&mut self, loc: ApiKeyLocation, cx: &mut Context<Self>) {
-        let t = self.tab_mut();
-        if let Auth::ApiKey { location, .. } = &mut t.req.auth {
-            *location = loc;
-            t.dirty = true;
-        }
         cx.notify();
     }
 
@@ -1681,12 +1632,21 @@ impl Reqster {
         Ok(())
     }
 
+    /// Elige un archivo y lo importa directo, sin pasarlo por el cuadro de
+    /// texto (una especificación grande lo volvería lento).
     pub fn pick_import_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file() else {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("Colección, entorno u OpenAPI", &["json", "yaml", "yml"])
+            .add_filter("Todos los archivos", &["*"])
+            .pick_file()
+        else {
             return;
         };
         match std::fs::read_to_string(&path) {
-            Ok(text) => self.dlg_text.update(cx, |s, cx| s.set_value(text, window, cx)),
+            Ok(text) => match self.import_text(&text, window, cx) {
+                Ok(()) => window.close_dialog(cx),
+                Err(e) => window.push_notification(format!("No se pudo importar: {e}"), cx),
+            },
             Err(e) => window.push_notification(format!("No se pudo leer el archivo: {e}"), cx),
         }
     }
@@ -1782,9 +1742,57 @@ impl Reqster {
         cx.notify();
     }
 
+    // ---------- versión nueva ----------
+
+    /// Consulta la última publicación. Al abrir (`manual` en falso) espera
+    /// unos segundos y no avisa si falla o si ya está al día.
+    pub fn check_for_update(&mut self, manual: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.rt.spawn(async move {
+            if !manual {
+                tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+            }
+            let _ = tx.send(client.latest_release(env!("CARGO_PKG_VERSION")).await);
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(res) = rx.await else { return };
+            let _ = this.update_in(cx, |this, window, cx| {
+                let current = env!("CARGO_PKG_VERSION");
+                match res {
+                    Ok(Some(r)) if reqster_core::actualizacion::is_newer(current, &r.version) => {
+                        window.push_notification(
+                            format!("Reqster {} ya está disponible. Tenés la {current}.", r.version),
+                            cx,
+                        );
+                        this.update = Some(r);
+                    }
+                    Ok(_) if manual => {
+                        window.push_notification(format!("Tenés la última versión ({current})."), cx)
+                    }
+                    Err(e) if manual => {
+                        window.push_notification(format!("No se pudo consultar si hay una versión nueva: {e}"), cx)
+                    }
+                    _ => {}
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     // ---------- ajustes ----------
 
-    pub fn apply_settings(&mut self, timeout: String, proxy: String, verify: bool, follow: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn apply_settings(
+        &mut self,
+        timeout: String,
+        proxy: String,
+        verify: bool,
+        follow: bool,
+        check_updates: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let mut s = self.ws.settings.clone();
         if let Ok(t) = timeout.trim().parse::<u64>() {
             s.timeout_secs = t.clamp(1, 3600);
@@ -1792,6 +1800,7 @@ impl Reqster {
         s.proxy = proxy.trim().to_string();
         s.verify_tls = verify;
         s.follow_redirects = follow;
+        s.check_updates = check_updates;
         let _g = self.rt.enter();
         match HttpClient::new(&s) {
             Ok(c) => {

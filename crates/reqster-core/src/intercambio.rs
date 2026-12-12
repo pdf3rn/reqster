@@ -6,9 +6,9 @@ use crate::model::*;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ImportError {
-    #[error("JSON inválido: {0}")]
-    Json(#[from] serde_json::Error),
-    #[error("No parece una colección ni un entorno en formato JSON v2")]
+    #[error("{0}")]
+    Parse(String),
+    #[error("No parece una colección, un entorno ni una especificación OpenAPI")]
     Unknown,
 }
 
@@ -19,9 +19,13 @@ pub enum Imported {
     Environment(Environment),
 }
 
-/// Detecta si el JSON es una colección o un entorno y lo convierte.
+/// Detecta si el texto es una colección, un entorno o una especificación
+/// OpenAPI/Swagger (JSON o YAML) y lo convierte.
 pub fn import(text: &str) -> Result<Imported, ImportError> {
-    let v: Value = serde_json::from_str(text)?;
+    let v: Value = crate::openapi::parse_text(text).map_err(ImportError::Parse)?;
+    if crate::openapi::is_openapi(&v) {
+        return Ok(Imported::Collection(crate::openapi::collection_from_openapi(&v)));
+    }
     if v.get("info").is_some() && v.get("item").is_some() {
         return Ok(Imported::Collection(collection_from_value(&v)));
     }
@@ -247,7 +251,44 @@ fn auth(v: Option<&Value>) -> Option<Auth> {
                 ApiKeyLocation::Header
             },
         },
-        // tipos aún no soportados (oauth2, digest, aws...): se dejan heredados
+        "oauth2" => {
+            let f = |k: &str| auth_field(o, "oauth2", k);
+            let grant = match f("grant_type").as_str() {
+                "client_credentials" => OAuth2Grant::ClientCredentials,
+                "password_credentials" | "password" => OAuth2Grant::Password,
+                _ => OAuth2Grant::AuthorizationCode,
+            };
+            let d = OAuth2::default();
+            let or = |v: String, def: &str| if v.is_empty() { def.to_string() } else { v };
+            Auth::OAuth2(OAuth2 {
+                grant,
+                auth_url: f("authUrl"),
+                token_url: f("accessTokenUrl"),
+                client_id: f("clientId"),
+                client_secret: f("clientSecret"),
+                scope: f("scope"),
+                username: f("username"),
+                password: f("password"),
+                redirect_uri: or(f("redirect_uri"), &d.redirect_uri),
+                pkce: f("grant_type") != "authorization_code",
+                client_auth: if f("client_authentication") == "body" { OAuth2ClientAuth::Body } else { OAuth2ClientAuth::Header },
+                header_prefix: or(f("headerPrefix"), "Bearer"),
+                access_token: f("accessToken"),
+                ..d
+            })
+        }
+        "digest" => Auth::Digest {
+            username: auth_field(o, "digest", "username"),
+            password: auth_field(o, "digest", "password"),
+        },
+        "awsv4" => Auth::AwsSigV4 {
+            access_key: auth_field(o, "awsv4", "accessKey"),
+            secret_key: auth_field(o, "awsv4", "secretKey"),
+            region: auth_field(o, "awsv4", "region"),
+            service: auth_field(o, "awsv4", "service"),
+            session_token: auth_field(o, "awsv4", "sessionToken"),
+        },
+        // tipos aún no soportados (ntlm, hawk...): se dejan heredados
         _ => Auth::Inherit,
     })
 }
@@ -361,6 +402,41 @@ fn auth_json(a: &Auth) -> Option<Value> {
             ("key", key),
             ("value", value),
             ("in", if *location == ApiKeyLocation::Query { "query" } else { "header" }),
+        ])}),
+        Auth::OAuth2(o) => {
+            let grant = match o.grant {
+                OAuth2Grant::AuthorizationCode if o.pkce => "authorization_code_with_pkce",
+                OAuth2Grant::AuthorizationCode => "authorization_code",
+                OAuth2Grant::ClientCredentials => "client_credentials",
+                OAuth2Grant::Password => "password_credentials",
+            };
+            let mut pairs: Vec<(&str, &str)> = vec![
+                ("grant_type", grant),
+                ("authUrl", &o.auth_url),
+                ("accessTokenUrl", &o.token_url),
+                ("clientId", &o.client_id),
+                ("clientSecret", &o.client_secret),
+                ("scope", &o.scope),
+                ("redirect_uri", &o.redirect_uri),
+                ("client_authentication", if o.client_auth == OAuth2ClientAuth::Body { "body" } else { "header" }),
+                ("headerPrefix", &o.header_prefix),
+                ("addTokenTo", "header"),
+            ];
+            if o.grant == OAuth2Grant::Password {
+                pairs.push(("username", &o.username));
+                pairs.push(("password", &o.password));
+            }
+            json!({"type": "oauth2", "oauth2": kv(&pairs)})
+        }
+        Auth::Digest { username, password } => {
+            json!({"type": "digest", "digest": kv(&[("username", username), ("password", password)])})
+        }
+        Auth::AwsSigV4 { access_key, secret_key, region, service, session_token } => json!({"type": "awsv4", "awsv4": kv(&[
+            ("accessKey", access_key),
+            ("secretKey", secret_key),
+            ("region", region),
+            ("service", service),
+            ("sessionToken", session_token),
         ])}),
     })
 }
