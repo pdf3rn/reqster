@@ -152,6 +152,11 @@ With the light theme (switch it with the sun or moon button at the top right):
   `tests["..."]`, `responseBody` and `responseCode`.
 - `pm.sendRequest` to make another request from a script (for example, to
   fetch a token before sending), with a callback or a promise (`.then`).
+- Libraries with `require`: `crypto-js` (hashes, HMAC, AES), `lodash`,
+  `moment`, `tv4` (JSON schema), `uuid`, `atob` and `btoa`. They ship inside
+  the app and work offline; `CryptoJS`, `_`, `moment` and `tv4` also work as
+  globals. Their licenses are in
+  [crates/reqster-core/js/LICENSES.md](crates/reqster-core/js/LICENSES.md).
 - Collection and folder scripts, which run before the request's own. Both
   are edited from the collection menu and from each folder's right-click
   menu.
@@ -175,6 +180,9 @@ With the light theme (switch it with the sun or moon button at the top right):
 - Environments and global variables; `{{variable}}` in the URL, headers,
   body and authorization. Dynamic variables: `{{$guid}}`, `{{$timestamp}}`,
   `{{$isoTimestamp}}`, `{{$randomInt}}`, `{{$randomBoolean}}`.
+- Typing `{{` in the URL, the body or a message lists the variables you can
+  use, with their value and where they come from (secret values stay
+  hidden). Arrows move, Enter or Tab inserts, Escape closes.
 - Environment dialog with search, a counter, secret variables (the value is
   hidden and shown with the eye; on export they are marked as `secret`) and
   warnings for repeated names or names written with braces. Environments can

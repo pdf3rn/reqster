@@ -285,6 +285,12 @@ pub struct Reqster {
     pub tree_cache: std::cell::RefCell<crate::tree_ui::TreeCache>,
     /// Where the item being dragged in the tree would land.
     pub drop_hint: Option<crate::tree_ui::DropHint>,
+    /// Variables offered after `{{`, shared with the editors.
+    pub var_list: crate::var_complete::SharedVars,
+    /// Entry selected in the URL variable list.
+    pub url_var_sel: usize,
+    /// Where the user closed the URL variable list with Escape.
+    pub url_var_dismissed: Option<usize>,
     _subs: Vec<Subscription>,
 }
 
@@ -343,6 +349,15 @@ impl Reqster {
             });
         }
         let gql_vars = editor(window, cx, "json");
+        let var_list: crate::var_complete::SharedVars = Default::default();
+        let ws_msg = editor(window, cx, "json");
+        let grpc_msg = editor(window, cx, "json");
+        for e in [&raw, &gql_vars, &ws_msg, &grpc_msg] {
+            let vars = var_list.clone();
+            e.update(cx, |s, _| {
+                s.lsp_mut().completion_provider = Some(std::rc::Rc::new(crate::var_complete::VarCompletions { vars }));
+            });
+        }
         let auth_inputs = crate::auth_ui::auth_inputs(window, cx);
         let resp_body = editor(window, cx, "json");
         let code_view = cx.new(|cx| {
@@ -350,8 +365,6 @@ impl Reqster {
             s.set_readonly(true, cx);
             s
         });
-        let ws_msg = editor(window, cx, "json");
-        let grpc_msg = editor(window, cx, "json");
         let pre_script = editor(window, cx, "javascript");
         let test_script = editor(window, cx, "javascript");
         let dlg_pre = editor(window, cx, "javascript");
@@ -388,18 +401,9 @@ impl Reqster {
                 if pasted && curl::looks_like_curl(&v) && this.apply_pasted_curl(&v, window, cx) {
                     return;
                 }
-                let tab = this.tab_mut();
-                tab.req.url = v;
-                tab.req.sync_params_from_url();
-                let names_changed = tab.req.sync_path_vars_from_url();
-                tab.dirty = true;
-                let p = tab.req.params.clone();
-                let pv = tab.req.path_vars.clone();
-                this.params.update(cx, |e, cx| e.set_rows(&p, window, cx));
-                if names_changed {
-                    this.path_vars.update(cx, |e, cx| e.set_rows(&pv, window, cx));
-                }
-                cx.notify();
+                this.url_var_sel = 0;
+                this.url_var_dismissed = None;
+                this.apply_url_text(v, window, cx);
             }
             InputEvent::PressEnter { .. } => {
                 // A cURL command typed by hand is converted with Enter instead
@@ -629,6 +633,9 @@ impl Reqster {
             jt_scroll: UniformListScrollHandle::new(),
             tree_cache: Default::default(),
             drop_hint: None,
+            var_list,
+            url_var_sel: 0,
+            url_var_dismissed: None,
             _subs: subs,
         };
         this.load_editors(window, cx);
@@ -930,6 +937,23 @@ impl Reqster {
                 .unwrap_or(Auth::None),
             a => a.clone(),
         }
+    }
+
+    /// Puts the URL text into the tab and keeps the query parameters and
+    /// path variables in step with it.
+    pub fn apply_url_text(&mut self, v: String, window: &mut Window, cx: &mut Context<Self>) {
+        let tab = self.tab_mut();
+        tab.req.url = v;
+        tab.req.sync_params_from_url();
+        let names_changed = tab.req.sync_path_vars_from_url();
+        tab.dirty = true;
+        let p = tab.req.params.clone();
+        let pv = tab.req.path_vars.clone();
+        self.params.update(cx, |e, cx| e.set_rows(&p, window, cx));
+        if names_changed {
+            self.path_vars.update(cx, |e, cx| e.set_rows(&pv, window, cx));
+        }
+        cx.notify();
     }
 
     pub fn scope(&self, coll: Option<Uuid>) -> VarScope {

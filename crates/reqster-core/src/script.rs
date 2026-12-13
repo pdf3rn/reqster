@@ -12,6 +12,42 @@ use crate::model::{KeyValue, Request, Workspace};
 use crate::vars::VarScope;
 
 const PRELUDE: &str = include_str!("script_prelude.js");
+
+/// Libraries a script can load with `require`. They ship inside the binary
+/// and are only parsed when a script asks for them.
+const MODULES: &[(&str, &str)] = &[
+    ("crypto-js", include_str!("../js/crypto-js.js")),
+    ("lodash", include_str!("../js/lodash.min.js")),
+    ("moment", include_str!("../js/moment.min.js")),
+    ("tv4", include_str!("../js/tv4.js")),
+];
+
+/// Names `require` understands: the bundled libraries plus the small ones
+/// written in the prelude.
+pub const MODULE_NAMES: &[&str] = &["atob", "btoa", "crypto-js", "lodash", "moment", "tv4", "uuid"];
+
+fn register_modules(ctx: &mut Context) {
+    use boa_engine::{JsString, JsValue, NativeFunction};
+    fn load(_: &JsValue, args: &[JsValue], ctx: &mut Context) -> boa_engine::JsResult<JsValue> {
+        let name = args
+            .first()
+            .map(|a| a.to_string(ctx))
+            .transpose()?
+            .map(|s| s.to_std_string_escaped())
+            .unwrap_or_default();
+        Ok(MODULES
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, src)| JsValue::from(JsString::from(*src)))
+            .unwrap_or_else(JsValue::undefined))
+    }
+    let native = NativeFunction::from_fn_ptr(load);
+    let _ = ctx.register_global_callable(JsString::from("__loadModule"), 1, native);
+    fn random32(_: &JsValue, _: &[JsValue], _: &mut Context) -> boa_engine::JsResult<JsValue> {
+        Ok(JsValue::from(uuid::Uuid::new_v4().as_u128() as u32))
+    }
+    let _ = ctx.register_global_callable(JsString::from("__random32"), 0, NativeFunction::from_fn_ptr(random32));
+}
 /// Stops infinite loops without hanging the app.
 const LOOP_LIMIT: u64 = 5_000_000;
 const RECURSION_LIMIT: usize = 400;
@@ -479,7 +515,34 @@ pub fn run_tests_with(
     run("test", script, req, Some(resp), vars, iteration, Some(sender))
 }
 
+/// Stack for the script thread. The bundled libraries are large files and
+/// the parser needs more room than a default thread has.
+const SCRIPT_STACK: usize = 64 * 1024 * 1024;
+
 fn run(
+    phase: &str,
+    script: &str,
+    req: &Request,
+    resp: Option<&ResponseData>,
+    vars: &VarSnapshot,
+    iteration: usize,
+    sender: Option<&Sender>,
+) -> ScriptRun {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .name("script".into())
+            .stack_size(SCRIPT_STACK)
+            .spawn_scoped(scope, || run_here(phase, script, req, resp, vars, iteration, sender))
+            .ok()
+            .and_then(|h| h.join().ok())
+            .unwrap_or_else(|| ScriptRun {
+                error: Some(crate::t!("The script stopped unexpectedly.").to_string()),
+                ..Default::default()
+            })
+    })
+}
+
+fn run_here(
     phase: &str,
     script: &str,
     req: &Request,
@@ -505,6 +568,7 @@ fn run(
     ctx.runtime_limits_mut().set_loop_iteration_limit(LOOP_LIMIT);
     ctx.runtime_limits_mut().set_recursion_limit(RECURSION_LIMIT);
     register_sender(&mut ctx, sender);
+    register_modules(&mut ctx);
 
     let header = format!("var __INPUT = {};\n", serde_json::to_string(&input.to_string()).expect("json"));
     let mut out = ScriptRun::default();
@@ -797,6 +861,46 @@ mod tests {
         let bad = r.tests.iter().find(|t| !t.passed).unwrap();
         assert_eq!(bad.name, "name");
         assert!(bad.error.as_deref().unwrap().contains("'Ana'"));
+    }
+
+    #[test]
+    fn bundled_libraries_load_with_require() {
+        let req = Request::new(Method::Get, "{{base}}/users");
+        let script = r#"
+            var CJ = require('crypto-js');
+            pm.test("hmac", () => {
+                pm.expect(CJ.HmacSHA256('hello', 'key').toString()).to.eql('9307b3b915efb5171ff14d8cb55fbcc798c6c0ef1456d66ded1a6aa723a58b7b');
+            });
+            pm.test("md5 global", () => { pm.expect(CryptoJS.MD5('abc').toString()).to.eql('900150983cd24fb0d6963f7d28e17f72'); });
+            pm.test("base64", () => {
+                pm.expect(CJ.enc.Base64.stringify(CJ.enc.Utf8.parse('hi'))).to.eql('aGk=');
+                pm.expect(btoa('hi')).to.eql('aGk=');
+                pm.expect(atob('aGk=')).to.eql('hi');
+            });
+            pm.test("aes round trip", () => {
+                var enc = CJ.AES.encrypt('secret', 'pass').toString();
+                pm.expect(CJ.AES.decrypt(enc, 'pass').toString(CJ.enc.Utf8)).to.eql('secret');
+            });
+            pm.test("lodash", () => {
+                var _l = require('lodash');
+                pm.expect(_l.chunk([1, 2, 3], 2)).to.eql([[1, 2], [3]]);
+                pm.expect(_.get({ a: { b: 3 } }, 'a.b')).to.eql(3);
+            });
+            pm.test("moment", () => {
+                pm.expect(require('moment').utc('2024-01-02').add(1, 'day').format('YYYY-MM-DD')).to.eql('2024-01-03');
+            });
+            pm.test("tv4", () => {
+                pm.expect(tv4.validate({ id: 1 }, { type: 'object', required: ['id'] })).to.be.true;
+            });
+            pm.test("uuid", () => { pm.expect(require('uuid').v4()).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/); });
+            pm.test("missing", () => { require('left-pad'); });
+        "#;
+        let r = run_tests(script, &req, &resp(200, "{}"), &snap(), 0);
+        assert_eq!(r.error, None);
+        let failed: Vec<_> = r.tests.iter().filter(|t| !t.passed).map(|t| (&t.name, &t.error)).collect();
+        assert_eq!(failed.len(), 1, "{failed:?}");
+        assert_eq!(failed[0].0, "missing");
+        assert!(failed[0].1.as_deref().unwrap().contains("Cannot find module"));
     }
 
     #[test]

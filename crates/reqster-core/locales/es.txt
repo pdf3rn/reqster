@@ -2750,3 +2750,39 @@ Conectar (Ctrl+Enter)
 
 Invoke (Ctrl+Enter)
 Invocar (Ctrl+Enter)
+
+# Variable autocomplete
+global
+global
+
+dynamic
+dinámica
+
+random UUID
+UUID al azar
+
+Unix time in seconds
+hora Unix en segundos
+
+current date and time, ISO 8601
+fecha y hora actual, ISO 8601
+
+random number from 0 to 1000
+número al azar de 0 a 1000
+
+true or false at random
+true o false al azar
+
+# Scripts
+The script stopped unexpectedly.
+El script se detuvo de forma inesperada.
+
+# Script snippets
+Sign the body with HMAC SHA-256
+Firmar el cuerpo con HMAC SHA-256
+
+Save tomorrow's date with moment
+Guardar la fecha de mañana con moment
+
+Check the body against a JSON schema
+Validar el cuerpo con un esquema JSON

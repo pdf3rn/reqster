@@ -376,6 +376,20 @@ Object.defineProperty(__request, 'method', {
   get: function () { return this._method; },
   set: function (v) { this._method = String(v).toUpperCase(); __out.method = this._method; }
 });
+if (__request.body && typeof __request.body === 'object') {
+  Object.defineProperty(__request.body, 'toString', {
+    value: function () {
+      if (this.mode === 'raw') return String(this.raw || '');
+      if (this.mode === 'graphql') return JSON.stringify(this.graphql || {});
+      if (this.mode === 'urlencoded') {
+        return (this.urlencoded || []).map(function (p) {
+          return encodeURIComponent(p.key) + '=' + encodeURIComponent(p.value);
+        }).join('&');
+      }
+      return '';
+    }
+  });
+}
 __request.addHeader = function (h) { this.headers.add(h); };
 __request.removeHeader = function (n) { this.headers.remove(n); };
 
@@ -477,6 +491,89 @@ var pm = {
 };
 pm.test.skip = function (name) { __out.tests.push({ name: String(name), passed: true, error: null, skipped: true }); };
 pm.environment.name = __in.environmentName;
+
+// ---------- require ----------
+// Libraries ship inside the app; each one is parsed the first time a script
+// asks for it.
+var __B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+function btoa(input) {
+  var s = String(input), out = '';
+  for (var i = 0; i < s.length; i += 3) {
+    var a = s.charCodeAt(i), b = s.charCodeAt(i + 1), c = s.charCodeAt(i + 2);
+    if (a > 255 || b > 255 || c > 255) throw new Error('btoa: the text has characters outside Latin-1');
+    var n = (a << 16) | ((b || 0) << 8) | (c || 0);
+    out += __B64.charAt((n >> 18) & 63) + __B64.charAt((n >> 12) & 63) +
+      (i + 1 < s.length ? __B64.charAt((n >> 6) & 63) : '=') +
+      (i + 2 < s.length ? __B64.charAt(n & 63) : '=');
+  }
+  return out;
+}
+function atob(input) {
+  var s = String(input).replace(/[\s=]/g, ''), out = '', bits = 0, acc = 0;
+  for (var i = 0; i < s.length; i++) {
+    var v = __B64.indexOf(s.charAt(i));
+    if (v < 0) throw new Error('atob: the text is not valid Base64');
+    acc = (acc << 6) | v; bits += 6;
+    if (bits >= 8) { bits -= 8; out += String.fromCharCode((acc >> bits) & 255); }
+  }
+  return out;
+}
+var crypto = {
+  getRandomValues: function (arr) {
+    for (var i = 0; i < arr.length; i++) arr[i] = __random32();
+    return arr;
+  },
+  randomUUID: function () { return __uuid4(); }
+};
+function __uuid4() {
+  var h = '';
+  for (var i = 0; i < 4; i++) h += ('00000000' + (__random32() >>> 0).toString(16)).slice(-8);
+  return h.slice(0, 8) + '-' + h.slice(8, 12) + '-4' + h.slice(13, 16) + '-' +
+    ((parseInt(h.charAt(16), 16) & 3) | 8).toString(16) + h.slice(17, 20) + '-' + h.slice(20, 32);
+}
+var __modules = {
+  atob: { exports: atob },
+  btoa: { exports: btoa },
+  uuid: { exports: { v4: __uuid4 } }
+};
+var __loading = {};
+function require(name) {
+  name = String(name);
+  if (Object.prototype.hasOwnProperty.call(__modules, name)) return __modules[name].exports;
+  var src = __loadModule(name);
+  if (typeof src !== 'string') {
+    throw new Error("Cannot find module '" + name + "'. Available: atob, btoa, crypto-js, lodash, moment, tv4, uuid");
+  }
+  var module = { exports: {} };
+  __modules[name] = module;
+  __loading[name] = true;
+  try {
+    new Function('module', 'exports', 'require', 'define', 'window', src)
+      .call(module.exports, module, module.exports, require, undefined, undefined);
+  } catch (e) {
+    delete __modules[name];
+    throw e;
+  } finally {
+    delete __loading[name];
+  }
+  return module.exports;
+}
+// Global names some scripts use without require.
+[['CryptoJS', 'crypto-js'], ['_', 'lodash'], ['moment', 'moment'], ['tv4', 'tv4']].forEach(function (p) {
+  Object.defineProperty(globalThis, p[0], {
+    configurable: true,
+    get: function () {
+      // A library that looks for its own name while it loads sees nothing.
+      if (__loading[p[1]]) return undefined;
+      var v = require(p[1]);
+      Object.defineProperty(globalThis, p[0], { value: v, writable: true, configurable: true });
+      return v;
+    },
+    set: function (v) {
+      Object.defineProperty(globalThis, p[0], { value: v, writable: true, configurable: true });
+    }
+  });
+});
 
 // ---------- legacy API (tests[...], responseBody, ...) ----------
 var tests = {};

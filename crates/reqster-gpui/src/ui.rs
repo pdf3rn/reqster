@@ -432,6 +432,7 @@ impl Render for Reqster {
         if self.auth_target.is_some() && !window.has_active_dialog(cx) {
             cx.defer_in(window, |this, w, cx| this.end_auth_edit(w, cx));
         }
+        self.refresh_var_list();
         let theme = cx.theme();
         let canvas = theme.sidebar;
         let fg = theme.foreground;
@@ -915,7 +916,7 @@ impl Reqster {
             .shadow_sm()
             .overflow_hidden()
             .child(self.render_tabstrip(cx))
-            .child(self.render_request_line(cx))
+            .child(self.render_request_line(window, cx))
             .child(
                 div().flex_1().min_h_0().child(if self.ws.settings.response_beside {
                     h_resizable("req-resp-side")
@@ -1048,7 +1049,8 @@ impl Reqster {
             )
     }
 
-    fn render_request_line(&mut self, cx: &mut Cx) -> impl IntoElement {
+    fn render_request_line(&mut self, window: &mut Window, cx: &mut Cx) -> impl IntoElement {
+        let url_field = self.url_with_var_menu(Input::new(&self.url).appearance(false), window, cx);
         let view = cx.entity().downgrade();
         let t = self.tab();
         let method = t.req.method;
@@ -1244,7 +1246,7 @@ impl Reqster {
                             .bg(theme.muted.opacity(0.5))
                             .child(kind_button)
                             .child(divider())
-                            .child(div().flex_1().child(Input::new(&self.url).appearance(false)))
+                            .child(url_field)
                             .when_some(method_picker, |d, p| d.child(divider()).child(p)),
                     )
                     .child(action)
@@ -1951,6 +1953,8 @@ const PRE_SNIPPETS: &[(&str, &str)] = &[
     (tk!("Save the current time in a variable"), "pm.variables.set(\"now\", new Date().toISOString());"),
     (tk!("Add a header"), "pm.request.headers.upsert({ key: \"X-Request-Id\", value: String(Date.now()) });"),
     (tk!("Log the URL to the console"), "console.log(pm.request.url.toString());"),
+    (tk!("Sign the body with HMAC SHA-256"), "const CryptoJS = require(\"crypto-js\");\nconst body = pm.request.body ? pm.request.body.toString() : \"\";\nconst signature = CryptoJS.HmacSHA256(body, pm.environment.get(\"secret\")).toString(CryptoJS.enc.Hex);\npm.request.headers.upsert({ key: \"X-Signature\", value: signature });"),
+    (tk!("Save tomorrow's date with moment"), "const moment = require(\"moment\");\npm.variables.set(\"tomorrow\", moment().add(1, \"day\").format(\"YYYY-MM-DD\"));"),
 ];
 
 const TEST_SNIPPETS: &[(&str, &str)] = &[
@@ -1960,6 +1964,7 @@ const TEST_SNIPPETS: &[(&str, &str)] = &[
     (tk!("The body contains some text"), "pm.test(\"Body contains 'ok'\", function () {\n    pm.expect(pm.response.text()).to.include(\"ok\");\n});"),
     (tk!("A header is present"), "pm.test(\"Responds with Content-Type\", function () {\n    pm.response.to.have.header(\"Content-Type\");\n});"),
     (tk!("Save a field to the environment"), "const data = pm.response.json();\npm.environment.set(\"token\", data.token);"),
+    (tk!("Check the body against a JSON schema"), "const tv4 = require(\"tv4\");\nconst schema = { type: \"object\", required: [\"id\"] };\npm.test(\"Body matches the schema\", function () {\n    pm.expect(tv4.validate(pm.response.json(), schema)).to.be.true;\n});"),
 ];
 
 pub(crate) fn kv_list(id: &str, rows: Vec<(String, String)>, cx: &App) -> impl IntoElement {

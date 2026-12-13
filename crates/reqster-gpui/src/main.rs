@@ -19,6 +19,7 @@ mod ui;
 mod ui_help;
 mod ui_rt;
 mod json_view_ui;
+mod var_complete;
 
 use app::{
     CloseTab, FocusSearch, QuickSearch, FocusUrl, FormatBody, NewTab, NextTab, OpenSettings, PrevTab, ReopenTab, Reqster, SaveRequest,
