@@ -623,6 +623,14 @@ impl Reqster {
                     .tooltip(t!("Vault: credentials kept on this computer only"))
                     .on_click(cx.listener(|this, _, w, cx| this.open_vault_dialog(w, cx))),
             )
+            .child(
+                crate::ui::btn("top-cookies")
+                    .icon(Lucide::Cookie)
+                    .small()
+                    .ghost()
+                    .tooltip(t!("Cookies saved for the next requests"))
+                    .on_click(cx.listener(|this, _, w, cx| this.open_cookies_dialog(w, cx))),
+            )
             .child(div().w(px(6.)))
             .child(div().w(px(1.)).h(px(18.)).bg(cx.theme().border))
             .child(div().w(px(6.)))
@@ -1647,6 +1655,7 @@ impl Reqster {
         let size = r.body.len();
         let headers = r.headers.clone();
         let cookies = r.cookies.clone();
+        let keeps_cookies = t.coll.and_then(|c| self.ws.collection(c)).map_or(true, |c| c.keep_cookies);
         let sent = r.sent.clone();
         let final_url = r.final_url.clone();
         let (t_pass, t_fail, has_tests) = t
@@ -1798,7 +1807,27 @@ impl Reqster {
             1 => tests_view.unwrap_or_else(|| div().into_any_element()),
             2 => kv_list("resp-h", headers, cx).into_any_element(),
             3 => {
-                if cookies.is_empty() {
+                let note = if keeps_cookies {
+                    t!("Saved and sent on the next requests to the same site.")
+                } else {
+                    t!("This collection does not save cookies.")
+                };
+                let strip = h_flex()
+                    .gap_2()
+                    .px_2()
+                    .pb_2()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(gpui_kit::component::Icon::new(if keeps_cookies { Lucide::Cookie } else { Lucide::CircleSlash }).xsmall())
+                    .child(div().flex_1().child(note))
+                    .child(
+                        crate::ui::btn("resp-manage-cookies")
+                            .label(t!("Manage cookies"))
+                            .xsmall()
+                            .ghost()
+                            .on_click(cx.listener(|this, _, w, cx| this.open_cookies_dialog(w, cx))),
+                    );
+                let list = if cookies.is_empty() {
                     div().p_2().text_color(muted).child(t!("The response has no cookies.")).into_any_element()
                 } else {
                     kv_list(
@@ -1826,7 +1855,8 @@ impl Reqster {
                         cx,
                     )
                     .into_any_element()
-                }
+                };
+                v_flex().size_full().child(strip).child(div().flex_1().min_h_0().child(list)).into_any_element()
             }
             _ => {
                 let mut rows = vec![(t!("Method").to_string(), sent.method), ("URL".to_string(), sent.url)];

@@ -3228,3 +3228,107 @@ Guardar y enviar
 
 Warn about missing variables or secrets before sending
 Avisarme antes de enviar si faltan variables o secretos
+
+# Cookies
+Filter by site or name
+Filtrar por sitio o nombre
+
+api.example.com
+api.example.com
+
+Until deleted
+Hasta que la borres
+
+'{name}' now saves cookies and sends them on the next requests.
+'{name}' ahora guarda las cookies y las manda en las próximas peticiones.
+
+'{name}' no longer saves or sends cookies. The ones already saved stay in Cookies.
+'{name}' ya no guarda ni manda cookies. Las que ya estaban guardadas siguen en Cookies.
+
+Cookies
+Cookies
+
+Delete all
+Borrar todas
+
+Delete all cookies?
+¿Borrar todas las cookies?
+
+Sites will treat the next requests as new visits, so you may need to log in again.
+Los sitios van a tomar las próximas peticiones como visitas nuevas, así que quizás tengas que volver a iniciar sesión.
+
+Add cookie
+Agregar cookie
+
+Cookie saved.
+Cookie guardada.
+
+New cookie
+Nueva cookie
+
+Edit cookie
+Editar cookie
+
+Site
+Sitio
+
+Path
+Ruta
+
+Also for its subdomains
+También para sus subdominios
+
+Only over HTTPS (Secure)
+Solo por HTTPS (Secure)
+
+Cookies that responses set are kept here and sent back on the next requests to the same site. They stay on this computer and never go to a Git repo.
+Las cookies que mandan las respuestas se guardan acá y se envían en las próximas peticiones al mismo sitio. Quedan en esta computadora y nunca van a un repo de Git.
+
+Not used by: {list}. Turn it on in each collection's menu.
+No las usan: {list}. Se activa en el menú de cada colección.
+
+No cookies yet. They appear here when a response sets one.
+Todavía no hay cookies. Aparecen acá cuando una respuesta manda una.
+
+No cookie matches the filter.
+Ninguna cookie coincide con el filtro.
+
+Delete site
+Borrar sitio
+
+and subdomains
+y subdominios
+
+The cookie needs a name.
+La cookie necesita un nombre.
+
+Names cannot have spaces, = or ; and values cannot have ;.
+Los nombres no pueden tener espacios, = ni ; y los valores no pueden tener ;.
+
+Write a valid site, for example api.example.com.
+Escribí un sitio válido, por ejemplo api.example.com.
+
+The cookie could not be saved: {e}
+No se pudo guardar la cookie: {e}
+
+Cookies saved for the next requests
+Cookies guardadas para las próximas peticiones
+
+Saved and sent on the next requests to the same site.
+Se guardan y se mandan en las próximas peticiones al mismo sitio.
+
+This collection does not save cookies.
+Esta colección no guarda cookies.
+
+Manage cookies
+Administrar cookies
+
+Save cookies
+Guardar cookies
+
+# Cookies
+Stop saving cookies
+Dejar de guardar cookies
+
+Expires {date}
+Vence el {date}

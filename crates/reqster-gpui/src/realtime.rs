@@ -136,7 +136,7 @@ impl Reqster {
         };
         let auth = self.effective_auth_for(&req, coll);
         let scope = self.scope(coll);
-        let client = (*self.client).clone();
+        let client = self.client_for(coll);
         let (cmd_tx, cmd_rx) = tokio::sync::mpsc::unbounded_channel();
         let (ev_tx, ev_rx) = tokio::sync::mpsc::unbounded_channel();
         self.rt.spawn(sse::run(client, req, Some(auth), scope, cmd_rx, ev_tx));

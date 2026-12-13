@@ -115,7 +115,7 @@ impl Reqster {
         req.body.graphql_query = graphql::INTROSPECTION_QUERY.to_string();
         req.body.graphql_variables = String::new();
         req.scripts = Default::default();
-        let client = self.client.clone();
+        let client = self.client_for(coll);
         let (tx, rx) = tokio::sync::oneshot::channel();
         self.rt.spawn(async move {
             let r = client.send(&req, Some(&auth), &scope).await;

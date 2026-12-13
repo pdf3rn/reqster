@@ -54,15 +54,21 @@ pub struct HttpClient {
     /// Same as `client` but with no total time limit, for responses that
     /// arrive bit by bit (server events). Shares the cookies.
     stream_client: reqwest::Client,
+    /// The same two clients without the cookie jar, for collections that
+    /// do not keep cookies.
+    plain: (reqwest::Client, reqwest::Client),
+    /// Whether requests use the cookie jar (see `without_cookies`).
+    use_cookies: bool,
     settings: Settings,
-    jar: std::sync::Arc<reqwest::cookie::Jar>,
-    /// Clients with a client certificate, by position in `client_certs`.
-    with_cert: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<usize, (reqwest::Client, reqwest::Client)>>>,
+    jar: std::sync::Arc<crate::cookies::Jar>,
+    /// Clients with a client certificate, by position in `client_certs`
+    /// and whether they use the jar.
+    with_cert: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<(usize, bool), (reqwest::Client, reqwest::Client)>>>,
 }
 
 fn make_client(
     settings: &Settings,
-    jar: &std::sync::Arc<reqwest::cookie::Jar>,
+    jar: Option<&std::sync::Arc<crate::cookies::Jar>>,
     total_timeout: bool,
     identity: Option<reqwest::Identity>,
 ) -> Result<reqwest::Client, HttpError> {
@@ -72,13 +78,15 @@ fn make_client(
         reqwest::redirect::Policy::none()
     };
     let mut b = reqwest::Client::builder()
-        .cookie_provider(jar.clone())
         .redirect(redirect)
         .connect_timeout(Duration::from_secs(settings.timeout_secs.clamp(1, 30)))
         .tls_danger_accept_invalid_certs(!settings.verify_tls)
         .dns_resolver(crate::timing::TimedResolver)
         .connector_layer(crate::timing::TimedConnect)
         .user_agent(concat!("Reqster/", env!("CARGO_PKG_VERSION")));
+    if let Some(jar) = jar {
+        b = b.cookie_provider(jar.clone());
+    }
     if total_timeout && settings.timeout_secs > 0 {
         b = b.timeout(Duration::from_secs(settings.timeout_secs));
     }
@@ -103,17 +111,44 @@ fn make_client(
 }
 
 impl HttpClient {
+    /// A client that keeps cookies in the app's cookie jar.
     pub fn new(settings: &Settings) -> Result<Self, HttpError> {
-        let jar = std::sync::Arc::new(reqwest::cookie::Jar::default());
-        let client = make_client(settings, &jar, true, None)?;
-        let stream_client = make_client(settings, &jar, false, None)?;
+        Self::with_jar(settings, crate::cookies::global())
+    }
+
+    /// A client that keeps cookies in `jar`.
+    pub fn with_jar(settings: &Settings, jar: std::sync::Arc<crate::cookies::Jar>) -> Result<Self, HttpError> {
+        let client = make_client(settings, Some(&jar), true, None)?;
+        let stream_client = make_client(settings, Some(&jar), false, None)?;
+        let plain = (make_client(settings, None, true, None)?, make_client(settings, None, false, None)?);
         Ok(Self {
             client,
             stream_client,
+            plain,
+            use_cookies: true,
             settings: settings.clone(),
             jar,
             with_cert: Default::default(),
         })
+    }
+
+    /// The same client, but its requests neither send saved cookies nor
+    /// save the ones they get. Cheap: the connections are shared.
+    pub fn without_cookies(&self) -> Self {
+        Self { use_cookies: false, ..self.clone() }
+    }
+
+    /// This client, or one without cookies when `keep` is false.
+    pub fn cookies_if(&self, keep: bool) -> Self {
+        if keep { self.clone() } else { self.without_cookies() }
+    }
+
+    pub fn uses_cookies(&self) -> bool {
+        self.use_cookies
+    }
+
+    pub fn jar(&self) -> &std::sync::Arc<crate::cookies::Jar> {
+        &self.jar
     }
 
     /// Clients (normal and without a time limit) for a URL: with the
@@ -122,10 +157,15 @@ impl HttpClient {
         let host = url.host_str().unwrap_or("");
         let port = url.port_or_known_default().unwrap_or(443);
         let Some(ix) = self.settings.client_certs.iter().position(|c| url.scheme() == "https" && c.matches(host, port)) else {
-            return Ok((self.client.clone(), self.stream_client.clone()));
+            return Ok(if self.use_cookies {
+                (self.client.clone(), self.stream_client.clone())
+            } else {
+                self.plain.clone()
+            });
         };
+        let key = (ix, self.use_cookies);
         let mut cache = self.with_cert.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(c) = cache.get(&ix) {
+        if let Some(c) = cache.get(&key) {
             return Ok(c.clone());
         }
         let cert = &self.settings.client_certs[ix];
@@ -133,11 +173,12 @@ impl HttpClient {
         let id = crate::tls::load_identity(cert).map_err(fail)?;
         let pem = crate::tls::identity_pem(&id);
         let identity = || reqwest::Identity::from_pem(&pem).map_err(|e| fail(e.to_string()));
+        let jar = self.use_cookies.then_some(&self.jar);
         let pair = (
-            make_client(&self.settings, &self.jar, true, Some(identity()?))?,
-            make_client(&self.settings, &self.jar, false, Some(identity()?))?,
+            make_client(&self.settings, jar, true, Some(identity()?))?,
+            make_client(&self.settings, jar, false, Some(identity()?))?,
         );
-        cache.insert(ix, pair.clone());
+        cache.insert(key, pair.clone());
         Ok(pair)
     }
 
@@ -176,8 +217,10 @@ impl HttpClient {
     /// Latest published release, if it could be checked. `Ok(None)` when
     /// nothing has been published yet.
     pub async fn latest_release(&self, current: &str) -> Result<Option<crate::update_check::Release>, HttpError> {
+        // The plain client: the update check neither sends nor keeps cookies.
         let res = self
-            .client
+            .plain
+            .0
             .get(crate::update_check::LATEST_RELEASE_API)
             .header(reqwest::header::USER_AGENT, format!("Reqster/{current}"))
             .header(reqwest::header::ACCEPT, "application/vnd.github+json")

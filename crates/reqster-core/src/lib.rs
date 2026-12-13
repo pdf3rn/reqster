@@ -1,6 +1,7 @@
 //! Reqster core: data model, variables, HTTP client, import of JSON
 //! collections and cURL, WebSocket, gRPC and storage. Used by both the desktop app and the CLI.
 
+pub mod cookies;
 pub mod update_check;
 pub mod json_tree;
 pub mod bulk;

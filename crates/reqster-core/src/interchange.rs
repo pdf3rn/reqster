@@ -120,6 +120,7 @@ pub fn collection_from_value(v: &Value) -> Collection {
         variables: kv_list(v.get("variable")),
         auth: auth(v.get("auth")).unwrap_or(Auth::None),
         scripts: scripts(v.get("event")),
+        keep_cookies: true,
     }
 }
 

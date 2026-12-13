@@ -226,6 +226,8 @@ pub struct Reqster {
     pub auth_target: Option<crate::auth_ui::AuthTarget>,
     /// Form of the client certificates dialog (created when it opens).
     pub cert_form: Option<crate::certs_ui::CertForm>,
+    /// Cookie manager state (created when it opens).
+    pub cookie_form: Option<crate::cookies_ui::CookieForm>,
     /// GraphQL schemas read, and the one used for autocomplete.
     pub gql: crate::graphql_ui::GqlState,
     /// An OAuth 2.0 token is being requested.
@@ -638,6 +640,7 @@ impl Reqster {
             auth_inputs,
             auth_target: None,
             cert_form: None,
+            cookie_form: None,
             oauth_busy: false,
             resp_body,
             code_view,
@@ -997,6 +1000,13 @@ impl Reqster {
         self.effective_auth(req, coll)
     }
 
+    /// The HTTP client for a request of collection `coll`: with the cookie
+    /// jar unless that collection turned cookies off.
+    pub fn client_for(&self, coll: Option<Uuid>) -> HttpClient {
+        let keep = coll.and_then(|c| self.ws.collection(c)).map_or(true, |c| c.keep_cookies);
+        self.client.cookies_if(keep)
+    }
+
     fn effective_auth(&self, req: &Request, coll: Option<Uuid>) -> Auth {
         match &req.auth {
             Auth::Inherit => coll
@@ -1081,7 +1091,7 @@ impl Reqster {
         let auth = self.effective_auth(&req, coll);
         let parents = self.parent_scripts(&req, coll);
         let mut vars = script::VarSnapshot::from_workspace(&self.ws, coll);
-        let client = self.client.clone();
+        let client = self.client_for(coll);
         let (tx, rx) = tokio::sync::oneshot::channel();
         let req2 = req.clone();
         let handle = self.rt.spawn(async move {
@@ -2019,7 +2029,7 @@ impl Reqster {
             done: jobs.is_empty(),
         });
         let mut vars = script::VarSnapshot::from_workspace(&self.ws, Some(cid));
-        let client = self.client.clone();
+        let client = self.client_for(Some(cid));
         let settings = self.ws.settings.clone();
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<RunRow>();
         self.rt.spawn(async move {

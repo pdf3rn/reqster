@@ -245,7 +245,12 @@ With the light theme (switch it with the sun or moon button at the top right):
   folders and each request, its parameters, headers, body, a cURL example
   and the response examples. It opens in the browser or is exported as HTML
   or Markdown. Secret values are not included.
-- Cookies kept between requests.
+- Cookies saved between requests and between runs, like a browser: what a
+  response sets goes back on the next requests to the same site. The cookie
+  button at the top lists them by site, and lets you add, edit or delete them.
+  Each collection can turn this off with "Stop saving cookies" in its menu. They are
+  kept in the app data folder, never in a synced repo. `reqster-cli` starts
+  every run with no cookies.
 - Settings: language, timeout, proxy, TLS verification, follow redirects and
   client certificates.
 - New version notice: on start it checks the latest GitHub release and, if

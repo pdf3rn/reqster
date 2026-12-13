@@ -899,6 +899,14 @@ pub struct Collection {
     /// Scripts that run before and after each request in the collection.
     #[serde(default, skip_serializing_if = "Scripts::is_empty")]
     pub scripts: Scripts,
+    /// Keeps the cookies that responses set and sends them back on the
+    /// next requests (see `cookies`). On unless turned off.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub keep_cookies: bool,
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
 }
 
 fn no_auth() -> Auth {
@@ -915,6 +923,7 @@ impl Collection {
             variables: Vec::new(),
             auth: Auth::None,
             scripts: Scripts::default(),
+            keep_cookies: true,
         }
     }
 

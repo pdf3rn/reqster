@@ -570,7 +570,8 @@ async fn run(cli: Cli) -> Result<bool> {
             .unwrap_or_default(),
         ..Default::default()
     };
-    let client = HttpClient::new(&settings)?;
+    // Cookies last for this run only: the app's saved cookies stay in the app.
+    let client = HttpClient::with_jar(&settings, std::sync::Arc::new(reqster_core::cookies::Jar::in_memory()))?;
     match cli.cmd {
         Cmd::Code { url, lang, method, headers, data, env, vars } => {
             let lang = codegen::Lang::parse(&lang).with_context(|| {
@@ -811,6 +812,7 @@ async fn run(cli: Cli) -> Result<bool> {
                         RequestKind::Http => {}
                     }
                     let parents = c.parent_scripts(req.id);
+                    let client = client.cookies_if(c.keep_cookies);
                     let ex = script::execute(&client, req, &auth, &parents, &mut snap, i).await;
                     let good = match &ex.response {
                         Ok(r) => {
