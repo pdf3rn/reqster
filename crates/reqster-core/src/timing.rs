@@ -184,11 +184,15 @@ mod tests {
         tokio::spawn(async move {
             loop {
                 let Ok((mut s, _)) = listener.accept().await else { return };
+                // Keeps the connection open, so a reused one is not reset.
                 tokio::spawn(async move {
                     let mut buf = [0u8; 1024];
-                    let _ = s.read(&mut buf).await;
-                    tokio::time::sleep(Duration::from_millis(30)).await;
-                    let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok").await;
+                    while matches!(s.read(&mut buf).await, Ok(n) if n > 0) {
+                        tokio::time::sleep(Duration::from_millis(30)).await;
+                        if s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok").await.is_err() {
+                            return;
+                        }
+                    }
                 });
             }
         });
