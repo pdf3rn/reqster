@@ -1203,6 +1203,8 @@ pub struct Settings {
     pub json_tree: bool,
     /// Response to the right of the request (otherwise below).
     pub response_beside: bool,
+    /// Show web pages in the response as a preview.
+    pub html_preview: bool,
 }
 
 /// Client certificate for a domain: a PEM pair (certificate and key)
@@ -1289,6 +1291,7 @@ impl Default for Settings {
             client_certs: Vec::new(),
             json_tree: false,
             response_beside: false,
+            html_preview: false,
         }
     }
 }

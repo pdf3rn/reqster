@@ -106,9 +106,19 @@ impl Reqster {
         self.json_tree_changed(cx);
     }
 
-    /// Picks how to show the body: 0 formatted, 1 raw, 2 tree. The choice
+    /// Picks how to show the body: 0 formatted, 1 raw, 2 tree,
+    /// 3 page preview. The choice
     /// is remembered for the next responses.
     pub fn set_response_view(&mut self, view: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let preview = view == 3;
+        if self.ws.settings.html_preview != preview {
+            self.ws.settings.html_preview = preview;
+            self.persist();
+        }
+        if preview {
+            cx.notify();
+            return;
+        }
         let tree = view == 2;
         if self.ws.settings.json_tree != tree {
             self.ws.settings.json_tree = tree;

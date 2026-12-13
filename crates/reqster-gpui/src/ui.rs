@@ -1586,6 +1586,7 @@ impl Reqster {
     fn render_http_response(&mut self, _: &mut Window, cx: &mut Cx) -> impl IntoElement {
         let tests_view = (self.resp_section == 1).then(|| self.render_test_results(cx));
         let tree_view = (self.resp_section == 0 && self.tree_view_active()).then(|| self.render_json_tree(cx)).flatten();
+        let html_view = (self.resp_section == 0 && self.html_preview_active()).then(|| self.render_html_preview(cx));
         let theme = cx.theme();
         let muted = theme.muted_foreground;
         let shell = response_shell(self.ws.settings.response_beside, cx);
@@ -1651,7 +1652,9 @@ impl Reqster {
         let meta = if example.is_some() { vec![human_size(size)] } else { vec![human_size(size), r.http_version.clone()] };
         let is_json = r.syntax() == "json";
         let in_tree = tree_view.is_some();
-        let view_ix = if in_tree { 2 } else if pretty { 0 } else { 1 };
+        let is_html = r.is_html();
+        let in_preview = html_view.is_some();
+        let view_ix = if in_tree { 2 } else if in_preview { 3 } else if pretty { 0 } else { 1 };
         // Beside there is less room, so buttons keep only their icon.
         let compact = self.ws.settings.response_beside;
         let stats = stats_row()
@@ -1668,7 +1671,17 @@ impl Reqster {
             .when_some(timing, |el, t| el.child(t))
             .child(meta_line(meta, cx))
             .child(div().flex_1())
-            .when(!binary && self.resp_section == 0, |el| {
+            .when(is_html && self.resp_section == 0, |el| {
+                el.child(
+                    crate::ui::btn("resp-browser")
+                        .icon(Lucide::ExternalLink)
+                        .xsmall()
+                        .ghost()
+                        .tooltip(t!("Open the page in the browser"))
+                        .on_click(cx.listener(|this, _, w, cx| this.open_response_in_browser(w, cx))),
+                )
+            })
+            .when(!binary && !in_preview && self.resp_section == 0, |el| {
                 el.child(
                     crate::ui::btn("resp-find")
                         .icon(IconName::Search)
@@ -1714,6 +1727,18 @@ impl Reqster {
                                     .tooltip(t!("Fold and unfold the data, and copy values or paths"))
                                     .on_click(cx.listener(|this, _, w, cx| this.set_response_view(2, w, cx))),
                             )
+                        })
+                        .when(is_html, |el| {
+                            el.child(
+                                crate::ui::btn("resp-preview")
+                                    .icon(IconName::Eye)
+                                    .label(t!("Preview"))
+                                    .xsmall()
+                                    .ghost()
+                                    .selected(view_ix == 3)
+                                    .tooltip(t!("Shows the page with its format"))
+                                    .on_click(cx.listener(|this, _, w, cx| this.set_response_view(3, w, cx))),
+                            )
                         }),
                 )
                 .child(div().w(px(8.)))
@@ -1757,6 +1782,7 @@ impl Reqster {
                 .child(t!("Use Save… to write it to a file."))
                 .into_any_element(),
             0 if in_tree => tree_view.unwrap_or_else(|| div().into_any_element()),
+            0 if in_preview => html_view.unwrap_or_else(|| div().into_any_element()),
             0 => div()
                 .size_full()
                 .child(Editor::new(&self.resp_body).readonly(true).h(relative(1.)))
@@ -1774,10 +1800,10 @@ impl Reqster {
                             .map(|c| {
                                 let mut extra = vec![];
                                 if !c.domain.is_empty() {
-                                    extra.push(format!("dominio {}", c.domain));
+                                    extra.push(t!("domain {value}", value = c.domain).to_string());
                                 }
                                 if !c.path.is_empty() {
-                                    extra.push(format!("ruta {}", c.path));
+                                    extra.push(t!("path {value}", value = c.path).to_string());
                                 }
                                 if c.http_only {
                                     extra.push("HttpOnly".into());

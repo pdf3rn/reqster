@@ -3050,3 +3050,22 @@ Se guarda en esta petición.
 
 Enter a value
 Escribí un valor
+
+# HTML preview
+The page could not be opened: {error}
+No se pudo abrir la página: {error}
+
+Open the page in the browser
+Abrir la página en el navegador
+
+Preview
+Vista previa
+
+Shows the page with its format
+Muestra la página con su formato
+
+domain {value}
+dominio {value}
+
+path {value}
+ruta {value}

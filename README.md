@@ -113,6 +113,9 @@ With the light theme (switch it with the sun or moon button at the top right):
 - "Tree" for JSON responses: fold and unfold objects and lists, filter by
   key or value, and copy the value or its path on each row (for example
   `users[0].name`).
+- "Preview" for web pages: headings, text, lists, tables and links with their
+  format, and a button that opens the page in the browser as the server sent
+  it, with its relative links and images still pointing to the server.
 - Search inside the response with Ctrl+F or the magnifier, with previous and
   next.
 - The response can be shown below or beside the request, with the button to

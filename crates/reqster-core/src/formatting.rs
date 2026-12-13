@@ -197,6 +197,53 @@ pub fn syntax_for(content_type: &str, text: &str) -> &'static str {
     }
 }
 
+/// Puts `<base href>` in a web page so its relative links and images point
+/// to the server it came from when it is opened from a file. A page that
+/// already has a `<base>` is left as is.
+pub fn with_base_href(html: &str, base: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    if base.is_empty() || lower.contains("<base ") || lower.contains("<base>") {
+        return html.to_string();
+    }
+    let tag = format!("<base href=\"{}\">", base.replace('"', "%22"));
+    if let Some(i) = lower.find("<head") {
+        if let Some(end) = lower[i..].find('>') {
+            let at = i + end + 1;
+            return format!("{}{}{}", &html[..at], tag, &html[at..]);
+        }
+    }
+    format!("{tag}{html}")
+}
+
+/// The page without its `<head>`, for the on-screen preview: the title and
+/// the page's metadata are not part of what a browser shows in the page.
+pub fn without_head(html: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    let Some(start) = lower.find("<head") else { return html.to_string() };
+    // `<header>` is part of the page.
+    if lower[start + 5..].starts_with('e') {
+        return html.to_string();
+    }
+    match lower[start..].find("</head>") {
+        Some(end) => format!("{}{}", &html[..start], &html[start + end + 7..]),
+        None => html.to_string(),
+    }
+}
+
+/// Turns a link from a web page into a full address, using the page's own
+/// address for relative links. Returns `None` for links that go nowhere
+/// (`#top`, `javascript:`) or cannot be read.
+pub fn resolve_link(base: &str, href: &str) -> Option<String> {
+    let href = href.trim();
+    if href.is_empty() || href.starts_with('#') || href.to_ascii_lowercase().starts_with("javascript:") {
+        return None;
+    }
+    if let Ok(u) = url::Url::parse(href) {
+        return Some(u.to_string());
+    }
+    url::Url::parse(base).ok()?.join(href).ok().map(|u| u.to_string())
+}
+
 /// Formats XML or HTML: one tag per line indented with 2 spaces. An element
 /// with short text stays on one line, and the content of `script`, `style`,
 /// `pre` and `textarea` is copied as is. With `strict` (XML) it reports tags
@@ -397,6 +444,34 @@ fn markup_tokens(src: &str) -> Result<Vec<Tok>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_drops_the_head() {
+        assert_eq!(without_head("<html><HEAD><title>t</title></head><body>b</body></html>"), "<html><body>b</body></html>");
+        assert_eq!(without_head("<header>h</header><p>x</p>"), "<header>h</header><p>x</p>");
+        assert_eq!(without_head("<p>x</p>"), "<p>x</p>");
+    }
+
+    #[test]
+    fn links_resolve_against_the_page() {
+        assert_eq!(resolve_link("http://h/a/b", "c").as_deref(), Some("http://h/a/c"));
+        assert_eq!(resolve_link("http://h/a/b", "/x?y=1").as_deref(), Some("http://h/x?y=1"));
+        assert_eq!(resolve_link("http://h/a/b", "https://o.org/").as_deref(), Some("https://o.org/"));
+        assert_eq!(resolve_link("http://h/", "#top"), None);
+        assert_eq!(resolve_link("http://h/", "javascript:void(0)"), None);
+    }
+
+    #[test]
+    fn base_href_goes_inside_head() {
+        let page = "<html><head><title>x</title></head><body><img src=\"a.png\"></body></html>";
+        assert_eq!(
+            with_base_href(page, "http://h/p/"),
+            "<html><head><base href=\"http://h/p/\"><title>x</title></head><body><img src=\"a.png\"></body></html>"
+        );
+        assert_eq!(with_base_href("<p>hi</p>", "http://h/"), "<base href=\"http://h/\"><p>hi</p>");
+        let own = "<head><base href=\"/x/\"></head>";
+        assert_eq!(with_base_href(own, "http://h/"), own);
+    }
 
     #[test]
     fn keeps_order_numbers_and_variables() {

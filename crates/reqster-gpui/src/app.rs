@@ -298,6 +298,8 @@ pub struct Reqster {
     pub side_tree_scroll: UniformListScrollHandle,
     /// JSON response viewed as a tree (built when shown).
     pub jt: Option<crate::json_view_ui::JsonTree>,
+    /// Parsed page for the HTML preview of the current response.
+    pub html_view: Option<Entity<gpui_kit::component::text::TextViewState>>,
     /// Filter of the response tree.
     pub jt_filter: Entity<InputState>,
     pub jt_scroll: UniformListScrollHandle,
@@ -681,6 +683,7 @@ impl Reqster {
             palette_cache: Default::default(),
             side_tree_scroll: UniformListScrollHandle::new(),
             jt: None,
+            html_view: None,
             jt_filter,
             jt_scroll: UniformListScrollHandle::new(),
             tree_cache: Default::default(),
@@ -770,6 +773,7 @@ impl Reqster {
     pub fn show_response(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // The tree is rebuilt with the new response.
         self.jt = None;
+        self.html_view = None;
         let max = self.ws.settings.max_display_mb.max(1) * 1024 * 1024;
         if self.tab().req.kind == RequestKind::Grpc {
             let text = self.tab().grpc.as_ref().map(grpc_text).unwrap_or_default();

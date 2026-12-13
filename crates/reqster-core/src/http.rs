@@ -481,6 +481,15 @@ impl ResponseData {
     }
 
     /// Language for the response syntax highlighting.
+    /// Is the body a web page that can be previewed?
+    pub fn is_html(&self) -> bool {
+        let ct = self.content_type().to_ascii_lowercase();
+        if ct.contains("html") {
+            return !self.is_binary();
+        }
+        !ct.contains("xml") && !self.is_binary() && self.syntax() == "html"
+    }
+
     pub fn syntax(&self) -> &'static str {
         let head = &self.body[..self.body.len().min(64 * 1024)];
         let head = String::from_utf8_lossy(head);
