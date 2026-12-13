@@ -20,6 +20,7 @@ mod ui_help;
 mod ui_rt;
 mod json_view_ui;
 mod var_complete;
+mod mock_ui;
 
 use app::{
     CloseTab, FocusSearch, QuickSearch, FocusUrl, FormatBody, NewTab, NextTab, OpenSettings, PrevTab, ReopenTab, Reqster, SaveRequest,
@@ -32,7 +33,7 @@ gpui_kit::assets::icon_assets!(ExtraIcons, [
     SendHorizontal, Import, FolderPlus, Earth, FlaskConical, Variable, CodeXml,
     Library, Clock, SlidersHorizontal, KeyRound, List, ListEnd, Braces, Cookie, FileOutput, FileCode, FileUp,
     Zap, Save, Trash, Pencil, CopyPlus, Download, Plug, Unplug, MessageSquare, MessagesSquare,
-    BookmarkPlus, WandSparkles, Lock, LockOpen, Eraser, Radio, Keyboard, FolderInput, Terminal, ExternalLink, RotateCcw,
+    BookmarkPlus, Server, ServerOff, WandSparkles, Lock, LockOpen, Eraser, Radio, Keyboard, FolderInput, Terminal, ExternalLink, RotateCcw,
     Layers, GitBranch, Cloud, CloudOff, CloudCheck, RefreshCw, Unlink, CornerDownLeft, BookOpenText, Inbox, FileKey, FileText,
     ChevronsUpDown, ChevronsDownUp, PanelRight, PanelBottom, Route, Timer, ListTree, TextSearch, Languages
 ]);

@@ -17,6 +17,7 @@ pub mod graphql;
 pub mod grpc;
 pub mod http;
 pub mod i18n;
+pub mod mock;
 pub mod model;
 pub mod net;
 pub mod oauth2;

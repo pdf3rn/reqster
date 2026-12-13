@@ -59,6 +59,12 @@ With the light theme (switch it with the sun or moon button at the top right):
   name. The request's Docs tab shows its Markdown description and its
   examples, which open with a click. They are imported and exported with
   collections and come from the responses in an OpenAPI spec.
+- Mock server: "Start mock server" in a collection's menu serves its saved
+  examples on `http://127.0.0.1:4010` (or the next free port), matching the
+  method and the path, where `:id` and `{{var}}` segments match anything.
+  The `x-reqster-example` header picks an example by name and
+  `x-reqster-status` by status code. It follows the collection as you edit
+  it, and a green icon marks collections whose server is running.
 - A "Format" button for JSON, XML or HTML bodies. For JSON it keeps the key
   order and bare variables like `"id": {{id}}`, and on an error it says which
   line and what is missing. For XML it warns about unclosed tags.
@@ -398,6 +404,9 @@ reqster-cli sse https://api.example.com/events -w 30 -n 10
 reqster-cli code '{{base}}/users' -X POST -d '{"name":"Ana"}' \
   -l python -e environment.json
 
+# Serve a collection's saved examples (Ctrl+C stops it)
+reqster-cli mock "Test API" -p 4010
+
 # Documentation for a saved collection, in HTML or Markdown
 reqster-cli docs "Test API" -o api.html
 reqster-cli docs collection.json --markdown -o api.md
@@ -448,5 +457,4 @@ Inter is distributed under the SIL Open Font License 1.1, included in
 
 ## To do
 
-- `require` of libraries inside scripts.
 - Socket.IO.

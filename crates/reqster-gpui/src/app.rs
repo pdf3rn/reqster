@@ -291,6 +291,8 @@ pub struct Reqster {
     pub url_var_sel: usize,
     /// Where the user closed the URL variable list with Escape.
     pub url_var_dismissed: Option<usize>,
+    /// Mock servers that are running, by collection.
+    pub mocks: std::collections::HashMap<Uuid, reqster_core::mock::MockServer>,
     _subs: Vec<Subscription>,
 }
 
@@ -636,6 +638,7 @@ impl Reqster {
             var_list,
             url_var_sel: 0,
             url_var_dismissed: None,
+            mocks: Default::default(),
             _subs: subs,
         };
         this.load_editors(window, cx);
@@ -658,6 +661,7 @@ impl Reqster {
     pub fn persist(&self) {
         // The tree and the search are rebuilt with what changed.
         self.forget_palette_index();
+        self.refresh_mocks();
         if !self.ws_writable {
             return;
         }

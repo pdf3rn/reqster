@@ -327,6 +327,9 @@ impl Reqster {
         match row.clone() {
             TreeRow::Coll { cid, name, count, open } => {
                 let v = view.clone();
+                let mock_on = self.mocks.contains_key(&cid);
+                let mock_tip = self.mock_url(cid).map(|u| t!("Mock server at {url}", url = u));
+                let success = cx.theme().success;
                 marks(base(format!("coll-{cid}")), cid)
                     .gap_1()
                     .px_2()
@@ -350,6 +353,14 @@ impl Reqster {
                     .child(if open { IconName::ChevronDown } else { IconName::ChevronRight })
                     .child(IconName::Folder)
                     .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).truncate().child(name))
+                    .when_some(mock_tip, |d, tip| {
+                        d.child(
+                            div()
+                                .id(SharedString::from(format!("mock-on-{cid}")))
+                                .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(w, cx))
+                                .child(gpui_kit::component::Icon::new(Lucide::Server).xsmall().text_color(success)),
+                        )
+                    })
                     .child(div().text_xs().text_color(muted).child(count.to_string()))
                     .child(
                         crate::ui::btn(SharedString::from(format!("coll-menu-{cid}")))
@@ -362,6 +373,14 @@ impl Reqster {
                                     .item(PopupMenuItem::new(t!("New folder…")).icon(Lucide::FolderPlus).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::NewFolder(cid), w, cx))))
                                     .separator()
                                     .item(PopupMenuItem::new(t!("Run collection…")).icon(IconName::Play).on_click(act(&v, move |this, w, cx| this.open_run_setup_dialog(cid, w, cx))))
+                                    .map(|m| {
+                                        if mock_on {
+                                            m.item(PopupMenuItem::new(t!("Stop mock server")).icon(Lucide::ServerOff).on_click(act(&v, move |this, w, cx| this.toggle_mock(cid, w, cx))))
+                                                .item(PopupMenuItem::new(t!("Copy mock server address")).icon(IconName::Copy).on_click(act(&v, move |this, w, cx| this.copy_mock_url(cid, w, cx))))
+                                        } else {
+                                            m.item(PopupMenuItem::new(t!("Start mock server")).icon(Lucide::Server).on_click(act(&v, move |this, w, cx| this.toggle_mock(cid, w, cx))))
+                                        }
+                                    })
                                     .item(PopupMenuItem::new(t!("Collection authorization…")).icon(Lucide::KeyRound).on_click(act(&v, move |this, w, cx| this.open_auth_dialog(cid, None, w, cx))))
                                     .item(PopupMenuItem::new(t!("Collection scripts…")).icon(Lucide::CodeXml).on_click(act(&v, move |this, w, cx| this.open_scripts_dialog(cid, None, w, cx))))
                                     .item(PopupMenuItem::new(t!("Documentation…")).icon(Lucide::BookOpenText).on_click(act(&v, move |this, w, cx| this.open_docs_dialog(cid, w, cx))))

@@ -183,6 +183,14 @@ enum Cmd {
         #[arg(short = 'q', long)]
         quiet: bool,
     },
+    /// Serve a collection's saved response examples on a local port
+    Mock {
+        /// Collection in JSON or the name of a collection saved in the app
+        collection: String,
+        /// Port to listen on. Without it, the first free one from 4010
+        #[arg(short = 'p', long)]
+        port: Option<u16>,
+    },
     /// Generate a collection's documentation (HTML or Markdown)
     Docs {
         /// Collection in JSON or the name of a collection saved in the app
@@ -566,6 +574,29 @@ async fn run(cli: Cli) -> Result<bool> {
             req.grpc.import_paths = import_paths;
             let scope = VarScope::new().layer(&load_env(&env)?).layer(&parse_vars(&vars));
             run_grpc(req, scope, &settings, describe).await
+        }
+        Cmd::Mock { collection, port } => {
+            let c = find_collection(&collection)?;
+            let table = reqster_core::mock::MockTable::from_collection(&c);
+            if table.is_empty() {
+                bail!(t!("'{name}' has no saved response examples to serve", name = c.name));
+            }
+            let routes = table.describe();
+            let srv = reqster_core::mock::start(table, port.unwrap_or(0))
+                .await
+                .with_context(|| t!("could not open the port"))?;
+            eprintln!("{}", t!("Mock server for '{name}' at {url}", name = c.name, url = srv.url()));
+            for r in routes {
+                eprintln!("  {r}");
+            }
+            eprintln!("{}\n", t!("Press Ctrl+C to stop."));
+            loop {
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                let new: Vec<_> = srv.hits.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default();
+                for h in new {
+                    println!("{} {} {}  {}", h.status, h.method, h.path, h.source.unwrap_or_default());
+                }
+            }
         }
         Cmd::Docs { collection, output, markdown } => {
             let c = find_collection(&collection)?;

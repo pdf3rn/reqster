@@ -2786,3 +2786,46 @@ Guardar la fecha de mañana con moment
 
 Check the body against a JSON schema
 Validar el cuerpo con un esquema JSON
+
+# Mock server
+No saved example matches {m} {p}
+Ningún ejemplo guardado coincide con {m} {p}
+
+Mock server stopped.
+Servidor de prueba detenido.
+
+This collection has no saved response examples yet. Save a response as an example first.
+Esta colección todavía no tiene ejemplos de respuesta. Guardá primero una respuesta como ejemplo.
+
+Mock server at {url} with {n} routes. The address was copied.
+Servidor de prueba en {url} con {n} rutas. Se copió la dirección.
+
+Could not start the mock server: {e}
+No se pudo iniciar el servidor de prueba: {e}
+
+Address copied.
+Dirección copiada.
+
+Mock server at {url}
+Servidor de prueba en {url}
+
+Stop mock server
+Detener servidor de prueba
+
+Copy mock server address
+Copiar dirección del servidor de prueba
+
+Start mock server
+Iniciar servidor de prueba
+
+'{name}' has no saved response examples to serve
+«{name}» no tiene ejemplos de respuesta guardados para servir
+
+could not open the port
+no se pudo abrir el puerto
+
+Mock server for '{name}' at {url}
+Servidor de prueba de «{name}» en {url}
+
+Press Ctrl+C to stop.
+Presioná Ctrl+C para detenerlo.
