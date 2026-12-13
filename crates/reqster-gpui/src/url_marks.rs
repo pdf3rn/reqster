@@ -10,6 +10,8 @@ use std::rc::Rc;
 use gpui_kit::component::input::{Input, InputState, TextDecoration};
 use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::*;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::component::button::ButtonVariants as _;
 use reqster_core::model::KeyValue;
 use reqster_core::t;
 use reqster_core::urlparts::{UrlTokenKind, url_tokens};
@@ -203,6 +205,18 @@ impl Reqster {
                 (m.clone(), cx.new(|cx| InputState::new(window, cx).placeholder(ph)))
             })
             .collect();
+        self.fill_subs = self
+            .fill_inputs
+            .iter()
+            .map(|(_, input)| {
+                cx.subscribe_in(input, window, |this, _, ev: &gpui_kit::component::input::InputEvent, w, cx| {
+                    if let gpui_kit::component::input::InputEvent::PressEnter { .. } = ev {
+                        this.apply_filled_vars(w, cx);
+                        w.close_dialog(cx);
+                    }
+                })
+            })
+            .collect();
         if let Some((_, first)) = self.fill_inputs.first() {
             first.update(cx, |s, cx| s.focus(window, cx));
         }
@@ -290,5 +304,234 @@ impl Reqster {
                 )
                 .into_any_element(),
         )
+    }
+}
+
+/// The variable of the URL under the mouse, shown in a small card where its
+/// value can be changed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UrlPop {
+    pub kind: UrlTokenKind,
+    pub name: String,
+    pub range: std::ops::Range<usize>,
+}
+
+/// Where a `{{variable}}` takes its value from.
+enum VarSource {
+    Defined { value: String, secret: bool, origin: String },
+    Dynamic(String),
+    Missing,
+}
+
+impl Reqster {
+    fn var_source(&self, name: &str) -> VarSource {
+        let coll = self.tab().coll;
+        let find = |kvs: &[KeyValue]| kvs.iter().rev().find(|k| k.enabled && k.key == name).map(|k| (k.value.clone(), k.secret));
+        if let Some(env) = self.ws.active_env() {
+            if let Some((value, secret)) = find(&env.variables) {
+                return VarSource::Defined { value, secret, origin: t!("Environment '{name}'", name = env.name) };
+            }
+        }
+        if let Some(c) = coll.and_then(|id| self.ws.collection(id)) {
+            if let Some((value, secret)) = find(&c.variables) {
+                return VarSource::Defined { value, secret, origin: t!("Collection '{name}'", name = c.name) };
+            }
+        }
+        if let Some((value, secret)) = find(&self.ws.globals) {
+            return VarSource::Defined { value, secret, origin: t!("Globals").to_string() };
+        }
+        if let Some((_, desc)) = reqster_core::vars::DYNAMIC_VARS.iter().find(|(n, _)| *n == name) {
+            return VarSource::Dynamic(reqster_core::i18n::tr(desc).to_string());
+        }
+        VarSource::Missing
+    }
+
+    /// Follows the mouse over the URL bar and opens the card of the variable
+    /// under it.
+    pub fn url_hover(&mut self, pos: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.url.read(cx).value().to_string();
+        let hit = url_tokens(&text).into_iter().find(|tok| {
+            self.url
+                .read(cx)
+                .range_to_bounds(&tok.range)
+                .is_some_and(|b| b.contains(&pos))
+        });
+        match hit {
+            Some(tok) => {
+                let pop = UrlPop { kind: tok.kind, name: tok.name, range: tok.range };
+                if self.url_pop.as_ref() != Some(&pop) {
+                    self.open_url_pop(pop, window, cx);
+                }
+            }
+            None => {
+                let Some(pop) = self.url_pop.clone() else { return };
+                if self.url_pop_input.read(cx).focus_handle(cx).is_focused(window) {
+                    return;
+                }
+                // Moving down toward the card keeps it open.
+                let keep = self.url.read(cx).range_to_bounds(&pop.range).is_some_and(|b| {
+                    pos.y >= b.origin.y && pos.x >= b.origin.x - px(12.) && pos.x <= b.origin.x + b.size.width + px(12.)
+                });
+                if !keep {
+                    self.url_pop = None;
+                    cx.notify();
+                }
+            }
+        }
+    }
+
+    /// The mouse left the URL bar: the card closes unless the mouse went
+    /// down toward it or its field is being edited.
+    pub fn url_left(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pop) = self.url_pop.clone() else { return };
+        if self.url_pop_input.read(cx).focus_handle(cx).is_focused(window) {
+            return;
+        }
+        let pos = window.mouse_position();
+        let below = self.url.read(cx).range_to_bounds(&pop.range).is_some_and(|b| pos.y >= b.origin.y + b.size.height);
+        if !below {
+            self.close_url_pop(window, cx);
+        }
+    }
+
+    fn open_url_pop(&mut self, pop: UrlPop, window: &mut Window, cx: &mut Context<Self>) {
+        let (value, secret) = match pop.kind {
+            UrlTokenKind::Variable => match self.var_source(&pop.name) {
+                VarSource::Defined { value, secret, .. } => (value, secret),
+                _ => (String::new(), false),
+            },
+            UrlTokenKind::PathVariable => (
+                self.tab().req.path_vars.iter().find(|v| v.key == pop.name).map(|v| v.value.clone()).unwrap_or_default(),
+                false,
+            ),
+        };
+        self.url_pop_input.update(cx, |s, cx| {
+            s.set_masked(secret, window, cx);
+            s.set_value(value, window, cx);
+        });
+        self.url_pop = Some(pop);
+        cx.notify();
+    }
+
+    pub fn close_url_pop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.url_pop.take().is_some() {
+            if self.url_pop_input.read(cx).focus_handle(cx).is_focused(window) {
+                self.url.update(cx, |s, cx| s.focus(window, cx));
+            }
+            cx.notify();
+        }
+    }
+
+    /// Saves the value typed in the card where the variable lives.
+    pub fn save_url_pop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pop) = self.url_pop.clone() else { return };
+        let value = self.url_pop_input.read(cx).value().to_string();
+        match pop.kind {
+            UrlTokenKind::Variable => {
+                if matches!(self.var_source(&pop.name), VarSource::Dynamic(_)) {
+                    return;
+                }
+                self.save_var_value(&pop.name, &value);
+                self.persist();
+            }
+            UrlTokenKind::PathVariable => {
+                let tab = self.tab_mut();
+                if let Some(v) = tab.req.path_vars.iter_mut().find(|v| v.key == pop.name) {
+                    v.value = value;
+                    v.enabled = true;
+                    tab.dirty = true;
+                }
+                let pv = self.tab().req.path_vars.clone();
+                self.path_vars.update(cx, |e, cx| e.set_rows(&pv, window, cx));
+            }
+        }
+        self.close_url_pop(window, cx);
+    }
+
+    /// The card under the hovered variable, if any.
+    pub fn render_url_pop(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let pop = self.url_pop.as_ref()?;
+        let text = self.url.read(cx).value().to_string();
+        if !url_tokens(&text).iter().any(|t| t.range == pop.range && t.name == pop.name) {
+            return None;
+        }
+        let bounds = self.url.read(cx).range_to_bounds(&pop.range)?;
+        let theme = cx.theme();
+        let (muted, mono, border) = (theme.muted_foreground, theme.mono_font_family.clone(), theme.border);
+        let (title, origin, note, editable, color) = match pop.kind {
+            UrlTokenKind::Variable => match self.var_source(&pop.name) {
+                VarSource::Defined { value, origin, .. } => {
+                    let c = if value.is_empty() { palette::red() } else { palette::amber() };
+                    (format!("{{{{{}}}}}", pop.name), origin, t!("Enter saves it there.").to_string(), true, c)
+                }
+                VarSource::Dynamic(desc) => (
+                    format!("{{{{{}}}}}", pop.name),
+                    t!("Dynamic variable").to_string(),
+                    t!("{what}. It changes on each send.", what = desc),
+                    false,
+                    palette::amber(),
+                ),
+                VarSource::Missing => (
+                    format!("{{{{{}}}}}", pop.name),
+                    t!("Not defined").to_string(),
+                    t!("Enter saves it in {target}.", target = self.fill_target_label()),
+                    true,
+                    palette::red(),
+                ),
+            },
+            UrlTokenKind::PathVariable => {
+                let has = self.path_var_has_value(&pop.name);
+                (
+                    format!(":{}", pop.name),
+                    t!("Path variable").to_string(),
+                    t!("Saved in this request.").to_string(),
+                    true,
+                    if has { palette::teal() } else { palette::red() },
+                )
+            }
+        };
+        let card = v_flex()
+            .id("url-pop")
+            .occlude()
+            .w(px(320.))
+            .p_3()
+            .gap_2()
+            .rounded(px(8.))
+            .border_1()
+            .border_color(border)
+            .bg(theme.popover)
+            .shadow_lg()
+            .on_hover(cx.listener(|this, hovered: &bool, w, cx| {
+                if !*hovered && !this.url_pop_input.read(cx).focus_handle(cx).is_focused(w) {
+                    this.close_url_pop(w, cx);
+                }
+            }))
+            .on_mouse_down_out(cx.listener(|this, _, w, cx| this.close_url_pop(w, cx)))
+            .on_action(cx.listener(|this, _: &gpui_kit::component::input::Escape, w, cx| this.close_url_pop(w, cx)))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(div().text_sm().font_family(mono).text_color(color).truncate().child(title))
+                    .child(div().flex_1())
+                    .child(div().flex_none().text_xs().text_color(muted).child(origin)),
+            )
+            .when(editable, |d| {
+                d.child(
+                    h_flex()
+                        .gap_2()
+                        .child(div().flex_1().min_w_0().child(Input::new(&self.url_pop_input).small()))
+                        .child(
+                            crate::ui::btn("url-pop-save")
+                                .label(t!("Save"))
+                                .small()
+                                .primary()
+                                .on_click(cx.listener(|this, _, w, cx| this.save_url_pop(w, cx))),
+                        ),
+                )
+            })
+            .child(div().text_xs().text_color(muted).child(note));
+        let _ = window;
+        let at = point(bounds.origin.x - px(6.), bounds.origin.y + bounds.size.height + px(8.));
+        Some(deferred(anchored().position(at).snap_to_window_with_margin(px(8.)).child(card)).with_priority(2).into_any_element())
     }
 }

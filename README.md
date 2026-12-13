@@ -211,7 +211,8 @@ With the light theme (switch it with the sun or moon button at the top right):
   when they have a value and red when they don't. A line under the URL lists
   the ones without a value, and "Add values" fills them all in from one
   dialog (variables go to the active environment, path variables to the
-  request).
+  request). Hovering a variable in the URL shows a small card with its value
+  and where it comes from; change it there and press Enter to save.
 - Environment dialog with search, a counter, secret variables (the value is
   hidden and shown with the eye; on export they are marked as `secret`) and
   warnings for repeated names or names written with braces. Environments can

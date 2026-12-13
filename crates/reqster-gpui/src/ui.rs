@@ -1057,7 +1057,17 @@ impl Reqster {
     }
 
     fn render_request_line(&mut self, window: &mut Window, cx: &mut Cx) -> impl IntoElement {
-        let url_field = self.url_with_var_menu(Input::new(&self.url).appearance(false), window, cx);
+        let url_pop = self.render_url_pop(window, cx);
+        let url_field = self
+            .url_with_var_menu(Input::new(&self.url).appearance(false), window, cx)
+            .id("url-field")
+            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, w, cx| this.url_hover(e.position, w, cx)))
+            .on_hover(cx.listener(|this, hovered: &bool, w, cx| {
+                if !*hovered {
+                    this.url_left(w, cx);
+                }
+            }))
+            .when_some(url_pop, |d, p| d.child(p));
         let missing = self.render_missing_vars(cx);
         let view = cx.entity().downgrade();
         let t = self.tab();

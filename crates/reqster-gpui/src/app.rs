@@ -278,6 +278,10 @@ pub struct Reqster {
     pub dlg_enter: Option<EnterAction>,
     /// Fields of the dialog that fills in variables without a value.
     pub fill_inputs: Vec<(crate::url_marks::MissingVar, Entity<InputState>)>,
+    pub fill_subs: Vec<Subscription>,
+    /// Card of the URL variable under the mouse.
+    pub url_pop: Option<crate::url_marks::UrlPop>,
+    pub url_pop_input: Entity<InputState>,
 
     pub runner: Option<Runner>,
     /// Workspaces and the active one.
@@ -413,7 +417,13 @@ impl Reqster {
         });
         let dlg_kv = cx.new(|cx| KvEditor::new("dlgkv", t!("Variable"), t!("Value"), window, cx).for_variables(window, cx));
 
+        let url_pop_input = input(window, cx, t!("Enter a value"));
         let mut subs = Vec::new();
+        subs.push(cx.subscribe_in(&url_pop_input, window, |this, _, ev: &InputEvent, window, cx| {
+            if let InputEvent::PressEnter { .. } = ev {
+                this.save_url_pop(window, cx);
+            }
+        }));
         subs.push(cx.subscribe_in(&url, window, |this, st, ev: &InputEvent, window, cx| match ev {
             InputEvent::Change => {
                 let v = st.read(cx).value().to_string();
@@ -658,6 +668,9 @@ impl Reqster {
             dlg_data,
             dlg_enter: None,
             fill_inputs: Vec::new(),
+            fill_subs: Vec::new(),
+            url_pop: None,
+            url_pop_input,
             runner: None,
             spaces,
             changed_at: std::cell::Cell::new(std::time::Instant::now()),

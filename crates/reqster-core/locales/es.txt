@@ -3025,3 +3025,28 @@ Agregar valor
 
 Add values
 Agregar valores
+
+# URL variable card
+Enter saves it there.
+Enter lo guarda ahí.
+
+Dynamic variable
+Variable dinámica
+
+{what}. It changes on each send.
+{what}. Cambia en cada envío.
+
+Not defined
+Sin definir
+
+Enter saves it in {target}.
+Enter la guarda en {target}.
+
+Path variable
+Variable de ruta
+
+Saved in this request.
+Se guarda en esta petición.
+
+Enter a value
+Escribí un valor
