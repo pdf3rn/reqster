@@ -6898,7 +6898,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "reqster-cli"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -6910,7 +6910,7 @@ dependencies = [
 
 [[package]]
 name = "reqster-core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "base64 0.23.1",
  "boa_engine",
@@ -6953,7 +6953,7 @@ dependencies = [
 
 [[package]]
 name = "reqster-gpui"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "chrono",
