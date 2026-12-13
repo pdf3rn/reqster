@@ -144,13 +144,17 @@ With the light theme (switch it with the sun or moon button at the top right):
 - Emit events with a JSON or text argument, optionally asking for an ack.
   Every event that arrives shows its name.
 
+![Socket.IO](docs/screenshot-socketio.png)
+
 **MQTT**
 - Connect to a broker over `mqtt://` or `mqtts://` (MQTT 3.1.1), with a
   username and password, a client ID and client certificates.
 - Subscribe to topics with `+` and `#` wildcards and QoS 0, 1 or 2, and
   change the subscriptions while connected.
 - Publish to any topic with QoS and retain. Each message shows its topic, and
-  JSON payloads are formatted.
+  JSON payloads are shown on one line, or indented when they are long.
+
+![MQTT](docs/screenshot-mqtt.png)
 
 **gRPC**
 - Method list fetched from the server (reflection) or read from `.proto`
