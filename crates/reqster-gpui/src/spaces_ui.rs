@@ -46,6 +46,10 @@ pub struct SyncUi {
     pub last_try: Option<Instant>,
     /// Local changes conflict with the repo's: no automatic retry.
     pub conflict: bool,
+    /// Credentials the user chose to upload as they are (their fingerprint).
+    pub allowed: Option<u64>,
+    /// How many credentials are holding the sync back.
+    pub held: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -96,6 +100,9 @@ impl Reqster {
         };
         if self.sync.running {
             self.sync.again = true;
+            return;
+        }
+        if !self.sync_allowed(loud, window, cx) {
             return;
         }
         self.sync.running = true;
@@ -561,8 +568,12 @@ impl Reqster {
         );
 
         if let Some(g) = git {
+            let held = self.sync.held;
             let (icon, tip): (Lucide, String) = if self.sync.running {
                 (Lucide::RefreshCw, t!("Syncing…").into())
+            } else if held > 0 {
+                let what = if held == 1 { t!("1 credential").to_string() } else { t!("{n} credentials", n = held) };
+                (Lucide::ShieldAlert, t!("Sync paused: {what} would go to the repo as they are. Click to review.", what = what))
             } else if self.sync.conflict {
                 (Lucide::CloudOff, t!("Your changes conflict with the repo's. Click to resolve it.").into())
             } else if let Some(err) = &g.last_error {
@@ -575,15 +586,19 @@ impl Reqster {
             };
             let failed = !self.sync.running && (self.sync.conflict || g.last_error.is_some());
             let danger = cx.theme().danger;
+            let warning = cx.theme().warning;
+            let held = held > 0 && !self.sync.running;
             row = row.child(
                 crate::ui::btn("top-sync")
-                    .icon(gpui_kit::component::Icon::new(icon).when(failed, |i| i.text_color(danger)))
+                    .icon(gpui_kit::component::Icon::new(icon).when(failed && !held, |i| i.text_color(danger)).when(held, |i| i.text_color(warning)))
                     .small()
                     .ghost()
                     .loading(self.sync.running)
                     .tooltip(tip)
                     .on_click(cx.listener(move |this, _, w, cx| {
-                        if failed {
+                        if held {
+                            this.open_credentials_dialog(w, cx);
+                        } else if failed {
                             this.open_git_dialog(w, cx);
                         } else {
                             this.sync_now(Prefer::Merge, true, w, cx);

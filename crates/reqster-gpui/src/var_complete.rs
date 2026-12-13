@@ -32,6 +32,7 @@ fn kind_for(origin: VarOrigin) -> CompletionItemKind {
         VarOrigin::Environment => CompletionItemKind::VARIABLE,
         VarOrigin::Collection => CompletionItemKind::FIELD,
         VarOrigin::Global => CompletionItemKind::CONSTANT,
+        VarOrigin::Vault => CompletionItemKind::KEYWORD,
         VarOrigin::Dynamic => CompletionItemKind::FUNCTION,
     }
 }

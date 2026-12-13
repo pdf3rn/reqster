@@ -341,10 +341,10 @@ impl VarSnapshot {
         }
     }
 
-    /// Scope to resolve `{{var}}`: globals < collection < environment <
-    /// iteration data < locals.
+    /// Scope to resolve `{{var}}`: vault, globals < collection <
+    /// environment < iteration data < locals.
     pub fn scope(&self) -> VarScope {
-        let mut s = VarScope::new().layer(&self.globals).layer(&self.collection);
+        let mut s = VarScope::new().with_vault().layer(&self.globals).layer(&self.collection);
         if let Some(env) = &self.environment {
             s = s.layer(env);
         }

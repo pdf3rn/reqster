@@ -209,6 +209,7 @@ fn write_files(dir: &Path, c: &Content) -> R<()> {
     for col in &c.collections {
         let mut col = col.clone();
         blank_secrets(&mut col.variables);
+        crate::credentials::blank_oauth_tokens(&mut col);
         std::fs::write(dir.join(COLLECTIONS_DIR).join(format!("{}.json", col.id)), pretty(&col)?).map_err(io)?;
     }
     for env in &c.environments {
@@ -253,8 +254,11 @@ fn read_files(dir: &Path, local: &Content) -> R<Content> {
         Err(_) => Vec::new(),
     };
     for c in &mut collections {
-        let l = local.collections.iter().find(|x| x.id == c.id).map(|x| x.variables.as_slice());
-        restore_secrets(&mut c.variables, l);
+        let lc = local.collections.iter().find(|x| x.id == c.id);
+        restore_secrets(&mut c.variables, lc.map(|x| x.variables.as_slice()));
+        if let Some(lc) = lc {
+            crate::credentials::restore_oauth_tokens(c, lc);
+        }
     }
     for e in &mut environments {
         let l = local.environments.iter().find(|x| x.id == e.id).map(|x| x.variables.as_slice());

@@ -3069,3 +3069,143 @@ dominio {value}
 
 path {value}
 ruta {value}
+
+# Vault and credentials
+API key
+API key
+
+AWS secret key
+Clave secreta de AWS
+
+AWS session token
+Token de sesión de AWS
+
+Basic password
+Contraseña Basic
+
+Bearer token
+Token Bearer
+
+Digest password
+Contraseña Digest
+
+Form field
+Campo de formulario
+
+OAuth 2.0 client secret
+Secreto del cliente OAuth 2.0
+
+OAuth 2.0 password
+Contraseña OAuth 2.0
+
+Parameter
+Parámetro
+
+Could not save the vault key: {e}
+No se pudo guardar la clave del vault: {e}
+
+Could not save the vault: {e}
+No se pudo guardar el vault: {e}
+
+The system keychain did not answer.
+El llavero del sistema no respondió.
+
+The vault file is damaged or its key does not match.
+El archivo del vault está dañado o su clave no coincide.
+
+The vault key file is damaged.
+El archivo con la clave del vault está dañado.
+
+The vault key is kept in the system keychain, which could not be reached: {e}
+La clave del vault está en el llavero del sistema y no se pudo acceder a él: {e}
+
+The vault key is not on this computer, so the vault cannot be opened.
+La clave del vault no está en esta computadora, así que no se puede abrir.
+
+# Vault (interface)
+Passwords, tokens and keys kept encrypted on this computer only. They never go to a Git repo. Use them as {{vault:name}} in the URL, headers, body or authorization.
+Contraseñas, tokens y claves que se guardan cifrados solo en esta compu. Nunca van a un repo de Git. Usalos como {{vault:nombre}} en la URL, los encabezados, el cuerpo o la autorización.
+
+Start a new vault
+Empezar un vault nuevo
+
+Start a new vault?
+¿Empezar un vault nuevo?
+
+The current vault is kept as a backup file, but this app cannot open it without its key.
+El vault actual queda guardado como copia, pero la app no puede abrirlo sin su clave.
+
+Start
+Empezar
+
+The key that opens it is in your system's keychain.
+La clave que lo abre está en el llavero del sistema.
+
+The key that opens it is in a file only your user can read, next to the vault.
+La clave que lo abre está en un archivo que solo tu usuario puede leer, junto al vault.
+
+Vault
+Vault
+
+Could not start a new vault: {e}
+No se pudo empezar un vault nuevo: {e}
+
+Sync paused: this space has passwords or tokens written as they are. Click the shield to move them to the vault.
+Sincronización en pausa: este espacio tiene contraseñas o tokens escritos tal cual. Hacé clic en el escudo para pasarlos al vault.
+
+No credentials written as they are: everything can go to the repo.
+No hay credenciales escritas tal cual: todo puede ir al repo.
+
+1 credential
+1 credencial
+
+{n} credentials
+{n} credenciales
+
+{count} would go to the Git repo as they are. Anyone who can read the repo could use them.
+{count} irían al repo de Git tal cual. Cualquiera que pueda leer el repo podría usarlas.
+
+Moving them keeps the values in this computer's vault and leaves {{vault:name}} in their place. On another computer, add the same names to its vault.
+Al pasarlas, los valores quedan en el vault de esta compu y en su lugar queda {{vault:nombre}}. En otra compu, agregá los mismos nombres a su vault.
+
+Upload them anyway
+Subirlas igual
+
+Move to the vault and sync
+Pasar al vault y sincronizar
+
+Credentials in this space
+Credenciales en este espacio
+
+Could not save them in the vault: {e}
+No se pudieron guardar en el vault: {e}
+
+1 credential moved to the vault.
+1 credencial pasada al vault.
+
+{n} credentials moved to the vault.
+{n} credenciales pasadas al vault.
+
+Sync paused: {what} would go to the repo as they are. Click to review.
+Sincronización en pausa: {what} irían al repo tal cual. Hacé clic para revisar.
+
+Vault: credentials kept on this computer only
+Vault: credenciales guardadas solo en esta compu
+
+Copy {reference}
+Copiar {reference}
+
+Copied {reference}
+Se copió {reference}
+
+Could not save it in the vault: {e}
+No se pudo guardar en el vault: {e}
+
+Not in the vault
+No está en el vault
+
+Enter saves it in the vault, only on this computer.
+Enter lo guarda en el vault, solo en esta compu.
+
+vault
+vault

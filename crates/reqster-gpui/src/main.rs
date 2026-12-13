@@ -22,6 +22,7 @@ mod json_view_ui;
 mod var_complete;
 mod mock_ui;
 mod url_marks;
+mod vault_ui;
 mod html_preview_ui;
 
 use app::{
@@ -37,7 +38,7 @@ gpui_kit::assets::icon_assets!(ExtraIcons, [
     Zap, Save, Trash, Pencil, CopyPlus, Download, Plug, Unplug, MessageSquare, MessagesSquare,
     BookmarkPlus, Server, ServerOff, WandSparkles, Lock, LockOpen, Eraser, Radio, Keyboard, FolderInput, Terminal, ExternalLink, RotateCcw,
     Layers, GitBranch, Cloud, CloudOff, CloudCheck, RefreshCw, Unlink, CornerDownLeft, BookOpenText, Inbox, FileKey, FileText,
-    ChevronsUpDown, ChevronsDownUp, PanelRight, PanelBottom, Route, Timer, ListTree, TextSearch, Languages
+    ChevronsUpDown, ChevronsDownUp, PanelRight, PanelBottom, Route, Timer, ListTree, TextSearch, Languages, LockKeyhole, ShieldAlert
 ]);
 
 /// Basic icons plus the ones Reqster adds.

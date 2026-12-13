@@ -615,6 +615,14 @@ impl Reqster {
                     .tooltip(t!("See variables in use"))
                     .on_click(cx.listener(|this, _, w, cx| this.open_vars_dialog(w, cx))),
             )
+            .child(
+                crate::ui::btn("top-vault")
+                    .icon(Lucide::LockKeyhole)
+                    .small()
+                    .ghost()
+                    .tooltip(t!("Vault: credentials kept on this computer only"))
+                    .on_click(cx.listener(|this, _, w, cx| this.open_vault_dialog(w, cx))),
+            )
             .child(div().w(px(6.)))
             .child(div().w(px(1.)).h(px(18.)).bg(cx.theme().border))
             .child(div().w(px(6.)))

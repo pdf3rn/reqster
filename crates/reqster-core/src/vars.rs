@@ -40,9 +40,17 @@ impl VarScope {
         self.vars.get(key).map(|s| s.as_str())
     }
 
-    /// Scope for a request: globals < collection < active environment.
+    /// Adds the local vault's secrets as `vault:name`.
+    pub fn with_vault(mut self) -> Self {
+        for (k, v) in crate::vault::variables() {
+            self.vars.insert(k, v);
+        }
+        self
+    }
+
+    /// Scope for a request: vault, globals < collection < active environment.
     pub fn for_request(ws: &Workspace, collection: Option<uuid::Uuid>) -> Self {
-        let mut s = VarScope::new().layer(&ws.globals);
+        let mut s = VarScope::new().with_vault().layer(&ws.globals);
         if let Some(c) = collection.and_then(|id| ws.collection(id)) {
             s = s.layer(&c.variables);
         }
@@ -155,6 +163,7 @@ pub enum VarOrigin {
     Environment,
     Collection,
     Global,
+    Vault,
     Dynamic,
 }
 
@@ -164,6 +173,7 @@ impl VarOrigin {
             VarOrigin::Environment => crate::t!("environment"),
             VarOrigin::Collection => crate::t!("collection"),
             VarOrigin::Global => crate::t!("global"),
+            VarOrigin::Vault => crate::t!("vault"),
             VarOrigin::Dynamic => crate::t!("dynamic"),
         }
     }
@@ -213,6 +223,9 @@ pub fn suggestions(ws: &Workspace, collection: Option<uuid::Uuid>) -> Vec<VarSug
     }
     push(&ws.globals, VarOrigin::Global);
     out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    for (name, _) in crate::vault::variables() {
+        out.push(VarSuggestion { name, preview: "\u{2022}".repeat(8), origin: VarOrigin::Vault });
+    }
     for (name, desc) in DYNAMIC_VARS {
         out.push(VarSuggestion {
             name: name.to_string(),

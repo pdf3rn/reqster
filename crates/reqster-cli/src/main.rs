@@ -639,7 +639,7 @@ async fn run(cli: Cli) -> Result<bool> {
             };
             add_headers(&mut req, headers)?;
             req.ws.saved = messages;
-            let scope = VarScope::new().layer(&load_env(&env)?).layer(&parse_vars(&vars));
+            let scope = VarScope::new().with_vault().layer(&load_env(&env)?).layer(&parse_vars(&vars));
             run_ws(req, scope, &settings, wait, interactive).await
         }
         Cmd::SocketIo { url, headers, event, messages, ack, auth, path, wait, interactive, env, vars } => {
@@ -650,7 +650,7 @@ async fn run(cli: Cli) -> Result<bool> {
             req.ws.ack = ack;
             req.ws.auth_payload = auth.unwrap_or_default();
             req.ws.path = path.unwrap_or_default();
-            let scope = VarScope::new().layer(&load_env(&env)?).layer(&parse_vars(&vars));
+            let scope = VarScope::new().with_vault().layer(&load_env(&env)?).layer(&parse_vars(&vars));
             run_ws(req, scope, &settings, wait, interactive).await
         }
         Cmd::Mqtt { url, topics, publish, messages, qos, retain, client_id, wait, interactive, env, vars } => {
@@ -665,7 +665,7 @@ async fn run(cli: Cli) -> Result<bool> {
             req.ws.qos = qos;
             req.ws.retain = retain;
             req.ws.client_id = client_id.unwrap_or_default();
-            let scope = VarScope::new().layer(&load_env(&env)?).layer(&parse_vars(&vars));
+            let scope = VarScope::new().with_vault().layer(&load_env(&env)?).layer(&parse_vars(&vars));
             run_ws(req, scope, &settings, wait, interactive).await
         }
         Cmd::Sse { url, method, headers, data, wait, max, env, vars } => {
@@ -696,7 +696,7 @@ async fn run(cli: Cli) -> Result<bool> {
             req.grpc.use_reflection = protos.is_empty();
             req.grpc.proto_files = protos;
             req.grpc.import_paths = import_paths;
-            let scope = VarScope::new().layer(&load_env(&env)?).layer(&parse_vars(&vars));
+            let scope = VarScope::new().with_vault().layer(&load_env(&env)?).layer(&parse_vars(&vars));
             run_grpc(req, scope, &settings, describe).await
         }
         Cmd::Mock { collection, port } => {

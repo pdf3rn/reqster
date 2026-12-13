@@ -262,6 +262,7 @@ pub struct Reqster {
     pub dlg_name2: Entity<InputState>,
     pub dlg_text: Entity<TextareaState>,
     pub dlg_kv: Entity<KvEditor>,
+    pub vault_kv: Entity<KvEditor>,
     pub dlg_coll: Option<Uuid>,
     pub dlg_env: EnvTarget,
     pub dlg_flag_a: bool,
@@ -418,6 +419,7 @@ impl Reqster {
                 .placeholder(t!("Paste the JSON of a collection or an environment here, or a cURL command"))
         });
         let dlg_kv = cx.new(|cx| KvEditor::new("dlgkv", t!("Variable"), t!("Value"), window, cx).for_variables(window, cx));
+        let vault_kv = cx.new(|cx| KvEditor::new("vaultkv", t!("Name"), t!("Value"), window, cx).for_vault(window, cx));
 
         let url_pop_input = input(window, cx, t!("Enter a value"));
         let mut subs = Vec::new();
@@ -657,6 +659,7 @@ impl Reqster {
             dlg_name2,
             dlg_text,
             dlg_kv,
+            vault_kv,
             dlg_coll: None,
             dlg_env: EnvTarget::New,
             dlg_flag_a: false,

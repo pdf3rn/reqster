@@ -274,6 +274,17 @@ With the light theme (switch it with the sun or moon button at the top right):
   same thing, the app tells you and lets you keep yours or take the repo's.
   It uses the machine's git credentials and does not push the values of
   variables marked as secret.
+- Local vault (the lock at the top): passwords, tokens and keys kept
+  encrypted on your computer only, with the key in the system keychain (or
+  in a file only your user can read when there is no keychain). Use them as
+  `{{vault:name}}` anywhere a variable works, also from the terminal. They
+  never go to a Git repo.
+- Before syncing with Git, the app looks for credentials written as they
+  are (in authorization, headers, parameters, form fields and variables
+  with names like token, password or api key). If it finds any, it pauses
+  the sync, shows the shield on the cloud icon and lists them, with one
+  button that moves them all to the vault and leaves `{{vault:name}}` in
+  their place. OAuth 2.0 tokens obtained by the app are not pushed either.
 
 ## Download
 
@@ -467,7 +478,8 @@ crates/
                  MQTT, gRPC, mock server, scripts,
                  code generation, JSON, XML and HTML formatting, search,
                  import and export, cURL, saving and backups, workspaces,
-                 Git sync and translations (locales/es.txt)
+                 Git sync, the local vault and translations
+                 (locales/es.txt)
   reqster-gpui   desktop application (GPUI)
   reqster-cli    terminal tool
 packaging/linux   .desktop file, installer and package builder

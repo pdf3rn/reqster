@@ -111,7 +111,12 @@ impl Reqster {
         t!("the globals").to_string()
     }
 
-    fn save_var_value(&mut self, name: &str, value: &str) {
+    /// Saves a variable's value. Says why if it could not.
+    fn save_var_value(&mut self, name: &str, value: &str) -> Option<String> {
+        if let Some(secret) = name.strip_prefix(reqster_core::vault::PREFIX) {
+            let res = reqster_core::vault::global().write().map_err(|e| e.to_string()).and_then(|mut v| v.set(secret, value));
+            return res.err().map(|e| t!("Could not save it in the vault: {e}", e = e));
+        }
         let coll = self.tab().coll;
         let set_existing = |kvs: &mut Vec<KeyValue>| -> bool {
             match kvs.iter_mut().rev().find(|k| k.enabled && k.key == name) {
@@ -125,16 +130,16 @@ impl Reqster {
         let env_id = self.ws.active_environment;
         if let Some(env) = env_id.and_then(|id| self.ws.environments.iter_mut().find(|e| e.id == id)) {
             if set_existing(&mut env.variables) {
-                return;
+                return None;
             }
         }
         if let Some(c) = coll.and_then(|id| self.ws.collection_mut(id)) {
             if set_existing(&mut c.variables) {
-                return;
+                return None;
             }
         }
         if set_existing(&mut self.ws.globals) {
-            return;
+            return None;
         }
         let new = KeyValue::new(name, value);
         if let Some(env) = env_id.and_then(|id| self.ws.environments.iter_mut().find(|e| e.id == id)) {
@@ -147,6 +152,7 @@ impl Reqster {
             self.ws.globals.retain(|k| !k.key.is_empty());
             self.ws.globals.push(new);
         }
+        None
     }
 
     fn apply_filled_vars(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -164,7 +170,9 @@ impl Reqster {
         for (m, value) in filled {
             match m.kind {
                 UrlTokenKind::Variable => {
-                    self.save_var_value(&m.name, &value);
+                    if let Some(e) = self.save_var_value(&m.name, &value) {
+                        window.push_notification(e, cx);
+                    }
                     vars_changed = true;
                 }
                 UrlTokenKind::PathVariable => {
@@ -325,6 +333,13 @@ enum VarSource {
 
 impl Reqster {
     fn var_source(&self, name: &str) -> VarSource {
+        if let Some(secret) = name.strip_prefix(reqster_core::vault::PREFIX) {
+            let v = reqster_core::vault::global().read().unwrap_or_else(|e| e.into_inner());
+            return match v.get(secret) {
+                Some(value) => VarSource::Defined { value: value.to_string(), secret: true, origin: t!("Vault").to_string() },
+                None => VarSource::Missing,
+            };
+        }
         let coll = self.tab().coll;
         let find = |kvs: &[KeyValue]| kvs.iter().rev().find(|k| k.enabled && k.key == name).map(|k| (k.value.clone(), k.secret));
         if let Some(env) = self.ws.active_env() {
@@ -431,7 +446,9 @@ impl Reqster {
                 if matches!(self.var_source(&pop.name), VarSource::Dynamic(_)) {
                     return;
                 }
-                self.save_var_value(&pop.name, &value);
+                if let Some(e) = self.save_var_value(&pop.name, &value) {
+                    window.push_notification(e, cx);
+                }
                 self.persist();
             }
             UrlTokenKind::PathVariable => {
@@ -470,6 +487,13 @@ impl Reqster {
                     t!("{what}. It changes on each send.", what = desc),
                     false,
                     palette::amber(),
+                ),
+                VarSource::Missing if pop.name.starts_with(reqster_core::vault::PREFIX) => (
+                    format!("{{{{{}}}}}", pop.name),
+                    t!("Not in the vault").to_string(),
+                    t!("Enter saves it in the vault, only on this computer.").to_string(),
+                    true,
+                    palette::red(),
                 ),
                 VarSource::Missing => (
                     format!("{{{{{}}}}}", pop.name),

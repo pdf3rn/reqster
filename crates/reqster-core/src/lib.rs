@@ -32,6 +32,8 @@ pub mod timing;
 pub mod tls;
 pub mod urlparts;
 pub mod vars;
+pub mod vault;
+pub mod credentials;
 pub mod ws;
 
 pub use http::{HttpClient, HttpError, ResponseData};

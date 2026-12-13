@@ -6,7 +6,7 @@
 
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
-    ActiveTheme as _, IconName, Selectable as _, Sizable as _,
+    ActiveTheme as _, IconName, Selectable as _, Sizable as _, WindowExt as _,
     button::ButtonVariants as _,
     checkbox::Checkbox,
     h_flex,
@@ -37,6 +37,8 @@ pub struct KvEditor {
     rows: Vec<Row>,
     /// Variables table: search, secrets, counter and warnings.
     variables: bool,
+    /// Vault table: every value is hidden, no on/off box and no bulk edit.
+    vault: bool,
     /// Keys come from elsewhere (the URL): they are not edited, and rows are
     /// not added or removed.
     fixed_keys: bool,
@@ -65,6 +67,7 @@ impl KvEditor {
             value_ph: SharedString::from(value_ph.to_string()),
             rows: Vec::new(),
             variables: false,
+            vault: false,
             fixed_keys: false,
             search: None,
             bulk: None,
@@ -95,11 +98,22 @@ impl KvEditor {
         self
     }
 
+    /// Vault mode: like variables, but every value is hidden and each row
+    /// can copy its `{{vault:name}}`.
+    pub fn for_vault(self, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut this = self.for_variables(window, cx);
+        this.vault = true;
+        this.rows.clear();
+        this.push_row(None, window, cx);
+        this
+    }
+
     fn push_row(&mut self, kv: Option<&KeyValue>, window: &mut Window, cx: &mut Context<Self>) {
         let (k, v, enabled, description, secret) = match kv {
             Some(kv) => (kv.key.clone(), kv.value.clone(), kv.enabled, kv.description.clone(), kv.secret),
             None => (String::new(), String::new(), true, String::new(), false),
         };
+        let secret = secret || self.vault;
         let kph = self.key_ph.clone();
         let vph = self.value_ph.clone();
         let key = cx.new(|cx| InputState::new(window, cx).placeholder(kph).default_value(k));
@@ -248,6 +262,9 @@ impl KvEditor {
         }
         let off = rows.iter().filter(|k| !k.enabled).count();
         let secret = rows.iter().filter(|k| k.secret).count();
+        if self.vault {
+            return Some(if total == 1 { t!("1 credential").to_string() } else { t!("{n} credentials", n = total) });
+        }
         let mut parts = vec![if total == 1 { t!("1 variable").to_string() } else { t!("{n} variables", n = total) }];
         if off > 0 {
             parts.push(if off == 1 { t!("1 disabled").into() } else { t!("{n} disabled", n = off) });
@@ -265,6 +282,7 @@ impl Render for KvEditor {
         let last = if fixed { usize::MAX } else { self.rows.len().saturating_sub(1) };
         let muted = cx.theme().muted_foreground;
         let variables = self.variables;
+        let vault = self.vault;
         let id = self.id.clone();
 
         let mut root = v_flex().gap_1().w_full();
@@ -277,7 +295,8 @@ impl Render for KvEditor {
             if let Some(summary) = self.summary(cx) {
                 bar = bar.child(div().text_xs().text_color(muted).child(summary));
             }
-            root = root.child(bar.child(div().flex_1()).child(self.bulk_toggle_button(cx)));
+            let bar = bar.child(div().flex_1());
+            root = root.child(if self.vault { bar } else { bar.child(self.bulk_toggle_button(cx)) });
         }
 
         if let Some(bulk) = &self.bulk {
@@ -334,8 +353,8 @@ impl Render for KvEditor {
                     h_flex()
                         .gap_2()
                         .w_full()
-                        .when(fixed, |d| d.child(div().w(px(20.))))
-                        .when(!fixed, |d| {
+                        .when(fixed || vault, |d| d.child(div().w(px(20.))))
+                        .when(!fixed && !vault, |d| {
                             d.child(
                                 Checkbox::new(SharedString::from(format!("{id}-on-{ix}")))
                                     .cursor_pointer()
@@ -351,7 +370,24 @@ impl Render for KvEditor {
                         })
                         .child(div().flex_1().child(Input::new(&row.key).small().disabled(fixed)))
                         .child(div().flex_1().child(Input::new(&row.value).small().when(secret, |i| i.mask_toggle())))
-                        .when(variables, |d| {
+                        .when(vault, |d| {
+                            let name = row.key.read(cx).value().trim().to_string();
+                            d.child(div().w(px(24.)).when(ix != last && !name.is_empty(), |d| {
+                                let reference = format!("{{{{vault:{name}}}}}");
+                                d.child(
+                                    crate::ui::btn(SharedString::from(format!("{id}-ref-{ix}")))
+                                        .icon(IconName::Copy)
+                                        .ghost()
+                                        .xsmall()
+                                        .tooltip(t!("Copy {reference}", reference = reference.clone()))
+                                        .on_click(move |_, w, cx| {
+                                            cx.write_to_clipboard(ClipboardItem::new_string(reference.clone()));
+                                            w.push_notification(t!("Copied {reference}", reference = reference.clone()), cx);
+                                        }),
+                                )
+                            }))
+                        })
+                        .when(variables && !vault, |d| {
                             d.child(div().w(px(24.)).when(ix != last, |d| {
                                 d.child(
                                     crate::ui::btn(SharedString::from(format!("{id}-sec-{ix}")))
