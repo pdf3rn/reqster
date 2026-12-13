@@ -440,6 +440,7 @@ impl Render for Reqster {
             cx.defer_in(window, |this, w, cx| this.end_auth_edit(w, cx));
         }
         self.refresh_var_list();
+        self.refresh_url_marks(cx);
         let theme = cx.theme();
         let canvas = theme.sidebar;
         let fg = theme.foreground;
@@ -1057,6 +1058,7 @@ impl Reqster {
 
     fn render_request_line(&mut self, window: &mut Window, cx: &mut Cx) -> impl IntoElement {
         let url_field = self.url_with_var_menu(Input::new(&self.url).appearance(false), window, cx);
+        let missing = self.render_missing_vars(cx);
         let view = cx.entity().downgrade();
         let t = self.tab();
         let method = t.req.method;
@@ -1065,7 +1067,6 @@ impl Reqster {
         let in_coll = t.coll.is_some();
         let ws_open = t.ws_open();
         let ws_connecting = matches!(t.ws_info, WsInfo::Connecting);
-        let unresolved = self.scope(t.coll).unresolved(&t.req.url);
         let (badge, badge_color) = req_badge(&t.req);
         let grpc_method = t.req.grpc.method.clone();
         let methods: Vec<reqster_core::grpc::MethodInfo> = match &t.schema {
@@ -1316,14 +1317,7 @@ impl Reqster {
                     _ => t!("Example: localhost:50051 (plain) or grpcs://server:443 (TLS)"),
                 }))
             })
-            .when(!unresolved.is_empty(), |d| {
-                d.child(
-                    div()
-                        .text_xs()
-                        .text_color(theme.warning)
-                        .child(t!("Variables without a value: {list}", list = unresolved.join(", "))),
-                )
-            })
+            .when_some(missing, |d, m| d.child(m))
     }
 
     fn render_request_editor(&mut self, window: &mut Window, cx: &mut Cx) -> AnyElement {

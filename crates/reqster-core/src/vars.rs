@@ -95,6 +95,11 @@ impl VarScope {
         out
     }
 
+    /// Whether `name` has a value that is not empty (dynamic ones count).
+    pub fn has_value(&self, name: &str) -> bool {
+        self.lookup(name).is_some_and(|v| !v.is_empty())
+    }
+
     fn lookup(&self, name: &str) -> Option<String> {
         if let Some(v) = self.vars.get(name) {
             return Some(v.clone());

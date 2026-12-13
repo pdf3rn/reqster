@@ -276,6 +276,8 @@ pub struct Reqster {
     pub dlg_rounds: Entity<InputState>,
     pub dlg_data: Entity<InputState>,
     pub dlg_enter: Option<EnterAction>,
+    /// Fields of the dialog that fills in variables without a value.
+    pub fill_inputs: Vec<(crate::url_marks::MissingVar, Entity<InputState>)>,
 
     pub runner: Option<Runner>,
     /// Workspaces and the active one.
@@ -655,6 +657,7 @@ impl Reqster {
             dlg_rounds,
             dlg_data,
             dlg_enter: None,
+            fill_inputs: Vec::new(),
             runner: None,
             spaces,
             changed_at: std::cell::Cell::new(std::time::Instant::now()),

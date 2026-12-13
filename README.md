@@ -207,6 +207,11 @@ With the light theme (switch it with the sun or moon button at the top right):
 - Typing `{{` in the URL, the body or a message lists the variables you can
   use, with their value and where they come from (secret values stay
   hidden). Arrows move, Enter or Tab inserts, Escape closes.
+- The URL bar colors `{{variables}}` and `:path` variables: amber or teal
+  when they have a value and red when they don't. A line under the URL lists
+  the ones without a value, and "Add values" fills them all in from one
+  dialog (variables go to the active environment, path variables to the
+  request).
 - Environment dialog with search, a counter, secret variables (the value is
   hidden and shown with the eye; on export they are marked as `secret`) and
   warnings for repeated names or names written with braces. Environments can

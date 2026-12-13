@@ -117,9 +117,66 @@ pub fn apply_path_vars(url: &str, vars: &[KeyValue]) -> String {
     out
 }
 
+/// What a highlighted part of the URL is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UrlTokenKind {
+    /// `{{name}}`, anywhere in the URL.
+    Variable,
+    /// `:name` as a whole path segment.
+    PathVariable,
+}
+
+/// A variable inside the URL, with its byte range (braces or `:` included).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UrlToken {
+    pub range: std::ops::Range<usize>,
+    pub kind: UrlTokenKind,
+    pub name: String,
+}
+
+/// The `{{variables}}` and `:path` variables of a URL, in order.
+pub fn url_tokens(url: &str) -> Vec<UrlToken> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(start) = url[from..].find("{{").map(|i| from + i) {
+        let Some(end) = url[start + 2..].find("}}").map(|i| start + 2 + i) else {
+            break;
+        };
+        let name = url[start + 2..end].trim().to_string();
+        if !name.is_empty() {
+            out.push(UrlToken { range: start..end + 2, kind: UrlTokenKind::Variable, name });
+        }
+        from = end + 2;
+    }
+    for (start, stop, name) in path_var_spans(url) {
+        if !out.iter().any(|t| t.range.contains(&start)) {
+            out.push(UrlToken { range: start..stop, kind: UrlTokenKind::PathVariable, name });
+        }
+    }
+    out.sort_by_key(|t| t.range.start);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_variables_and_path_variables() {
+        let url = "{{base_url}}/users/:id/posts/{{ post }}?q={{q}}&x=:not";
+        let t = url_tokens(url);
+        let got: Vec<(&str, UrlTokenKind, &str)> = t.iter().map(|t| (&url[t.range.clone()], t.kind, t.name.as_str())).collect();
+        assert_eq!(
+            got,
+            vec![
+                ("{{base_url}}", UrlTokenKind::Variable, "base_url"),
+                (":id", UrlTokenKind::PathVariable, "id"),
+                ("{{ post }}", UrlTokenKind::Variable, "post"),
+                ("{{q}}", UrlTokenKind::Variable, "q"),
+            ]
+        );
+        assert!(url_tokens("https://x.io/{{open").is_empty());
+    }
 
     #[test]
     fn roundtrip() {

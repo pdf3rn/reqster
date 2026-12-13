@@ -21,6 +21,7 @@ mod ui_rt;
 mod json_view_ui;
 mod var_complete;
 mod mock_ui;
+mod url_marks;
 
 use app::{
     CloseTab, FocusSearch, QuickSearch, FocusUrl, FormatBody, NewTab, NextTab, OpenSettings, PrevTab, ReopenTab, Reqster, SaveRequest,

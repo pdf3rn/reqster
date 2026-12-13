@@ -2554,9 +2554,6 @@ hace {n} min
 {n} h ago
 hace {n} h
 
-Variables without a value: {list}
-Variables sin valor: {list}
-
 Body · {mode}
 Cuerpo · {mode}
 
@@ -2994,3 +2991,37 @@ en {scope}
 
 Console
 Consola
+
+# URL variables
+the environment '{name}'
+el entorno «{name}»
+
+the collection '{name}'
+la colección «{name}»
+
+the globals
+las globales
+
+Value for this request
+Valor para esta petición
+
+Variables are saved in {target}.
+Las variables se guardan en {target}.
+
+Path variables are saved in this request.
+Las variables de ruta se guardan en esta petición.
+
+Fill in missing values
+Completar valores faltantes
+
+{name} has no value
+{name} no tiene valor
+
+{n} variables have no value: {list}
+{n} variables no tienen valor: {list}
+
+Add value
+Agregar valor
+
+Add values
+Agregar valores
