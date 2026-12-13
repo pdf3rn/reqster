@@ -23,13 +23,7 @@ use crate::ui::{NameDialog, act};
 type Cx<'a> = Context<'a, Reqster>;
 
 fn kind_badge(kind: RequestKind, method: Method) -> (&'static str, Hsla) {
-    use crate::palette;
-    match kind {
-        RequestKind::WebSocket => ("WS", palette::cyan()),
-        RequestKind::Grpc => ("gRPC", palette::violet()),
-        RequestKind::Sse => ("SSE", palette::teal()),
-        RequestKind::Http => (crate::ui::method_short(method), crate::ui::method_color(method)),
-    }
+    crate::ui::kind_badge(kind, method)
 }
 
 /// What is dragged in the tree: a request or a folder. It is also drawn as

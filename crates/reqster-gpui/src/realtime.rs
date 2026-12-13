@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use reqster_core::{grpc, sse, t, ws, HistoryEntry, RequestKind};
+use reqster_core::{grpc, mqtt, socketio, sse, t, ws, HistoryEntry, RequestKind};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::*;
 use uuid::Uuid;
@@ -45,12 +45,21 @@ impl Reqster {
 
     // ================= WebSocket =================
 
+    /// Opens a WebSocket, Socket.IO or MQTT connection, by the tab's kind.
     pub fn ws_connect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.tab().ws_open() {
             return;
         }
+        let kind = self.tab().req.kind;
         if self.tab().req.url.trim().is_empty() {
-            window.push_notification(t!("Type the WebSocket URL (ws:// or wss://)."), cx);
+            window.push_notification(
+                match kind {
+                    RequestKind::SocketIo => t!("Type the Socket.IO server URL (http:// or https://)."),
+                    RequestKind::Mqtt => t!("Type the broker URL (mqtt:// or mqtts://)."),
+                    _ => t!("Type the WebSocket URL (ws:// or wss://)."),
+                },
+                cx,
+            );
             return;
         }
         let (req, coll, uid) = {
@@ -59,19 +68,57 @@ impl Reqster {
         };
         let auth = self.effective_auth_for(&req, coll);
         let scope = self.scope(coll);
-        let target = match ws::prepare(&req, Some(&auth), &scope, &self.ws.settings) {
-            Ok(t) => t,
-            Err(e) => {
-                let t = self.tab_mut();
-                t.ws_info = WsInfo::Failed(e.to_string());
-                cx.notify();
-                return;
-            }
-        };
+        let settings = &self.ws.settings;
         let (cmd_tx, cmd_rx) = tokio::sync::mpsc::unbounded_channel();
         let (ev_tx, ev_rx) = tokio::sync::mpsc::unbounded_channel();
-        self.rt.spawn(ws::run(target, cmd_rx, ev_tx));
+        let mut live = Vec::new();
+        let started = match kind {
+            RequestKind::SocketIo => socketio::prepare(&req, Some(&auth), &scope, settings)
+                .map(|target| drop(self.rt.spawn(socketio::run(target, cmd_rx, ev_tx)))),
+            RequestKind::Mqtt => mqtt::prepare(&req, Some(&auth), &scope, settings).map(|target| {
+                live = target.topics.clone();
+                drop(self.rt.spawn(mqtt::run(target, cmd_rx, ev_tx)))
+            }),
+            _ => ws::prepare(&req, Some(&auth), &scope, settings)
+                .map(|target| drop(self.rt.spawn(ws::run(target, cmd_rx, ev_tx)))),
+        };
+        if let Err(e) = started {
+            self.tab_mut().ws_info = WsInfo::Failed(e.to_string());
+            cx.notify();
+            return;
+        }
+        self.tab_mut().mqtt_live = live;
         self.follow_stream(uid, cmd_tx, ev_rx, window, cx);
+    }
+
+    /// MQTT: subscribes to the topics added since connecting and leaves the
+    /// ones removed.
+    pub fn mqtt_apply_topics(&mut self, cx: &mut Context<Self>) {
+        let coll = self.tab().coll;
+        let scope = self.scope(coll);
+        let wanted = mqtt::topics(&self.tab().req.ws.topics, &scope);
+        let t = self.tab_mut();
+        let Some(tx) = t.ws_tx.clone() else { return };
+        for (topic, qos) in &wanted {
+            if !t.mqtt_live.iter().any(|(l, q)| l == topic && q == qos) {
+                let _ = tx.send(ws::WsCommand::Subscribe { topic: topic.clone(), qos: *qos });
+            }
+        }
+        for (topic, _) in &t.mqtt_live {
+            if !wanted.iter().any(|(w, _)| w == topic) {
+                let _ = tx.send(ws::WsCommand::Unsubscribe(topic.clone()));
+            }
+        }
+        t.mqtt_live = wanted;
+        cx.notify();
+    }
+
+    /// Whether the MQTT topics in the editor differ from the subscribed ones.
+    pub fn mqtt_topics_changed(&self) -> bool {
+        let t = self.tab();
+        t.req.kind == RequestKind::Mqtt
+            && matches!(t.ws_info, WsInfo::Open { .. })
+            && mqtt::topics(&t.req.ws.topics, &self.scope(t.coll)) != t.mqtt_live
     }
 
     /// Listens to server-sent events (SSE). Uses the same view as WebSocket.
@@ -191,7 +238,22 @@ impl Reqster {
             window.push_notification(t!("The connection is still opening."), cx);
             return;
         }
-        let _ = tx.send(ws::WsCommand::Text(text));
+        let w = &self.tab().req.ws;
+        let cmd = match self.tab().req.kind {
+            RequestKind::SocketIo | RequestKind::Mqtt => {
+                let name = self.scope(coll).resolve(w.event.trim());
+                if name.is_empty() {
+                    window.push_notification(
+                        if self.tab().req.kind == RequestKind::Mqtt { t!("Type the topic to publish to.") } else { t!("Type the event name.") },
+                        cx,
+                    );
+                    return;
+                }
+                ws::WsCommand::Emit { name, text, ack: w.ack, qos: w.qos, retain: w.retain }
+            }
+            _ => ws::WsCommand::Text(text),
+        };
+        let _ = tx.send(cmd);
     }
 
     pub fn ws_send_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -252,7 +314,8 @@ impl Reqster {
             .iter()
             .map(|m| {
                 let dir = if m.dir == ws::WsDir::Sent { "→" } else { "←" };
-                format!("{} {dir} {}\n", m.at.with_timezone(&chrono::Local).format("%H:%M:%S%.3f"), m.display())
+                let label = m.label.as_deref().map(|l| format!("[{l}] ")).unwrap_or_default();
+                format!("{} {dir} {label}{}\n", m.at.with_timezone(&chrono::Local).format("%H:%M:%S%.3f"), m.display())
             })
             .collect();
         cx.write_to_clipboard(ClipboardItem::new_string(text));
@@ -561,3 +624,4 @@ impl Reqster {
         .detach();
     }
 }
+

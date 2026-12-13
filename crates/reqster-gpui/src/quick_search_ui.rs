@@ -9,10 +9,9 @@ use gpui_kit::*;
 use std::rc::Rc;
 
 use reqster_core::search::{self, Hit};
-use reqster_core::{t, Item, RequestKind};
+use reqster_core::{t, Item};
 
 use crate::app::*;
-use crate::palette;
 
 type Cx<'a> = Context<'a, Reqster>;
 
@@ -27,12 +26,7 @@ pub struct PaletteCache {
 const LIMIT: usize = 60;
 
 fn badge(h: &Hit) -> (&'static str, Hsla) {
-    match h.kind {
-        RequestKind::WebSocket => ("WS", palette::cyan()),
-        RequestKind::Grpc => ("gRPC", palette::violet()),
-        RequestKind::Sse => ("SSE", palette::teal()),
-        RequestKind::Http => (crate::ui::method_short(h.method), crate::ui::method_color(h.method)),
-    }
+    crate::ui::kind_badge(h.kind, h.method)
 }
 
 impl Reqster {

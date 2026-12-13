@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use reqster_core::{
-    codegen, curl, grpc, interchange, script, sse, store, ws, BodyMode, Collection, HttpClient, KeyValue, Method,
+    codegen, curl, grpc, interchange, mqtt, script, socketio, sse, store, ws, BodyMode, Collection, HttpClient, KeyValue, Method,
     RawLang, Request, RequestKind, ResponseData, Settings, VarScope, t,
 };
 
@@ -96,6 +96,75 @@ enum Cmd {
         #[arg(short = 'm', long = "message")]
         messages: Vec<String>,
         /// Seconds to wait for messages after sending (0 = until the server closes)
+        #[arg(short = 'w', long, default_value_t = 2)]
+        wait: u64,
+        /// Read messages from standard input, one per line
+        #[arg(short = 'i', long)]
+        interactive: bool,
+        /// Environment: a JSON file or the name of an environment saved in the app
+        #[arg(short = 'e', long)]
+        env: Option<String>,
+        #[arg(long = "var")]
+        vars: Vec<String>,
+    },
+    /// Connect to a Socket.IO server, emit events and show what arrives
+    #[command(name = "socketio")]
+    SocketIo {
+        /// http:// or https:// URL; its path is the namespace (supports {{variables}})
+        url: String,
+        /// Header "Key: value" (can be repeated)
+        #[arg(short = 'H', long = "header")]
+        headers: Vec<String>,
+        /// Event name for the messages
+        #[arg(short = 'E', long, default_value = "message")]
+        event: String,
+        /// Message to emit on connect, JSON or text (can be repeated)
+        #[arg(short = 'm', long = "message")]
+        messages: Vec<String>,
+        /// Ask the server to acknowledge each event
+        #[arg(long)]
+        ack: bool,
+        /// Auth payload sent when joining the namespace (a JSON object)
+        #[arg(long)]
+        auth: Option<String>,
+        /// Path of the Socket.IO server (default /socket.io/)
+        #[arg(long)]
+        path: Option<String>,
+        /// Seconds to wait for events after sending (0 = until the server closes)
+        #[arg(short = 'w', long, default_value_t = 2)]
+        wait: u64,
+        /// Read messages from standard input, one per line
+        #[arg(short = 'i', long)]
+        interactive: bool,
+        /// Environment: a JSON file or the name of an environment saved in the app
+        #[arg(short = 'e', long)]
+        env: Option<String>,
+        #[arg(long = "var")]
+        vars: Vec<String>,
+    },
+    /// Connect to an MQTT broker, subscribe to topics and publish messages
+    Mqtt {
+        /// mqtt:// or mqtts:// URL, with user:password@ if needed (supports {{variables}})
+        url: String,
+        /// Topic to subscribe to, with + and # wildcards (can be repeated)
+        #[arg(short = 't', long = "topic")]
+        topics: Vec<String>,
+        /// Topic to publish the messages to
+        #[arg(short = 'p', long)]
+        publish: Option<String>,
+        /// Message to publish on connect (can be repeated)
+        #[arg(short = 'm', long = "message")]
+        messages: Vec<String>,
+        /// Quality of service for subscriptions and publishing: 0, 1 or 2
+        #[arg(short = 'q', long, default_value_t = 0)]
+        qos: u8,
+        /// Ask the broker to keep the published message for new subscribers
+        #[arg(long)]
+        retain: bool,
+        /// Client ID (random when missing)
+        #[arg(long)]
+        client_id: Option<String>,
+        /// Seconds to wait for messages (0 = until you stop it)
         #[arg(short = 'w', long, default_value_t = 2)]
         wait: u64,
         /// Read messages from standard input, one per line
@@ -325,30 +394,58 @@ async fn run_sse(client: HttpClient, req: Request, scope: VarScope, wait: u64, m
     Ok(ok)
 }
 
+/// WebSocket, Socket.IO or MQTT, by the request's kind.
 async fn run_ws(req: Request, scope: VarScope, settings: &Settings, wait: u64, interactive: bool) -> Result<bool> {
-    let target = ws::prepare(&req, None, &scope, settings)?;
     let (cmd_tx, cmd_rx) = tokio::sync::mpsc::unbounded_channel();
     let (ev_tx, mut ev_rx) = tokio::sync::mpsc::unbounded_channel();
-    let task = tokio::spawn(ws::run(target.clone(), cmd_rx, ev_tx));
+    let (url, task) = match req.kind {
+        RequestKind::SocketIo => {
+            let target = socketio::prepare(&req, None, &scope, settings)?;
+            (target.ws.url.clone(), tokio::spawn(socketio::run(target, cmd_rx, ev_tx)))
+        }
+        RequestKind::Mqtt => {
+            let target = mqtt::prepare(&req, None, &scope, settings)?;
+            let url = format!("{}:{}", target.host, target.port);
+            (url, tokio::spawn(mqtt::run(target, cmd_rx, ev_tx)))
+        }
+        _ => {
+            let target = ws::prepare(&req, None, &scope, settings)?;
+            (target.url.clone(), tokio::spawn(ws::run(target, cmd_rx, ev_tx)))
+        }
+    };
+    // Text frames for WebSocket; events or publishes for the others.
+    let w = req.ws.clone();
+    let kind = req.kind;
+    let event = scope.resolve(&w.event);
+    let to_cmd = move |text: String| match kind {
+        RequestKind::SocketIo | RequestKind::Mqtt => {
+            ws::WsCommand::Emit { name: event.clone(), text, ack: w.ack, qos: w.qos, retain: w.retain }
+        }
+        _ => ws::WsCommand::Text(text),
+    };
     let mut ok = true;
     // wait for the connection
     match ev_rx.recv().await {
+        Some(ws::WsEvent::Connected { status: 0, ms, .. }) => {
+            eprintln!("{}", t!("connected to {url} ({ms} ms)", url = url, ms = format!("{ms:.0}")))
+        }
         Some(ws::WsEvent::Connected { status, ms, .. }) => {
-            eprintln!("{}", t!("connected to {url} (HTTP {status}, {ms} ms)", url = target.url, status = status, ms = format!("{ms:.0}")))
+            eprintln!("{}", t!("connected to {url} (HTTP {status}, {ms} ms)", url = url, status = status, ms = format!("{ms:.0}")))
         }
         Some(ws::WsEvent::Error(e)) => bail!(e),
         other => bail!(t!("the connection ended before opening: {what}", what = format!("{other:?}"))),
     }
     for m in &req.ws.saved {
-        let _ = cmd_tx.send(ws::WsCommand::Text(scope.resolve(m)));
+        let _ = cmd_tx.send(to_cmd(scope.resolve(m)));
     }
     if interactive {
         let tx = cmd_tx.clone();
+        let to_cmd = to_cmd.clone();
         tokio::spawn(async move {
             use tokio::io::AsyncBufReadExt;
             let mut lines = tokio::io::BufReader::new(tokio::io::stdin()).lines();
             while let Ok(Some(l)) = lines.next_line().await {
-                if tx.send(ws::WsCommand::Text(l)).is_err() {
+                if tx.send(to_cmd(l)).is_err() {
                     break;
                 }
             }
@@ -375,7 +472,8 @@ async fn run_ws(req: Request, scope: VarScope, settings: &Settings, wait: u64, i
             None => break,
             Some(ws::WsEvent::Message(m)) => {
                 let arrow = if m.dir == ws::WsDir::Sent { "→" } else { "←" };
-                println!("{} {arrow} {}", clock_time(), m.display());
+                let label = m.label.as_deref().map(|l| format!("[{l}] ")).unwrap_or_default();
+                println!("{} {arrow} {label}{}", clock_time(), m.display());
             }
             Some(ws::WsEvent::Closed { code, reason, by_server }) => {
                 let who = if by_server { t!("the server closed") } else { t!("connection closed") };
@@ -544,6 +642,32 @@ async fn run(cli: Cli) -> Result<bool> {
             let scope = VarScope::new().layer(&load_env(&env)?).layer(&parse_vars(&vars));
             run_ws(req, scope, &settings, wait, interactive).await
         }
+        Cmd::SocketIo { url, headers, event, messages, ack, auth, path, wait, interactive, env, vars } => {
+            let mut req = Request { url, kind: RequestKind::SocketIo, ..Default::default() };
+            add_headers(&mut req, headers)?;
+            req.ws.saved = messages;
+            req.ws.event = event;
+            req.ws.ack = ack;
+            req.ws.auth_payload = auth.unwrap_or_default();
+            req.ws.path = path.unwrap_or_default();
+            let scope = VarScope::new().layer(&load_env(&env)?).layer(&parse_vars(&vars));
+            run_ws(req, scope, &settings, wait, interactive).await
+        }
+        Cmd::Mqtt { url, topics, publish, messages, qos, retain, client_id, wait, interactive, env, vars } => {
+            let mut req = Request { url, kind: RequestKind::Mqtt, ..Default::default() };
+            let qos = qos.min(2);
+            req.ws.topics = topics.into_iter().map(|t| KeyValue::new(t, qos.to_string())).collect();
+            if publish.is_none() && (!messages.is_empty() || interactive) {
+                bail!(t!("Say where to publish the messages with --publish <topic>."));
+            }
+            req.ws.event = publish.unwrap_or_default();
+            req.ws.saved = messages;
+            req.ws.qos = qos;
+            req.ws.retain = retain;
+            req.ws.client_id = client_id.unwrap_or_default();
+            let scope = VarScope::new().layer(&load_env(&env)?).layer(&parse_vars(&vars));
+            run_ws(req, scope, &settings, wait, interactive).await
+        }
         Cmd::Sse { url, method, headers, data, wait, max, env, vars } => {
             let mut req = Request::new(
                 Method::parse(&method).with_context(|| t!("unknown method: {method}", method = method))?,
@@ -650,6 +774,10 @@ async fn run(cli: Cli) -> Result<bool> {
                         }
                         RequestKind::Sse => {
                             println!("- {:<7} {:<40} {}", "SSE", name, t!("skipped (server-sent events)"));
+                            continue;
+                        }
+                        RequestKind::SocketIo | RequestKind::Mqtt => {
+                            println!("- {:<7} {:<40} {}", if req.kind == RequestKind::Mqtt { "MQTT" } else { "SIO" }, name, t!("skipped (live connection)"));
                             continue;
                         }
                         RequestKind::Grpc => {

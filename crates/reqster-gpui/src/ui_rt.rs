@@ -3,11 +3,11 @@
 use reqster_core::ws::{WsDir, WsPayload};
 use reqster_core::{t, RequestKind};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _,
+    ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
     button::ButtonVariants as _,
     checkbox::Checkbox,
     h_flex,
-    input::{Editor, Textarea},
+    input::{Editor, Input, Textarea},
     scroll::ScrollableElement as _,
     tab::TabBar,
     v_flex,
@@ -39,20 +39,57 @@ fn tabs_shell(id: &'static str, selected: usize, labels: Vec<(Lucide, String)>, 
     bar
 }
 
+/// Request sections of a realtime connection.
+#[derive(Clone, Copy, PartialEq)]
+enum RtSection {
+    Message,
+    Options,
+    Topics,
+    Headers,
+    Auth,
+    Params,
+}
+
 impl Reqster {
-    // ================= WebSocket: request =================
+    // ================= WebSocket, Socket.IO and MQTT: request =================
 
     pub fn render_ws_editor(&mut self, _: &mut Window, cx: &mut Cx) -> impl IntoElement {
+        let topics_changed = self.mqtt_topics_changed();
         let t = self.tab();
+        let kind = t.req.kind;
         let open = matches!(t.ws_info, WsInfo::Open { .. });
         let saved = t.req.ws.saved.clone();
         let n_headers = t.req.headers.len();
         let n_params = t.req.params.len();
-        let section = self.req_section.min(3);
+        let n_topics = t.req.ws.topics.iter().filter(|r| r.enabled && !r.key.trim().is_empty()).count();
+        let (ack, qos, retain) = (t.req.ws.ack, t.req.ws.qos, t.req.ws.retain);
         let count = |label: &str, n: usize| if n > 0 { format!("{label} ({n})") } else { label.to_string() };
+        use RtSection::*;
+        let sections: Vec<(RtSection, Lucide, String)> = match kind {
+            RequestKind::SocketIo => vec![
+                (Message, Lucide::MessageSquare, t!("Message").into()),
+                (Options, Lucide::Layers, t!("Options").into()),
+                (Headers, Lucide::List, count(t!("Headers"), n_headers)),
+                (Auth, Lucide::KeyRound, t!("Authorization").into()),
+                (Params, Lucide::SlidersHorizontal, count(t!("Params"), n_params)),
+            ],
+            RequestKind::Mqtt => vec![
+                (Message, Lucide::MessageSquare, t!("Publish").into()),
+                (Topics, Lucide::Radio, count(t!("Topics"), n_topics)),
+                (Auth, Lucide::KeyRound, t!("Authorization").into()),
+                (Options, Lucide::Layers, t!("Options").into()),
+            ],
+            _ => vec![
+                (Message, Lucide::MessageSquare, t!("Message").into()),
+                (Headers, Lucide::List, count(t!("Headers"), n_headers)),
+                (Auth, Lucide::KeyRound, t!("Authorization").into()),
+                (Params, Lucide::SlidersHorizontal, count(t!("Params"), n_params)),
+            ],
+        };
+        let section = self.req_section.min(sections.len() - 1);
         let muted = cx.theme().muted_foreground;
-        let content: AnyElement = match section {
-            0 => {
+        let content: AnyElement = match sections[section].0 {
+            Message => {
                 // Right margin so the remove X is not under the scrollbar
                 // (the cursor turns back into an arrow there).
                 let mut list = v_flex().gap_1().pr_3();
@@ -90,8 +127,69 @@ impl Reqster {
                             ),
                     );
                 }
+                let target_row = match kind {
+                    RequestKind::SocketIo => Some(
+                        h_flex()
+                            .gap_2()
+                            .child(div().w(px(56.)).text_sm().text_color(muted).child(t!("Event")))
+                            .child(div().flex_1().child(Input::new(&self.rt_event).small()))
+                            .child(
+                                Checkbox::new("sio-ack")
+                                    .cursor_pointer()
+                                    .label(t!("Ask for an ack"))
+                                    .checked(ack)
+                                    .on_click(cx.listener(|this, on: &bool, _, cx| {
+                                        let t = this.tab_mut();
+                                        t.req.ws.ack = *on;
+                                        t.dirty = true;
+                                        cx.notify();
+                                    })),
+                            ),
+                    ),
+                    RequestKind::Mqtt => Some(
+                        h_flex()
+                            .gap_2()
+                            .child(div().w(px(56.)).text_sm().text_color(muted).child(t!("Topic")))
+                            .child(div().flex_1().child(Input::new(&self.rt_event).small()))
+                            .child(div().text_sm().text_color(muted).child("QoS"))
+                            .child(
+                                h_flex().gap_0p5().p_0p5().rounded_md().bg(cx.theme().muted).children((0u8..3).map(|q| {
+                                    crate::ui::btn(SharedString::from(format!("mqtt-qos-{q}")))
+                                        .label(q.to_string())
+                                        .xsmall()
+                                        .ghost()
+                                        .selected(qos == q)
+                                        .tooltip(match q {
+                                            0 => t!("At most once"),
+                                            1 => t!("At least once"),
+                                            _ => t!("Exactly once"),
+                                        })
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            let t = this.tab_mut();
+                                            t.req.ws.qos = q;
+                                            t.dirty = true;
+                                            cx.notify();
+                                        }))
+                                })),
+                            )
+                            .child(
+                                Checkbox::new("mqtt-retain")
+                                    .cursor_pointer()
+                                    .label(t!("Retain"))
+                                    .checked(retain)
+                                    .on_click(cx.listener(|this, on: &bool, _, cx| {
+                                        let t = this.tab_mut();
+                                        t.req.ws.retain = *on;
+                                        t.dirty = true;
+                                        cx.notify();
+                                    })),
+                            ),
+                    ),
+                    _ => None,
+                };
                 v_flex()
                     .gap_2()
+                    .children(target_row)
                     .child(Editor::new(&self.ws_msg).h(px(140.)))
                     .child(
                         h_flex()
@@ -99,7 +197,7 @@ impl Reqster {
                             .child(
                                 crate::ui::btn("ws-send")
                                     .icon(Lucide::SendHorizontal)
-                                    .label(t!("Send message"))
+                                    .label(if kind == RequestKind::Mqtt { t!("Publish") } else { t!("Send message") })
                                     .primary()
                                     .small()
                                     .disabled(!open)
@@ -124,9 +222,51 @@ impl Reqster {
                     })
                     .into_any_element()
             }
-            1 => self.headers.clone().into_any_element(),
-            2 => self.render_auth_panel(cx).into_any_element(),
-            _ => self.params.clone().into_any_element(),
+            Options if kind == RequestKind::Mqtt => v_flex()
+                .gap_2()
+                .child(crate::ui::field_label(t!("Client ID"), cx))
+                .child(Input::new(&self.rt_client).small())
+                .child(div().text_xs().text_color(muted).child(t!(
+                    "The session starts clean and the client checks that the broker is alive every 30 seconds."
+                )))
+                .into_any_element(),
+            Options => v_flex()
+                .gap_2()
+                .child(crate::ui::field_label(t!("Path of the Socket.IO server"), cx))
+                .child(Input::new(&self.rt_path).small())
+                .child(crate::ui::field_label(t!("Auth payload (JSON sent when joining the namespace)"), cx))
+                .child(Input::new(&self.rt_auth).small())
+                .child(div().text_xs().text_color(muted).child(t!(
+                    "The URL path is the namespace. Headers and params go with the connection, and the message is sent as the event's argument (JSON or text)."
+                )))
+                .into_any_element(),
+            Topics => v_flex()
+                .gap_2()
+                .child(div().text_xs().text_color(muted).child(t!(
+                    "The topics are subscribed when you connect. Use + for one level and # for the rest. The value is the QoS."
+                )))
+                .child(self.rt_topics.clone())
+                .when(topics_changed, |d| {
+                    d.child(
+                        h_flex().child(
+                            crate::ui::btn("mqtt-apply")
+                                .icon(Lucide::RefreshCw)
+                                .label(t!("Update subscriptions"))
+                                .small()
+                                .outline()
+                                .on_click(cx.listener(|this, _, _, cx| this.mqtt_apply_topics(cx))),
+                        ),
+                    )
+                })
+                .into_any_element(),
+            Headers => self.headers.clone().into_any_element(),
+            Auth => {
+                let note = (kind == RequestKind::Mqtt).then(|| {
+                    div().text_xs().text_color(muted).child(t!("MQTT uses the username and password of Basic auth, or the ones in the URL."))
+                });
+                v_flex().gap_2().children(note).child(self.render_auth_panel(cx)).into_any_element()
+            }
+            Params => self.params.clone().into_any_element(),
         };
         v_flex()
             .size_full()
@@ -134,7 +274,7 @@ impl Reqster {
             .child(tabs_shell(
                 "ws-req-tabs",
                 section,
-                vec![(Lucide::MessageSquare, t!("Message").into()), (Lucide::List, count(t!("Headers"), n_headers)), (Lucide::KeyRound, t!("Authorization").into()), (Lucide::SlidersHorizontal, count(t!("Params"), n_params))],
+                sections.into_iter().map(|(_, icon, label)| (icon, label)).collect(),
                 cx,
                 false,
             ))
@@ -147,7 +287,8 @@ impl Reqster {
         let theme = cx.theme().clone();
         let muted = theme.muted_foreground;
         let t = self.tab();
-        let sse = t.req.kind == RequestKind::Sse;
+        let kind = t.req.kind;
+        let sse = kind == RequestKind::Sse;
         let section = self.resp_section.min(1);
         let handshake = t.ws_handshake.clone();
         let n_hs = handshake.len();
@@ -156,7 +297,13 @@ impl Reqster {
         let (pill, pill_color, mut meta, failure): (&str, Hsla, Vec<String>, Option<String>) = match &t.ws_info {
             WsInfo::Idle => (t!("Not connected"), muted, vec![], None),
             WsInfo::Connecting => (t!("Connecting"), palette::amber(), vec![], None),
-            WsInfo::Open { status, ms, .. } => (if sse { t!("Listening") } else { t!("Connected") }, palette::green(), vec![status.to_string(), format!("{ms:.0} ms")], None),
+            WsInfo::Open { status, ms, .. } => (
+                if sse { t!("Listening") } else { t!("Connected") },
+                palette::green(),
+                // MQTT has no HTTP status.
+                if *status == 0 { vec![format!("{ms:.0} ms")] } else { vec![status.to_string(), format!("{ms:.0} ms")] },
+                None,
+            ),
             WsInfo::Closed { code, reason, by_server } => {
                 let mut meta = vec![];
                 if let Some(c) = code {
@@ -249,11 +396,20 @@ impl Reqster {
                                 .child(m.at.with_timezone(&chrono::Local).format("%H:%M:%S%.3f").to_string()),
                         )
                         .child(
-                            div()
+                            v_flex()
                                 .flex_1()
-                                .when(control, |d| d.text_color(muted))
-                                .font_family("monospace")
-                                .child(m.display()),
+                                .min_w_0()
+                                .gap_0p5()
+                                .when_some(m.label.clone(), |d, label| {
+                                    d.child(
+                                        div()
+                                            .text_xs()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(if outgoing { palette::blue() } else { palette::green() })
+                                            .child(label),
+                                    )
+                                })
+                                .child(div().when(control, |d| d.text_color(muted)).font_family("monospace").child(m.display())),
                         )
                 });
                 v_flex().children(rows).into_any_element()
@@ -286,7 +442,8 @@ impl Reqster {
                 if sse {
                     vec![(Lucide::Radio, t!("Events ({n})", n = n)), (Lucide::List, t!("Headers ({n})", n = n_hs))]
                 } else {
-                    vec![(Lucide::MessagesSquare, t!("Messages ({n})", n = n)), (Lucide::List, t!("Handshake headers ({n})", n = n_hs))]
+                    let hs = if kind == RequestKind::Mqtt { t!("Connection ({n})", n = n_hs) } else { t!("Handshake headers ({n})", n = n_hs) };
+                    vec![(Lucide::MessagesSquare, t!("Messages ({n})", n = n)), (Lucide::List, hs)]
                 },
                 cx,
                 true,

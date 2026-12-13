@@ -86,6 +86,8 @@ pub struct Tab {
     pub ws_log: Vec<ws::WsMessage>,
     /// Headers of the last connection; kept after it closes.
     pub ws_handshake: Vec<(String, String)>,
+    /// MQTT topics subscribed on the open connection.
+    pub mqtt_live: Vec<(String, u8)>,
     // gRPC
     pub schema: SchemaState,
     pub grpc: Option<GrpcView>,
@@ -108,6 +110,7 @@ impl Tab {
             ws_info: WsInfo::Idle,
             ws_log: Vec::new(),
             ws_handshake: Vec::new(),
+            mqtt_live: Vec::new(),
             schema: SchemaState::Idle,
             grpc: None,
             example_view: None,
@@ -232,6 +235,16 @@ pub struct Reqster {
     pub code_view: Entity<EditorState>,
     pub code_lang: codegen::Lang,
     pub ws_msg: Entity<EditorState>,
+    /// Socket.IO event name, or MQTT topic to publish to.
+    pub rt_event: Entity<InputState>,
+    /// Socket.IO engine path.
+    pub rt_path: Entity<InputState>,
+    /// Socket.IO auth payload (JSON).
+    pub rt_auth: Entity<InputState>,
+    /// MQTT client ID.
+    pub rt_client: Entity<InputState>,
+    /// MQTT topics to subscribe to, with their QoS.
+    pub rt_topics: Entity<KvEditor>,
     pub grpc_msg: Entity<EditorState>,
     pub grpc_protos: Entity<TextareaState>,
     pub grpc_imports: Entity<TextareaState>,
@@ -354,6 +367,11 @@ impl Reqster {
         let var_list: crate::var_complete::SharedVars = Default::default();
         let ws_msg = editor(window, cx, "json");
         let grpc_msg = editor(window, cx, "json");
+        let rt_event = input(window, cx, "message");
+        let rt_path = input(window, cx, "/socket.io/");
+        let rt_auth = input(window, cx, "{\"token\": \"{{token}}\"}");
+        let rt_client = input(window, cx, t!("Random when empty"));
+        let rt_topics = cx.new(|cx| KvEditor::new("mqtt-topics", t!("Topic"), t!("QoS (0, 1 or 2)"), window, cx));
         for e in [&raw, &gql_vars, &ws_msg, &grpc_msg] {
             let vars = var_list.clone();
             e.update(cx, |s, _| {
@@ -503,6 +521,17 @@ impl Reqster {
             })
         };
         subs.push(text_sub(cx, &binary, |r, v| r.body.binary_path = v));
+        subs.push(text_sub(cx, &rt_event, |r, v| r.ws.event = v));
+        subs.push(text_sub(cx, &rt_path, |r, v| r.ws.path = v));
+        subs.push(text_sub(cx, &rt_auth, |r, v| r.ws.auth_payload = v));
+        subs.push(text_sub(cx, &rt_client, |r, v| r.ws.client_id = v));
+        subs.push(cx.subscribe(&rt_topics, |this, st, _: &KvEvent, cx| {
+            let rows = st.read(cx).rows(cx);
+            let tab = this.tab_mut();
+            tab.req.ws.topics = rows;
+            tab.dirty = true;
+            cx.notify();
+        }));
         for (id, e) in &auth_inputs {
             let id: &'static str = id;
             subs.push(cx.subscribe(e, move |this, st, ev: &InputEvent, cx| {
@@ -597,6 +626,11 @@ impl Reqster {
             code_view,
             code_lang,
             ws_msg,
+            rt_event,
+            rt_path,
+            rt_auth,
+            rt_client,
+            rt_topics,
             grpc_msg,
             grpc_protos,
             grpc_imports,
@@ -683,6 +717,11 @@ impl Reqster {
         self.load_body_editors(window, cx);
         self.load_auth_editors(window, cx);
         self.ws_msg.update(cx, |s, cx| s.set_value(req.ws.message.clone(), window, cx));
+        self.rt_event.update(cx, |s, cx| s.set_value(req.ws.event.clone(), window, cx));
+        self.rt_path.update(cx, |s, cx| s.set_value(req.ws.path.clone(), window, cx));
+        self.rt_auth.update(cx, |s, cx| s.set_value(req.ws.auth_payload.clone(), window, cx));
+        self.rt_client.update(cx, |s, cx| s.set_value(req.ws.client_id.clone(), window, cx));
+        self.rt_topics.update(cx, |e, cx| e.set_rows(&req.ws.topics, window, cx));
         self.grpc_msg.update(cx, |s, cx| s.set_value(req.grpc.message.clone(), window, cx));
         self.grpc_protos.update(cx, |s, cx| s.set_value(req.grpc.proto_files.join("\n"), window, cx));
         self.grpc_imports.update(cx, |s, cx| s.set_value(req.grpc.import_paths.join("\n"), window, cx));
@@ -968,7 +1007,7 @@ impl Reqster {
 
     pub fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.tab().req.kind {
-            RequestKind::WebSocket => {
+            RequestKind::WebSocket | RequestKind::SocketIo | RequestKind::Mqtt => {
                 if self.tab().ws_open() {
                     self.ws_send_current(window, cx);
                 } else {
@@ -1966,7 +2005,7 @@ impl Reqster {
                         changes: Vec::new(),
                     };
                     let row = match kind {
-                        RequestKind::WebSocket | RequestKind::Sse => RunRow { skipped: true, ..base },
+                        RequestKind::WebSocket | RequestKind::Sse | RequestKind::SocketIo | RequestKind::Mqtt => RunRow { skipped: true, ..base },
                         RequestKind::Grpc => {
                             let scope = vars.scope();
                             match grpc::invoke(req, Some(auth), &scope, &settings, None).await {

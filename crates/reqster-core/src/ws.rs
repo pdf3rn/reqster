@@ -100,11 +100,17 @@ pub struct WsMessage {
     pub at: DateTime<Utc>,
     pub dir: WsDir,
     pub payload: WsPayload,
+    /// Socket.IO event name or MQTT topic.
+    pub label: Option<String>,
 }
 
 impl WsMessage {
     pub fn new(dir: WsDir, payload: WsPayload) -> Self {
-        Self { at: Utc::now(), dir, payload }
+        Self { at: Utc::now(), dir, payload, label: None }
+    }
+
+    pub fn labeled(dir: WsDir, label: impl Into<String>, text: impl Into<String>) -> Self {
+        Self { at: Utc::now(), dir, payload: WsPayload::Text(text.into()), label: Some(label.into()) }
     }
 
     /// Text to show. Binary data is shown in hexadecimal (trimmed).
@@ -158,6 +164,22 @@ pub enum WsCommand {
     Binary(Vec<u8>),
     Ping,
     Close,
+    /// Socket.IO emit or MQTT publish.
+    Emit {
+        /// Event name or topic.
+        name: String,
+        text: String,
+        /// Socket.IO: ask for an acknowledgement.
+        ack: bool,
+        /// MQTT: quality of service.
+        qos: u8,
+        /// MQTT: retained message.
+        retain: bool,
+    },
+    /// MQTT: subscribe while connected.
+    Subscribe { topic: String, qos: u8 },
+    /// MQTT: stop receiving a topic.
+    Unsubscribe(String),
 }
 
 /// Connects and serves the connection until it closes. Commands arrive
@@ -242,6 +264,8 @@ pub async fn run(target: WsTarget, mut cmds: UnboundedReceiver<WsCommand>, event
                     Some(WsCommand::Text(t)) => Message::text(t),
                     Some(WsCommand::Binary(b)) => Message::binary(b),
                     Some(WsCommand::Ping) => Message::Ping(Vec::new().into()),
+                    // Only meaningful for Socket.IO and MQTT.
+                    Some(WsCommand::Emit { .. } | WsCommand::Subscribe { .. } | WsCommand::Unsubscribe(_)) => continue,
                     Some(WsCommand::Close) | None => {
                         closing = true;
                         close_deadline.as_mut().reset(tokio::time::Instant::now() + Duration::from_secs(5));

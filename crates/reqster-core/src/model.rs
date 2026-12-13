@@ -462,7 +462,8 @@ pub struct Body {
     pub graphql_variables: String,
 }
 
-/// Request type: classic HTTP, WebSocket, gRPC or server-sent events (SSE).
+/// Request type: classic HTTP, WebSocket, gRPC, server-sent events (SSE),
+/// Socket.IO or MQTT.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum RequestKind {
@@ -472,6 +473,10 @@ pub enum RequestKind {
     Grpc,
     /// Server-sent events: an HTTP request that stays open.
     Sse,
+    /// Socket.IO (Engine.IO 4 over WebSocket).
+    SocketIo,
+    /// MQTT 3.1.1 over TCP or TLS.
+    Mqtt,
 }
 
 impl RequestKind {
@@ -481,7 +486,14 @@ impl RequestKind {
             RequestKind::WebSocket => "WebSocket",
             RequestKind::Grpc => "gRPC",
             RequestKind::Sse => "SSE",
+            RequestKind::SocketIo => "Socket.IO",
+            RequestKind::Mqtt => "MQTT",
         }
+    }
+
+    /// Kinds that keep a connection open and show a message log.
+    pub fn is_stream(&self) -> bool {
+        matches!(self, RequestKind::WebSocket | RequestKind::Sse | RequestKind::SocketIo | RequestKind::Mqtt)
     }
 
     pub fn is_http(&self) -> bool {
@@ -497,11 +509,39 @@ pub struct WsConfig {
     pub message: String,
     /// Saved messages to resend with one click.
     pub saved: Vec<String>,
+    /// Socket.IO: event to emit. MQTT: topic to publish to.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub event: String,
+    /// Socket.IO: ask the server to acknowledge each emit.
+    #[serde(skip_serializing_if = "is_false")]
+    pub ack: bool,
+    /// Socket.IO: server path (empty means `/socket.io/`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub path: String,
+    /// Socket.IO: JSON sent as `auth` when joining the namespace.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub auth_payload: String,
+    /// MQTT: topics to subscribe to; the value is the QoS (0, 1 or 2).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub topics: Vec<KeyValue>,
+    /// MQTT: QoS for publishing.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub qos: u8,
+    /// MQTT: keep the published message on the broker.
+    #[serde(skip_serializing_if = "is_false")]
+    pub retain: bool,
+    /// MQTT: client identifier (empty means a random one).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub client_id: String,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
 }
 
 impl WsConfig {
     pub fn is_empty(&self) -> bool {
-        self.message.is_empty() && self.saved.is_empty()
+        *self == WsConfig::default()
     }
 }
 

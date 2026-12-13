@@ -230,6 +230,8 @@ fn method_label(r: &Request) -> &'static str {
         RequestKind::WebSocket => "WS",
         RequestKind::Grpc => "gRPC",
         RequestKind::Sse => "SSE",
+        RequestKind::SocketIo => "SIO",
+        RequestKind::Mqtt => "MQTT",
         RequestKind::Http => r.method.as_str(),
     }
 }

@@ -159,11 +159,18 @@ pub(crate) fn method_short(m: Method) -> &'static str {
 
 /// Short label and color for a request (HTTP method, WS or gRPC).
 pub fn req_badge(r: &Request) -> (&'static str, Hsla) {
-    match r.kind {
+    kind_badge(r.kind, r.method)
+}
+
+/// Short label and color for a kind of request; HTTP shows its method.
+pub fn kind_badge(kind: RequestKind, method: Method) -> (&'static str, Hsla) {
+    match kind {
         RequestKind::WebSocket => ("WS", palette::cyan()),
         RequestKind::Grpc => ("gRPC", palette::violet()),
         RequestKind::Sse => ("SSE", palette::teal()),
-        RequestKind::Http => (method_short(r.method), method_color(r.method)),
+        RequestKind::SocketIo => ("SIO", palette::pink()),
+        RequestKind::Mqtt => ("MQTT", palette::purple()),
+        RequestKind::Http => (method_short(method), method_color(method)),
     }
 }
 
@@ -1102,6 +1109,16 @@ impl Reqster {
                                 .checked(kind == RequestKind::Grpc)
                                 .on_click(act(&v, |this, w, cx| this.set_kind(RequestKind::Grpc, w, cx))),
                         )
+                        .item(
+                            PopupMenuItem::new("Socket.IO")
+                                .checked(kind == RequestKind::SocketIo)
+                                .on_click(act(&v, |this, w, cx| this.set_kind(RequestKind::SocketIo, w, cx))),
+                        )
+                        .item(
+                            PopupMenuItem::new("MQTT")
+                                .checked(kind == RequestKind::Mqtt)
+                                .on_click(act(&v, |this, w, cx| this.set_kind(RequestKind::Mqtt, w, cx))),
+                        )
                 })
         };
 
@@ -1122,7 +1139,7 @@ impl Reqster {
                     .on_click(cx.listener(|this, _, w, cx| this.send(w, cx)))
             }
             .into_any_element(),
-            RequestKind::WebSocket => if ws_open {
+            RequestKind::WebSocket | RequestKind::SocketIo | RequestKind::Mqtt => if ws_open {
                 crate::ui::btn("ws-close")
                     .icon(Lucide::Unplug)
                     .label(if ws_connecting { t!("Cancel") } else { t!("Disconnect") })
@@ -1295,6 +1312,8 @@ impl Reqster {
                 d.child(div().text_xs().text_color(theme.muted_foreground).child(match kind {
                     RequestKind::WebSocket => t!("Example: ws://localhost:8080/chat or wss://server/path"),
                     RequestKind::Sse => t!("Example: https://server/events. Any method works; the server answers with text/event-stream."),
+                    RequestKind::SocketIo => t!("Example: http://localhost:3000 or https://server/admin (the path is the namespace)"),
+                    RequestKind::Mqtt => t!("Example: mqtt://test.mosquitto.org or mqtts://user:pass@broker:8883"),
                     _ => t!("Example: localhost:50051 (plain) or grpcs://server:443 (TLS)"),
                 }))
             })
@@ -1310,7 +1329,7 @@ impl Reqster {
 
     fn render_request_editor(&mut self, window: &mut Window, cx: &mut Cx) -> AnyElement {
         match self.tab().req.kind {
-            RequestKind::WebSocket => self.render_ws_editor(window, cx).into_any_element(),
+            RequestKind::WebSocket | RequestKind::SocketIo | RequestKind::Mqtt => self.render_ws_editor(window, cx).into_any_element(),
             RequestKind::Grpc => self.render_grpc_editor(window, cx).into_any_element(),
             RequestKind::Http | RequestKind::Sse => self.render_http_editor(window, cx).into_any_element(),
         }
@@ -1555,9 +1574,9 @@ impl Reqster {
 
     fn render_response(&mut self, window: &mut Window, cx: &mut Cx) -> AnyElement {
         match self.tab().req.kind {
-            RequestKind::WebSocket | RequestKind::Sse => self.render_ws_response(window, cx).into_any_element(),
             RequestKind::Grpc => self.render_grpc_response(window, cx).into_any_element(),
             RequestKind::Http => self.render_http_response(window, cx).into_any_element(),
+            _ => self.render_ws_response(window, cx).into_any_element(),
         }
     }
 
@@ -2612,12 +2631,7 @@ impl Reqster {
                     .border_b_1()
                     .border_color(theme.border)
                     .child({
-                        let (label, color) = match r.kind {
-                            RequestKind::WebSocket => ("WS", palette::cyan()),
-                            RequestKind::Grpc => ("gRPC", palette::violet()),
-                            RequestKind::Sse => ("SSE", palette::teal()),
-                            RequestKind::Http => (method_short(r.method), method_color(r.method)),
-                        };
+                        let (label, color) = kind_badge(r.kind, r.method);
                         div().w(px(48.)).text_xs().font_weight(FontWeight::BOLD).text_color(color).child(label)
                     })
                     .child(div().flex_1().truncate().child(r.name.clone()))

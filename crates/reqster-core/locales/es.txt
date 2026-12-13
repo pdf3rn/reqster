@@ -2829,3 +2829,161 @@ Servidor de prueba de «{name}» en {url}
 
 Press Ctrl+C to stop.
 Presioná Ctrl+C para detenerlo.
+
+# Socket.IO and MQTT
+the auth payload must be a JSON object
+el payload de autenticación tiene que ser un objeto JSON
+
+the server closed the session
+el servidor cerró la sesión
+
+Joined {ns} (session {sid})
+Unido a {ns} (sesión {sid})
+
+the server closed the namespace
+el servidor cerró el namespace
+
+[event with binary data, not shown]
+[evento con datos binarios, no se muestra]
+
+ack {name}
+ack {name}
+
+The server refused to join {ns}: {msg}
+El servidor no dejó unirse a {ns}: {msg}
+
+Not sent: still joining the namespace
+No se envió: todavía se está uniendo al namespace
+
+MQTT over WebSocket is not supported yet; use mqtt:// or mqtts://
+MQTT sobre WebSocket todavía no está soportado; usá mqtt:// o mqtts://
+
+scheme '{scheme}' is not valid for MQTT (use mqtt:// or mqtts://)
+el esquema «{scheme}» no sirve para MQTT (usá mqtt:// o mqtts://)
+
+the URL has no host
+la URL no tiene host
+
+packet too large
+paquete demasiado grande
+
+The broker does not accept MQTT 3.1.1
+El broker no acepta MQTT 3.1.1
+
+The broker rejected the client ID
+El broker rechazó el client ID
+
+The MQTT service is unavailable
+El servicio MQTT no está disponible
+
+Wrong username or password
+Usuario o contraseña incorrectos
+
+Not authorized
+No autorizado
+
+The broker refused the connection (code {n})
+El broker rechazó la conexión (código {n})
+
+The broker did not answer the connection
+El broker no respondió a la conexión
+
+The server did not answer as an MQTT broker
+El servidor no respondió como un broker MQTT
+
+The connection ended
+La conexión terminó
+
+{topic} (QoS {q})
+{topic} (QoS {q})
+
+The broker refused {topic}
+El broker rechazó {topic}
+
+Type the topic to publish to.
+Escribí el tema donde publicar.
+
+# Socket.IO and MQTT in the app
+Options
+Opciones
+
+Publish
+Publicar
+
+Topics
+Temas
+
+Event
+Evento
+
+Ask for an ack
+Pedir confirmación (ack)
+
+Topic
+Tema
+
+At most once
+Como máximo una vez
+
+At least once
+Al menos una vez
+
+Exactly once
+Exactamente una vez
+
+Retain
+Retener
+
+Path of the Socket.IO server
+Ruta del servidor Socket.IO
+
+Auth payload (JSON sent when joining the namespace)
+Payload de autenticación (JSON que se envía al unirse al namespace)
+
+Update subscriptions
+Actualizar suscripciones
+
+MQTT uses the username and password of Basic auth, or the ones in the URL.
+MQTT usa el usuario y la contraseña de Basic auth, o los de la URL.
+
+Connection ({n})
+Conexión ({n})
+
+Type the Socket.IO server URL (http:// or https://).
+Escribí la URL del servidor Socket.IO (http:// o https://).
+
+Type the broker URL (mqtt:// or mqtts://).
+Escribí la URL del broker (mqtt:// o mqtts://).
+
+Type the event name.
+Escribí el nombre del evento.
+
+Example: http://localhost:3000 or https://server/admin (the path is the namespace)
+Ejemplo: http://localhost:3000 o https://servidor/admin (la ruta es el namespace)
+
+Example: mqtt://test.mosquitto.org or mqtts://user:pass@broker:8883
+Ejemplo: mqtt://test.mosquitto.org o mqtts://usuario:clave@broker:8883
+
+Random when empty
+Al azar si queda vacío
+
+QoS (0, 1 or 2)
+QoS (0, 1 o 2)
+
+The session starts clean and the client checks that the broker is alive every 30 seconds.
+La sesión arranca limpia y el cliente revisa cada 30 segundos que el broker siga vivo.
+
+The URL path is the namespace. Headers and params go with the connection, and the message is sent as the event's argument (JSON or text).
+La ruta de la URL es el namespace. Los headers y params van con la conexión, y el mensaje se envía como argumento del evento (JSON o texto).
+
+The topics are subscribed when you connect. Use + for one level and # for the rest. The value is the QoS.
+Los temas se suscriben al conectar. Usá + para un nivel y # para el resto. El valor es el QoS.
+
+connected to {url} ({ms} ms)
+conectado a {url} ({ms} ms)
+
+Say where to publish the messages with --publish <topic>.
+Indicá dónde publicar los mensajes con --publish <tema>.
+
+skipped (live connection)
+omitida (conexión en vivo)

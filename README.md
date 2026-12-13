@@ -34,7 +34,7 @@ With the light theme (switch it with the sun or moon button at the top right):
   request that inherits shows where it comes from, with a button to edit it.
 - Client certificates (mutual TLS) per domain in Settings: a PEM certificate
   with its key, or a PFX/P12 file with a password. They are used for HTTPS,
-  secure WebSocket and gRPC with TLS.
+  secure WebSocket and Socket.IO, MQTT over TLS and gRPC with TLS.
 - OAuth 2.0 with authorization code (opens the browser and receives the
   reply on a local address, with PKCE), client credentials and password.
   The token is stored with its expiry, renewed on send when there is a
@@ -138,6 +138,20 @@ With the light theme (switch it with the sun or moon button at the top right):
 
 ![Server-sent events](docs/screenshot-sse-events.png)
 
+**Socket.IO**
+- Connect to a Socket.IO v4 server over `http://` or `https://`; the URL path
+  is the namespace, and the server path and an auth payload are options.
+- Emit events with a JSON or text argument, optionally asking for an ack.
+  Every event that arrives shows its name.
+
+**MQTT**
+- Connect to a broker over `mqtt://` or `mqtts://` (MQTT 3.1.1), with a
+  username and password, a client ID and client certificates.
+- Subscribe to topics with `+` and `#` wildcards and QoS 0, 1 or 2, and
+  change the subscriptions while connected.
+- Publish to any topic with QoS and retain. Each message shows its topic, and
+  JSON payloads are formatted.
+
 **gRPC**
 - Method list fetched from the server (reflection) or read from `.proto`
   files.
@@ -199,7 +213,8 @@ With the light theme (switch it with the sun or moon button at the top right):
 - Run a whole collection and see the result of each request and its tests,
   with several iterations and a CSV or JSON data file (one row per
   iteration, available in `pm.iterationData` and as `{{variable}}`).
-  gRPC requests run; WebSocket and SSE requests are skipped.
+  gRPC requests run; WebSocket, SSE, Socket.IO and MQTT requests are
+  skipped.
 - Import collections and environments in the JSON v2.0 and v2.1 format, and
   cURL commands.
 - Import OpenAPI 3 and Swagger 2 specs, in JSON or YAML: one folder per tag,
@@ -385,6 +400,17 @@ reqster-cli ws wss://echo.example.com/chat -H 'Authorization: Bearer xyz' \
 # Interactive WebSocket: every line you type is sent
 reqster-cli ws ws://localhost:8080/chat -i
 
+# Socket.IO: join the /chat namespace, emit two events and show what arrives
+reqster-cli socketio http://localhost:3000/chat -E message \
+  -m '{"text":"hello"}' -m 'plain text' --ack -w 3
+
+# MQTT: subscribe and listen until Ctrl+C
+reqster-cli mqtt mqtt://test.mosquitto.org -t 'sensors/#' -w 0
+
+# MQTT: publish a retained message with QoS 1
+reqster-cli mqtt mqtts://user:pass@broker:8883 -p devices/42/cmd \
+  -m '{"on":true}' -q 1 --retain
+
 # gRPC: list methods by reflection, see a sample message and call one
 reqster-cli grpc localhost:50051
 reqster-cli grpc localhost:50051 demo.v1.Greeter/Greet --describe
@@ -424,7 +450,8 @@ command. Client certificates set up in the app are used here too.
 
 ```
 crates/
-  reqster-core   model, variables, HTTP client, WebSocket, SSE, gRPC, scripts,
+  reqster-core   model, variables, HTTP client, WebSocket, SSE, Socket.IO,
+                 MQTT, gRPC, mock server, scripts,
                  code generation, JSON, XML and HTML formatting, search,
                  import and export, cURL, saving and backups, workspaces,
                  Git sync and translations (locales/es.txt)
@@ -457,4 +484,4 @@ Inter is distributed under the SIL Open Font License 1.1, included in
 
 ## To do
 
-- Socket.IO.
+- MQTT 5 and MQTT over WebSocket.
