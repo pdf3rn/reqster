@@ -98,6 +98,31 @@ impl Reqster {
         out
     }
 
+    /// What a send would leave unresolved: [`missing_vars`] plus the
+    /// variables of the authorization the request inherits. Names that a
+    /// pre-request script mentions are left out, since it may set them.
+    pub fn missing_before_send(&self, cx: &App) -> Vec<MissingVar> {
+        let (req, coll) = (&self.tab().req, self.tab().coll);
+        let scope = self.scope(coll);
+        let mut out = self.missing_vars(cx);
+        let auth = self.effective_auth_for(req, coll);
+        for (_, text) in auth.text_fields() {
+            for name in reqster_core::vars::names_in(text) {
+                let m = MissingVar { kind: UrlTokenKind::Variable, name };
+                if !m.name.starts_with('$') && !scope.has_value(&m.name) && !out.contains(&m) {
+                    out.push(m);
+                }
+            }
+        }
+        let mut scripts = vec![req.scripts.pre_request.clone()];
+        scripts.extend(self.parent_scripts(req, coll).into_iter().map(|(_, s)| s.pre_request));
+        out.retain(|m| {
+            m.kind == UrlTokenKind::PathVariable
+                || !scripts.iter().any(|s| s.contains(&format!("\"{}\"", m.name)) || s.contains(&format!("'{}'", m.name)) || s.contains(&format!("`{}`", m.name)))
+        });
+        out
+    }
+
     /// Where a `{{variable}}` filled in from the dialog is saved: the scope
     /// where it already exists empty, otherwise the active environment, the
     /// request's collection or the globals, in that order.
@@ -198,8 +223,9 @@ impl Reqster {
     }
 
     /// Opens the dialog with one field for each variable without a value.
-    pub fn open_fill_vars_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let missing = self.missing_vars(cx);
+    /// With `send`, it comes before a send: saving also sends, and the
+    /// request can go as it is.
+    pub fn open_fill_vars_dialog(&mut self, missing: Vec<MissingVar>, send: bool, window: &mut Window, cx: &mut Context<Self>) {
         if missing.is_empty() {
             return;
         }
@@ -210,17 +236,21 @@ impl Reqster {
                     UrlTokenKind::Variable => t!("Value"),
                     UrlTokenKind::PathVariable => t!("Value for this request"),
                 };
-                (m.clone(), cx.new(|cx| InputState::new(window, cx).placeholder(ph)))
+                let secret = m.name.starts_with(reqster_core::vault::PREFIX);
+                (m.clone(), cx.new(|cx| InputState::new(window, cx).placeholder(ph).masked(secret)))
             })
             .collect();
         self.fill_subs = self
             .fill_inputs
             .iter()
             .map(|(_, input)| {
-                cx.subscribe_in(input, window, |this, _, ev: &gpui_kit::component::input::InputEvent, w, cx| {
+                cx.subscribe_in(input, window, move |this, _, ev: &gpui_kit::component::input::InputEvent, w, cx| {
                     if let gpui_kit::component::input::InputEvent::PressEnter { .. } = ev {
                         this.apply_filled_vars(w, cx);
                         w.close_dialog(cx);
+                        if send {
+                            this.send_now(w, cx);
+                        }
                     }
                 })
             })
@@ -228,7 +258,8 @@ impl Reqster {
         if let Some((_, first)) = self.fill_inputs.first() {
             first.update(cx, |s, cx| s.focus(window, cx));
         }
-        let has_vars = missing.iter().any(|m| m.kind == UrlTokenKind::Variable);
+        let has_vars = missing.iter().any(|m| m.kind == UrlTokenKind::Variable && !m.name.starts_with(reqster_core::vault::PREFIX));
+        let has_vault = missing.iter().any(|m| m.name.starts_with(reqster_core::vault::PREFIX));
         let has_paths = missing.iter().any(|m| m.kind == UrlTokenKind::PathVariable);
         let mut notes: Vec<String> = Vec::new();
         if has_vars {
@@ -237,11 +268,27 @@ impl Reqster {
         if has_paths {
             notes.push(t!("Path variables are saved in this request.").to_string());
         }
+        if has_vault {
+            notes.push(t!("Vault secrets are saved only on this computer.").to_string());
+        }
+        if send {
+            let what = if missing.len() == 1 { t!("1 variable").to_string() } else { t!("{n} variables", n = missing.len()) };
+            notes.insert(0, t!("This request uses {what} with nothing to fill them with. It would be sent with them written as they are.", what = what));
+        }
         let note = notes.join(" ");
         let rows: Vec<(String, Entity<InputState>)> =
             self.fill_inputs.iter().map(|(m, i)| (m.written(), i.clone())).collect();
-        let accept: EnterAction = Rc::new(|this: &mut Reqster, w: &mut Window, cx: &mut Context<Reqster>| {
+        let accept: EnterAction = Rc::new(move |this: &mut Reqster, w: &mut Window, cx: &mut Context<Reqster>| {
             this.apply_filled_vars(w, cx);
+            if send {
+                // After the dialog closes, so the response shows.
+                let (view, handle) = (cx.entity().downgrade(), w.window_handle());
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, w, cx| {
+                        let _ = view.update(cx, |this, cx| this.send_now(w, cx));
+                    });
+                });
+            }
             true
         });
         self.dlg_enter = Some(accept.clone());
@@ -256,7 +303,7 @@ impl Reqster {
                         .gap_3()
                         .child(
                             div()
-                                .w(px(160.))
+                                .w(px(230.))
                                 .flex_none()
                                 .truncate()
                                 .text_sm()
@@ -267,24 +314,54 @@ impl Reqster {
                         .child(div().flex_1().min_w_0().child(Input::new(input).small())),
                 );
             }
-            d.title(t!("Fill in missing values"))
-                .w(px(520.))
+            let title = if send { t!("Some values are missing") } else { t!("Fill in missing values") };
+            let footer_el = if send {
+                let f = accept.clone();
+                let v2 = view.clone();
+                h_flex()
+                    .gap_2()
+                    .w_full()
+                    .child(crate::ui::btn("fill-anyway").label(t!("Send anyway")).ghost().on_click(move |_, w, cx| {
+                        w.close_dialog(cx);
+                        let _ = v2.update(cx, |this, cx| {
+                            this.fill_inputs.clear();
+                            this.send_now(w, cx);
+                        });
+                    }))
+                    .child(div().flex_1())
+                    .child(crate::ui::btn("dlg-cancel").label(t!("Cancel")).on_click(|_, w, cx| w.close_dialog(cx)))
+                    .child(crate::ui::btn("dlg-ok").label(t!("Save and send")).primary().on_click({
+                        let view = view.clone();
+                        move |_, w, cx| {
+                            let close = view.update(cx, |this, cx| f(this, w, cx)).unwrap_or(true);
+                            if close {
+                                w.close_dialog(cx);
+                            }
+                        }
+                    }))
+                    .into_any_element()
+            } else {
+                footer(&view, t!("Save"), {
+                    let f = accept.clone();
+                    move |this, w, cx| f(this, w, cx)
+                })
+                .into_any_element()
+            };
+            d.title(title)
+                .w(px(620.))
                 .child(
                     v_flex()
                         .gap_3()
                         .child(div().text_sm().text_color(muted).child(note.clone()))
                         .child(div().id("fill-vars").max_h(px(360.)).overflow_y_scroll().child(list)),
                 )
-                .footer(footer(&view, t!("Save"), {
-                    let f = accept.clone();
-                    move |this, w, cx| f(this, w, cx)
-                }))
+                .footer(footer_el)
         });
     }
 
     /// The line under the URL bar that lists the variables without a value.
     pub fn render_missing_vars(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let missing = self.missing_vars(cx);
+        let missing = self.missing_before_send(cx);
         if missing.is_empty() {
             return None;
         }
@@ -308,7 +385,10 @@ impl Reqster {
                         .label(if n == 1 { t!("Add value") } else { t!("Add values") })
                         .xsmall()
                         .outline()
-                        .on_click(cx.listener(|this, _, w, cx| this.open_fill_vars_dialog(w, cx))),
+                        .on_click(cx.listener(|this, _, w, cx| {
+                            let missing = this.missing_before_send(cx);
+                            this.open_fill_vars_dialog(missing, false, w, cx)
+                        })),
                 )
                 .into_any_element(),
         )

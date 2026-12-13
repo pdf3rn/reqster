@@ -1205,6 +1205,8 @@ pub struct Settings {
     pub response_beside: bool,
     /// Show web pages in the response as a preview.
     pub html_preview: bool,
+    /// Before sending, warn about variables or vault secrets with no value.
+    pub warn_missing_vars: bool,
 }
 
 /// Client certificate for a domain: a PEM pair (certificate and key)
@@ -1292,6 +1294,7 @@ impl Default for Settings {
             json_tree: false,
             response_beside: false,
             html_preview: false,
+            warn_missing_vars: true,
         }
     }
 }

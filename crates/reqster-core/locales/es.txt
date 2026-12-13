@@ -3209,3 +3209,22 @@ Enter lo guarda en el vault, solo en esta compu.
 
 vault
 vault
+
+# Missing values before sending
+Vault secrets are saved only on this computer.
+Los secretos del vault se guardan solo en esta compu.
+
+This request uses {what} with nothing to fill them with. It would be sent with them written as they are.
+Esta petición usa {what} sin valor. Se enviaría con esos nombres escritos tal cual.
+
+Some values are missing
+Faltan valores
+
+Send anyway
+Enviar igual
+
+Save and send
+Guardar y enviar
+
+Warn about missing variables or secrets before sending
+Avisarme antes de enviar si faltan variables o secretos

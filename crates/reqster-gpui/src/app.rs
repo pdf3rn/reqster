@@ -268,6 +268,7 @@ pub struct Reqster {
     pub dlg_flag_a: bool,
     pub dlg_flag_b: bool,
     pub dlg_flag_c: bool,
+    pub dlg_flag_d: bool,
     /// Language picked in the settings dialog: "", "en" or "es".
     pub dlg_lang: String,
     /// New published version, if any.
@@ -665,6 +666,7 @@ impl Reqster {
             dlg_flag_a: false,
             dlg_flag_b: false,
             dlg_flag_c: false,
+            dlg_flag_d: false,
             dlg_lang: String::new(),
             update: None,
             dlg_pre,
@@ -1028,7 +1030,20 @@ impl Reqster {
 
     // ---------- sending ----------
 
+    /// Sends, but first asks for the variables that have no value.
     pub fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let t = self.tab();
+        if self.ws.settings.warn_missing_vars && !t.sending && !t.ws_open() {
+            let missing = self.missing_before_send(cx);
+            if !missing.is_empty() {
+                self.open_fill_vars_dialog(missing, true, window, cx);
+                return;
+            }
+        }
+        self.send_now(window, cx);
+    }
+
+    pub fn send_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.tab().req.kind {
             RequestKind::WebSocket | RequestKind::SocketIo | RequestKind::Mqtt => {
                 if self.tab().ws_open() {
@@ -1946,6 +1961,7 @@ impl Reqster {
         verify: bool,
         follow: bool,
         check_updates: bool,
+        warn_missing: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1957,6 +1973,7 @@ impl Reqster {
         s.verify_tls = verify;
         s.follow_redirects = follow;
         s.check_updates = check_updates;
+        s.warn_missing_vars = warn_missing;
         if self.spaces.language != self.dlg_lang {
             self.spaces.language = self.dlg_lang.clone();
             let _ = reqster_core::spaces::save_index(&self.spaces);

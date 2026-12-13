@@ -2359,14 +2359,15 @@ impl Reqster {
         self.dlg_flag_a = s.verify_tls;
         self.dlg_flag_b = s.follow_redirects;
         self.dlg_flag_c = s.check_updates;
+        self.dlg_flag_d = s.warn_missing_vars;
         self.dlg_lang = self.spaces.language.clone();
         let view = cx.entity().downgrade();
         let (timeout, proxy) = (self.dlg_name.clone(), self.dlg_name2.clone());
         window.open_dialog(cx, move |d, _, cx| {
             let Some(this) = view.upgrade() else { return d };
-            let (verify, follow, updates, lang) = {
+            let (verify, follow, updates, warn_missing, lang) = {
                 let t = this.read(cx);
-                (t.dlg_flag_a, t.dlg_flag_b, t.dlg_flag_c, t.dlg_lang.clone())
+                (t.dlg_flag_a, t.dlg_flag_b, t.dlg_flag_c, t.dlg_flag_d, t.dlg_lang.clone())
             };
             let lang_changed = lang != this.read(cx).spaces.language;
             let lang_label = |code: &str| match code {
@@ -2427,6 +2428,22 @@ impl Reqster {
                                         let on = *on;
                                         let _ = v.update(cx, |this, cx| {
                                             this.dlg_flag_b = on;
+                                            cx.notify();
+                                        });
+                                    }
+                                }),
+                        )
+                        .child(
+                            Checkbox::new("set-warn-missing")
+                                .cursor_pointer()
+                                .label(t!("Warn about missing variables or secrets before sending"))
+                                .checked(warn_missing)
+                                .on_click({
+                                    let v = view.clone();
+                                    move |on: &bool, _, cx| {
+                                        let on = *on;
+                                        let _ = v.update(cx, |this, cx| {
+                                            this.dlg_flag_d = on;
                                             cx.notify();
                                         });
                                     }
@@ -2499,8 +2516,8 @@ impl Reqster {
                 .footer(footer(&view, t!("Save"), |this, w, cx| {
                     let t = this.dlg_name.read(cx).value().to_string();
                     let p = this.dlg_name2.read(cx).value().to_string();
-                    let (a, b, c) = (this.dlg_flag_a, this.dlg_flag_b, this.dlg_flag_c);
-                    this.apply_settings(t, p, a, b, c, w, cx);
+                    let (a, b, c, d) = (this.dlg_flag_a, this.dlg_flag_b, this.dlg_flag_c, this.dlg_flag_d);
+                    this.apply_settings(t, p, a, b, c, d, w, cx);
                     true
                 }))
         });

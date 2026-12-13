@@ -216,6 +216,11 @@ With the light theme (switch it with the sun or moon button at the top right):
   dialog (variables go to the active environment, path variables to the
   request). Hovering a variable in the URL shows a small card with its value
   and where it comes from; change it there and press Enter to save.
+- Before sending, the app checks the URL, headers, parameters, body and
+  authorization (also the one inherited from the collection or folder). If a
+  variable or vault secret has no value, it lists them so you can fill them
+  in and send, or send anyway. Names a pre-request script sets are not
+  counted. It can be turned off in Settings.
 - Environment dialog with search, a counter, secret variables (the value is
   hidden and shown with the eye; on export they are marked as `secret`) and
   warnings for repeated names or names written with braces. Environments can
