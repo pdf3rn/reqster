@@ -1,4 +1,4 @@
-//! Ejecución de peticiones HTTP con reqwest (rustls, HTTP/2, cookies, gzip/brotli).
+//! Runs HTTP requests with reqwest (rustls, HTTP/2, cookies, gzip/brotli).
 
 use std::time::{Duration, Instant};
 
@@ -6,21 +6,22 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION, CONTENT
 use serde::{Deserialize, Serialize};
 
 use crate::model::{ApiKeyLocation, Auth, BodyMode, FormFieldKind, OAuth2, Request, Settings};
+use crate::t;
 use crate::vars::VarScope;
 
 #[derive(Debug, thiserror::Error)]
 pub enum HttpError {
-    #[error("URL inválida: {0}")]
+    #[error("{}", crate::t!("Invalid URL: {e}", e = .0))]
     InvalidUrl(String),
-    #[error("Header inválido «{0}»")]
+    #[error("{}", crate::t!("Invalid header '{e}'", e = .0))]
     InvalidHeader(String),
-    #[error("No se pudo leer el archivo {0}: {1}")]
+    #[error("{}", crate::t!("Could not read the file {path}: {e}", path = .0, e = .1))]
     File(String, std::io::Error),
-    #[error("JSON de variables GraphQL inválido: {0}")]
+    #[error("{}", crate::t!("Invalid GraphQL variables JSON: {e}", e = .0))]
     GraphQlVariables(serde_json::Error),
     #[error("{0}")]
     Request(String),
-    #[error("No se pudo crear el cliente HTTP: {0}")]
+    #[error("{}", crate::t!("Could not create the HTTP client: {e}", e = .0))]
     Client(String),
     #[error("{0}")]
     Auth(String),
@@ -29,13 +30,13 @@ pub enum HttpError {
 fn describe(e: &reqwest::Error) -> String {
     use std::error::Error;
     let mut msg = if e.is_timeout() {
-        "Se agotó el tiempo de espera".to_string()
+        t!("Timed out").to_string()
     } else if e.is_connect() {
-        "No se pudo conectar".to_string()
+        t!("Could not connect").to_string()
     } else if e.is_redirect() {
-        "Demasiadas redirecciones".to_string()
+        t!("Too many redirects").to_string()
     } else {
-        "Error de la petición".to_string()
+        t!("Request error").to_string()
     };
     let mut src = e.source();
     while let Some(s) = src {
@@ -46,16 +47,16 @@ fn describe(e: &reqwest::Error) -> String {
     msg
 }
 
-/// Cliente reutilizable (mantiene pool de conexiones y cookies).
+/// Reusable client (keeps the connection pool and cookies).
 #[derive(Clone)]
 pub struct HttpClient {
     client: reqwest::Client,
-    /// Igual que `client` pero sin tiempo máximo total, para respuestas que
-    /// llegan de a poco (eventos del servidor). Comparte las cookies.
+    /// Same as `client` but with no total time limit, for responses that
+    /// arrive bit by bit (server events). Shares the cookies.
     stream_client: reqwest::Client,
     settings: Settings,
     jar: std::sync::Arc<reqwest::cookie::Jar>,
-    /// Clientes con certificado de cliente, por posición en `client_certs`.
+    /// Clients with a client certificate, by position in `client_certs`.
     with_cert: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<usize, (reqwest::Client, reqwest::Client)>>>,
 }
 
@@ -75,8 +76,8 @@ fn make_client(
         .redirect(redirect)
         .connect_timeout(Duration::from_secs(settings.timeout_secs.clamp(1, 30)))
         .tls_danger_accept_invalid_certs(!settings.verify_tls)
-        .dns_resolver(crate::tiempos::TimedResolver)
-        .connector_layer(crate::tiempos::TimedConnect)
+        .dns_resolver(crate::timing::TimedResolver)
+        .connector_layer(crate::timing::TimedConnect)
         .user_agent(concat!("Reqster/", env!("CARGO_PKG_VERSION")));
     if total_timeout && settings.timeout_secs > 0 {
         b = b.timeout(Duration::from_secs(settings.timeout_secs));
@@ -115,8 +116,8 @@ impl HttpClient {
         })
     }
 
-    /// Clientes (normal y sin tiempo máximo) para una URL: con el
-    /// certificado de cliente de su dominio si hay uno configurado.
+    /// Clients (normal and without a time limit) for a URL: with the
+    /// client certificate for its domain if one is configured.
     fn clients_for(&self, url: &reqwest::Url) -> Result<(reqwest::Client, reqwest::Client), HttpError> {
         let host = url.host_str().unwrap_or("");
         let port = url.port_or_known_default().unwrap_or(443);
@@ -128,7 +129,7 @@ impl HttpClient {
             return Ok(c.clone());
         }
         let cert = &self.settings.client_certs[ix];
-        let fail = |e: String| HttpError::Client(format!("Certificado de cliente para {}: {e}", cert.host.trim()));
+        let fail = |e: String| HttpError::Client(t!("Client certificate for {host}: {e}", host = cert.host.trim(), e = e));
         let id = crate::tls::load_identity(cert).map_err(fail)?;
         let pem = crate::tls::identity_pem(&id);
         let identity = || reqwest::Identity::from_pem(&pem).map_err(|e| fail(e.to_string()));
@@ -144,8 +145,8 @@ impl HttpClient {
         &self.settings
     }
 
-    /// Para OAuth 2.0 consigue un token válido (guardado, en memoria,
-    /// renovado o nuevo) y lo deja en `access_token`. El resto pasa igual.
+    /// For OAuth 2.0, gets a valid token (saved, in memory, refreshed or
+    /// new) and puts it in `access_token`. Everything else passes through.
     pub async fn resolve_auth(&self, auth: &Auth, scope: &VarScope) -> Result<Auth, HttpError> {
         match auth {
             Auth::OAuth2(o) => {
@@ -157,28 +158,27 @@ impl HttpClient {
         }
     }
 
-    /// Pide un token nuevo (en el navegador si es código de autorización)
-    /// y lo devuelve para guardarlo en la petición.
+    /// Requests a new token (in the browser for the authorization code flow)
+    /// and returns it so it can be saved in the request.
     pub async fn oauth2_get_token(&self, o: &OAuth2, scope: &VarScope) -> Result<crate::oauth2::Token, HttpError> {
         let r = crate::oauth2::resolved(o, scope);
         let res = if r.grant.is_automatic() {
             crate::oauth2::obtain(&self.client, &r).await
         } else {
             crate::oauth2::authorize_interactive(&self.client, &r, |u| {
-                crate::oauth2::open_in_browser(u).map_err(|e| format!("No se pudo abrir el navegador: {e}. Abrí a mano: {u}"))
+                crate::oauth2::open_in_browser(u).map_err(|e| t!("Could not open the browser: {e}. Open it by hand: {u}", e = e, u = u))
             })
             .await
         };
         res.map_err(HttpError::Auth)
     }
 
-    /// Renueva el token con el de renovación guardado.
-    /// Última versión publicada, si se pudo consultar. `Ok(None)` cuando no
-    /// hay ninguna publicación todavía.
-    pub async fn latest_release(&self, current: &str) -> Result<Option<crate::actualizacion::Release>, HttpError> {
+    /// Latest published release, if it could be checked. `Ok(None)` when
+    /// nothing has been published yet.
+    pub async fn latest_release(&self, current: &str) -> Result<Option<crate::update_check::Release>, HttpError> {
         let res = self
             .client
-            .get(crate::actualizacion::LATEST_RELEASE_API)
+            .get(crate::update_check::LATEST_RELEASE_API)
             .header(reqwest::header::USER_AGENT, format!("Reqster/{current}"))
             .header(reqwest::header::ACCEPT, "application/vnd.github+json")
             .timeout(std::time::Duration::from_secs(15))
@@ -189,22 +189,23 @@ impl HttpClient {
             return Ok(None);
         }
         if !res.status().is_success() {
-            return Err(HttpError::Client(format!("GitHub respondió {}", res.status())));
+            return Err(HttpError::Client(t!("GitHub answered {status}", status = res.status())));
         }
         let text = res.text().await.map_err(|e| HttpError::Client(e.to_string()))?;
-        Ok(crate::actualizacion::parse_release(&text))
+        Ok(crate::update_check::parse_release(&text))
     }
 
+    /// Refreshes the token with the saved refresh token.
     pub async fn oauth2_refresh(&self, o: &OAuth2, scope: &VarScope) -> Result<crate::oauth2::Token, HttpError> {
         let r = crate::oauth2::resolved(o, scope);
         if r.refresh_token.is_empty() {
-            return Err(HttpError::Auth("No hay token de renovación guardado.".into()));
+            return Err(HttpError::Auth(t!("There is no saved refresh token.").into()));
         }
         crate::oauth2::refresh_token(&self.client, &r, &r.refresh_token).await.map_err(HttpError::Auth)
     }
 
-    /// Ejecuta una petición. `auth` es la autenticación ya resuelta (ver
-    /// `Collection::effective_auth`); si es `None` se usa la de la petición.
+    /// Runs a request. `auth` is the already resolved authentication (see
+    /// `Collection::effective_auth`); when `None` the request's own is used.
     pub async fn send(
         &self,
         req: &Request,
@@ -217,9 +218,9 @@ impl HttpClient {
         let rb = build_request(&client, &mut prepared)?;
 
         let mut start = Instant::now();
-        let (sent, mut probe) = crate::tiempos::measured(rb.send()).await;
+        let (sent, mut probe) = crate::timing::measured(rb.send()).await;
         let mut resp = sent.map_err(|e| HttpError::Request(describe(&e)))?;
-        // Digest: el primer envío trae el desafío y se repite con la firma.
+        // Digest: the first send brings the challenge and is repeated with the signature.
         if let Auth::Digest { username, password } = &auth {
             let challenge = (resp.status() == reqwest::StatusCode::UNAUTHORIZED)
                 .then(|| {
@@ -227,7 +228,7 @@ impl HttpClient {
                         .get_all(WWW_AUTHENTICATE)
                         .iter()
                         .filter_map(|v| v.to_str().ok())
-                        .find_map(crate::firmas::parse_digest_challenge)
+                        .find_map(crate::signing::parse_digest_challenge)
                 })
                 .flatten();
             if let Some(ch) = challenge {
@@ -237,7 +238,7 @@ impl HttpClient {
                     None => again.url.path().to_string(),
                 };
                 let cnonce = uuid::Uuid::new_v4().simple().to_string()[..16].to_string();
-                let h = crate::firmas::digest_authorization(
+                let h = crate::signing::digest_authorization(
                     &ch,
                     &scope.resolve(username),
                     &scope.resolve(password),
@@ -252,7 +253,7 @@ impl HttpClient {
                 );
                 let rb = build_request(&client, &mut again)?;
                 start = Instant::now();
-                let (sent, p) = crate::tiempos::measured(rb.send()).await;
+                let (sent, p) = crate::timing::measured(rb.send()).await;
                 probe = p;
                 resp = sent.map_err(|e| HttpError::Request(describe(&e)))?;
                 prepared = again;
@@ -295,7 +296,7 @@ impl HttpClient {
             body,
             ttfb_ms: ttfb.as_secs_f64() * 1000.0,
             total_ms: total.as_secs_f64() * 1000.0,
-            timing: Some(crate::tiempos::Timing::from_probe(&probe, ttfb, total, prepared.url.scheme() == "https")),
+            timing: Some(crate::timing::Timing::from_probe(&probe, ttfb, total, prepared.url.scheme() == "https")),
             sent: SentRequest {
                 method: prepared.method,
                 url: prepared.url.to_string(),
@@ -311,7 +312,7 @@ impl HttpClient {
 
 fn build_request(client: &reqwest::Client, prepared: &mut Prepared) -> Result<reqwest::RequestBuilder, HttpError> {
     let method = reqwest::Method::from_bytes(prepared.method.as_bytes())
-        .map_err(|_| HttpError::Request("método inválido".into()))?;
+        .map_err(|_| HttpError::Request(t!("invalid method").into()))?;
     let mut rb = client.request(method, prepared.url.clone()).headers(prepared.headers.clone());
     if let Some((u, p)) = &prepared.basic {
         rb = rb.basic_auth(u, Some(p));
@@ -335,8 +336,8 @@ fn build_request(client: &reqwest::Client, prepared: &mut Prepared) -> Result<re
 }
 
 impl HttpClient {
-    /// Envía la petición y devuelve la respuesta sin leer el cuerpo, con el
-    /// cliente sin tiempo máximo total. Lo usan los eventos del servidor.
+    /// Sends the request and returns the response without reading the body,
+    /// using the client with no total time limit. Used by server events.
     pub async fn send_streaming(
         &self,
         req: &Request,
@@ -359,7 +360,7 @@ impl HttpClient {
     }
 }
 
-/// Descripción legible de un error de reqwest.
+/// Readable description of a reqwest error.
 pub fn describe_error(e: &reqwest::Error) -> String {
     describe(e)
 }
@@ -392,14 +393,14 @@ pub struct ResponseData {
     pub body: Vec<u8>,
     pub ttfb_ms: f64,
     pub total_ms: f64,
-    /// Cuánto tardó cada parte. `None` en ejemplos y respuestas viejas.
+    /// How long each part took. `None` for examples and old responses.
     #[serde(default)]
-    pub timing: Option<crate::tiempos::Timing>,
+    pub timing: Option<crate::timing::Timing>,
     pub sent: SentRequest,
 }
 
 impl ResponseData {
-    /// Copia de la respuesta como ejemplo de la petición.
+    /// Copy of the response as an example for the request.
     pub fn to_example(&self, name: &str) -> crate::model::Example {
         let mut ex = crate::model::Example::new(name, self.status);
         if !self.status_text.is_empty() {
@@ -414,8 +415,8 @@ impl ResponseData {
         ex
     }
 
-    /// Respuesta armada con un ejemplo guardado, para verla como si hubiera
-    /// llegado del servidor.
+    /// Response built from a saved example, to view it as if it had
+    /// come from the server.
     pub fn from_example(ex: &crate::model::Example, req: &crate::model::Request) -> Self {
         let headers: Vec<(String, String)> =
             ex.headers.iter().filter(|h| h.enabled).map(|h| (h.key.clone(), h.value.clone())).collect();
@@ -464,30 +465,29 @@ impl ResponseData {
         String::from_utf8_lossy(&self.body).into_owned()
     }
 
-    /// Cuerpo formateado: JSON con sangría si se puede, si no el texto tal cual.
-    /// Cuerpo con formato: JSON con sangría (respetando el orden y los
-    /// números tal como vinieron), y XML o HTML con una etiqueta por línea.
-    /// Si no se puede leer, se muestra tal cual.
+    /// Formatted body: indented JSON (keeping the order and the numbers
+    /// as they came), and XML or HTML with one tag per line. If it cannot
+    /// be read, it is shown as is.
     pub fn pretty_body(&self) -> String {
         let text = self.body_text();
         match self.syntax() {
-            "json" => crate::formato::pretty_json(&text).unwrap_or(text),
+            "json" => crate::formatting::pretty_json(&text).unwrap_or(text),
             "html" => {
                 let xml = !self.content_type().to_ascii_lowercase().contains("html");
-                crate::formato::pretty_markup(&text, xml).unwrap_or(text)
+                crate::formatting::pretty_markup(&text, xml).unwrap_or(text)
             }
             _ => text,
         }
     }
 
-    /// Lenguaje para el resaltado de sintaxis de la respuesta.
+    /// Language for the response syntax highlighting.
     pub fn syntax(&self) -> &'static str {
         let head = &self.body[..self.body.len().min(64 * 1024)];
         let head = String::from_utf8_lossy(head);
         if self.is_json() {
             return "json";
         }
-        crate::formato::syntax_for(self.content_type(), &head)
+        crate::formatting::syntax_for(self.content_type(), &head)
     }
 
     pub fn is_binary(&self) -> bool {
@@ -497,7 +497,7 @@ impl ResponseData {
         {
             return true;
         }
-        // un corte de UTF-8 al final del fragmento no cuenta como binario
+        // a UTF-8 cut at the end of the chunk does not count as binary
         matches!(std::str::from_utf8(&self.body[..self.body.len().min(4096)]), Err(e) if e.error_len().is_some())
     }
 }
@@ -521,11 +521,11 @@ struct Prepared {
     body: PreparedBody,
 }
 
-/// Aplica variables y arma URL, headers, auth y body.
+/// Applies variables and builds the URL, headers, auth and body.
 fn prepare(req: &Request, auth: Option<&Auth>, scope: &VarScope) -> Result<Prepared, HttpError> {
     let mut url_str = scope.resolve(req.url_with_path_vars().trim());
     if url_str.is_empty() {
-        return Err(HttpError::InvalidUrl("la URL está vacía".into()));
+        return Err(HttpError::InvalidUrl(t!("the URL is empty").into()));
     }
     if !url_str.contains("://") {
         url_str = format!("http://{url_str}");
@@ -585,14 +585,14 @@ fn prepare(req: &Request, auth: Option<&Auth>, scope: &VarScope) -> Result<Prepa
                 );
             }
         }
-        // Digest se resuelve al enviar (necesita el desafío del servidor) y
-        // AWS al final, cuando el cuerpo ya está armado.
+        // Digest is resolved on send (it needs the server challenge) and
+        // AWS at the end, once the body is built.
         Auth::Digest { .. } | Auth::AwsSigV4 { .. } => {}
     }
 
     let set_ct = |headers: &mut HeaderMap, ct: &str| {
         if !headers.contains_key(CONTENT_TYPE) {
-            headers.insert(CONTENT_TYPE, HeaderValue::from_str(ct).expect("content-type válido"));
+            headers.insert(CONTENT_TYPE, HeaderValue::from_str(ct).expect("valid content-type"));
         }
     };
 
@@ -623,7 +623,7 @@ fn prepare(req: &Request, auth: Option<&Auth>, scope: &VarScope) -> Result<Prepa
                         let name = std::path::Path::new(&path)
                             .file_name()
                             .map(|n| n.to_string_lossy().into_owned())
-                            .unwrap_or_else(|| "archivo".into());
+                            .unwrap_or_else(|| "file".into());
                         parts.push(MultipartPart::File(k, name, bytes));
                     }
                 }
@@ -656,7 +656,7 @@ fn prepare(req: &Request, auth: Option<&Auth>, scope: &VarScope) -> Result<Prepa
     };
 
     if let Auth::AwsSigV4 { access_key, secret_key, region, service, session_token } = auth {
-        let creds = crate::firmas::AwsCredentials {
+        let creds = crate::signing::AwsCredentials {
             access_key: scope.resolve(access_key).trim().to_string(),
             secret_key: scope.resolve(secret_key).trim().to_string(),
             region: scope.resolve(region).trim().to_string(),
@@ -664,15 +664,15 @@ fn prepare(req: &Request, auth: Option<&Auth>, scope: &VarScope) -> Result<Prepa
             session_token: scope.resolve(session_token).trim().to_string(),
         };
         let payload = match &body {
-            PreparedBody::None => crate::firmas::sha256_hex(b""),
-            PreparedBody::Bytes(b) => crate::firmas::sha256_hex(b),
+            PreparedBody::None => crate::signing::sha256_hex(b""),
+            PreparedBody::Bytes(b) => crate::signing::sha256_hex(b),
             PreparedBody::Multipart(_) => "UNSIGNED-PAYLOAD".to_string(),
         };
         let current: Vec<(String, String)> = headers
             .iter()
             .map(|(k, v)| (k.to_string(), String::from_utf8_lossy(v.as_bytes()).into_owned()))
             .collect();
-        let signed = crate::firmas::aws_sigv4(&creds, req.method.as_str(), &url, &current, &payload, chrono::Utc::now());
+        let signed = crate::signing::aws_sigv4(&creds, req.method.as_str(), &url, &current, &payload, chrono::Utc::now());
         for (k, v) in signed {
             let name = HeaderName::from_bytes(k.as_bytes()).map_err(|_| HttpError::InvalidHeader(k.clone()))?;
             let val = HeaderValue::from_str(&v).map_err(|_| HttpError::InvalidHeader(k.clone()))?;
@@ -689,9 +689,9 @@ fn prepare(req: &Request, auth: Option<&Auth>, scope: &VarScope) -> Result<Prepa
     })
 }
 
-/// Headers y autenticación resueltos como pares de texto, para WebSocket y
-/// gRPC. Devuelve `(headers, params extra para la URL)`; la API Key en query
-/// va en el segundo.
+/// Headers and authentication resolved as text pairs, for WebSocket and
+/// gRPC. Returns `(headers, extra URL params)`; an API key in the query
+/// goes in the second.
 pub fn header_pairs(
     req: &Request,
     auth: Option<&Auth>,
@@ -736,7 +736,7 @@ pub fn header_pairs(
                 set(&mut headers, "authorization", v);
             }
         }
-        // Necesitan la petición HTTP completa; acá no aplican.
+        // They need the full HTTP request; they do not apply here.
         Auth::Digest { .. } | Auth::AwsSigV4 { .. } => {}
     }
     Ok((headers, query))
@@ -748,9 +748,9 @@ mod tests {
     use crate::model::{OAuth2Grant, Request};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    /// Servidor mínimo: /token da un token, /api devuelve el Authorization
-    /// recibido y /dig pide Digest.
-    async fn servidor() -> String {
+    /// Minimal server: /token hands out a token, /api returns the received
+    /// Authorization and /dig asks for Digest.
+    async fn test_server() -> String {
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = l.local_addr().unwrap();
         tokio::spawn(async move {
@@ -789,8 +789,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn oauth2_credenciales_y_digest() {
-        let base = servidor().await;
+    async fn oauth2_credentials_and_digest() {
+        let base = test_server().await;
         let client = HttpClient::new(&Settings::default()).unwrap();
         let scope = VarScope::new();
 

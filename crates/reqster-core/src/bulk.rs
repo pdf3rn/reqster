@@ -1,14 +1,14 @@
-//! Edición en bloque de listas clave/valor: una línea `clave: valor` por par,
-//! y `// clave: valor` para los que están desactivados.
+//! Bulk editing of key/value lists: one `key: value` line per pair, and
+//! `// key: value` for disabled ones.
 
 use crate::model::KeyValue;
 
-/// Lo que se muestra en lugar del valor de una variable secreta.
+/// What is shown instead of the value of a secret variable.
 pub const HIDDEN: &str = "••••••";
 
-/// Pasa la lista a texto, una línea por par. Los saltos de línea dentro de un
-/// valor se escriben como `\n`. Las variables secretas se muestran como
-/// [`HIDDEN`]; al leer el texto de vuelta conservan su valor.
+/// Turns the list into text, one line per pair. Line breaks inside a value
+/// are written as `\n`. Secret variables are shown as [`HIDDEN`]; they keep
+/// their value when the text is read back.
 pub fn to_text(kvs: &[KeyValue]) -> String {
     kvs.iter()
         .filter(|k| !(k.key.is_empty() && k.value.is_empty()))
@@ -21,8 +21,8 @@ pub fn to_text(kvs: &[KeyValue]) -> String {
         .join("\n")
 }
 
-/// Lee el texto de vuelta. De `previous` se conservan la descripción y si la
-/// variable es secreta, buscando por nombre.
+/// Reads the text back. From `previous`, the description and whether the
+/// variable is secret are kept, matched by name.
 pub fn from_text(text: &str, previous: &[KeyValue]) -> Vec<KeyValue> {
     let mut out = Vec::new();
     for raw in text.lines() {
@@ -58,21 +58,21 @@ pub fn from_text(text: &str, previous: &[KeyValue]) -> Vec<KeyValue> {
     out
 }
 
-/// Avisos sobre nombres de variables que no van a funcionar como se espera.
+/// Warnings about variable names that will not work as expected.
 pub fn variable_warnings(kvs: &[KeyValue]) -> Vec<String> {
     let mut out = Vec::new();
     let mut seen: Vec<(&str, usize)> = Vec::new();
     for k in kvs.iter().filter(|k| k.enabled) {
         if k.key.trim().is_empty() {
             if !k.value.is_empty() {
-                out.push("Hay un valor sin nombre de variable.".to_string());
+                out.push(crate::t!("A value has no variable name.").to_string());
             }
             continue;
         }
         if k.key.contains("{{") || k.key.contains("}}") {
-            out.push(format!("«{}»: escribí solo el nombre, sin llaves.", k.key));
+            out.push(crate::t!("\"{key}\": write only the name, without braces.", key = k.key));
         } else if k.key != k.key.trim() {
-            out.push(format!("«{}» tiene espacios al principio o al final.", k.key));
+            out.push(crate::t!("\"{key}\" has spaces at the start or the end.", key = k.key));
         }
         match seen.iter_mut().find(|(n, _)| *n == k.key) {
             Some((_, n)) => *n += 1,
@@ -80,7 +80,7 @@ pub fn variable_warnings(kvs: &[KeyValue]) -> Vec<String> {
         }
     }
     for (name, n) in seen.into_iter().filter(|(_, n)| *n > 1) {
-        out.push(format!("«{name}» está {n} veces; se usa la última."));
+        out.push(crate::t!("\"{name}\" appears {n} times; the last one is used.", name = name, n = n));
     }
     out.dedup();
     out
@@ -99,10 +99,10 @@ mod tests {
         let list = vec![KeyValue::new("base_url", "https://x.com:8443/api"), token, off, KeyValue::new("multi", "a\nb")];
         let text = to_text(&list);
         assert_eq!(text, "base_url: https://x.com:8443/api\ntoken: ••••••\n// debug: 1\nmulti: a\\nb");
-        let back = from_text(&format!("{text}\n\n  nuevo  :  valor\nsolo"), &list);
+        let back = from_text(&format!("{text}\n\n  new  :  value\nalone"), &list);
         assert_eq!(&back[..4], &list[..]);
-        assert_eq!((back[4].key.as_str(), back[4].value.as_str()), ("nuevo", "valor"));
-        assert_eq!((back[5].key.as_str(), back[5].value.as_str()), ("solo", ""));
+        assert_eq!((back[4].key.as_str(), back[4].value.as_str()), ("new", "value"));
+        assert_eq!((back[5].key.as_str(), back[5].value.as_str()), ("alone", ""));
     }
 
     #[test]
@@ -112,9 +112,9 @@ mod tests {
             KeyValue::new("a", "2"),
             KeyValue::new("{{b}}", "x"),
             KeyValue::new(" c", "x"),
-            KeyValue::new("", "huérfano"),
+            KeyValue::new("", "orphan"),
         ]);
         assert_eq!(w.len(), 4, "{w:?}");
-        assert!(w.iter().any(|m| m.contains("«a» está 2 veces")));
+        assert!(w.iter().any(|m| m.contains("\"a\" appears 2 times")));
     }
 }

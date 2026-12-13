@@ -1,4 +1,4 @@
-//! Modelo de datos: peticiones, colecciones, entornos, historial y ajustes.
+//! Data model: requests, collections, environments, history and settings.
 
 use std::collections::VecDeque;
 
@@ -55,7 +55,7 @@ impl std::fmt::Display for Method {
     }
 }
 
-/// Fila clave/valor que se puede activar o desactivar (params, headers, variables...).
+/// Key/value row that can be turned on or off (params, headers, variables...).
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct KeyValue {
     #[serde(default = "yes")]
@@ -65,7 +65,7 @@ pub struct KeyValue {
     pub value: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
-    /// Variable secreta: el valor se oculta en pantalla.
+    /// Secret variable: the value is hidden on screen.
     #[serde(default, skip_serializing_if = "is_false")]
     pub secret: bool,
 }
@@ -104,7 +104,7 @@ pub enum ApiKeyLocation {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Auth {
-    /// Hereda la autenticación de la carpeta o colección que la contiene.
+    /// Inherits the authentication of the folder or collection that holds it.
     #[default]
     Inherit,
     None,
@@ -141,16 +141,16 @@ pub enum Auth {
     },
 }
 
-/// Cómo se consigue el token de OAuth 2.0.
+/// How the OAuth 2.0 token is obtained.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum OAuth2Grant {
-    /// Se abre el navegador para iniciar sesión (con PKCE).
+    /// The browser opens to sign in (with PKCE).
     #[default]
     AuthorizationCode,
-    /// Solo con el id y el secreto del cliente (servidor a servidor).
+    /// Only with the client id and secret (server to server).
     ClientCredentials,
-    /// Usuario y contraseña del dueño de la cuenta.
+    /// Username and password of the account owner.
     Password,
 }
 
@@ -158,29 +158,29 @@ impl OAuth2Grant {
     pub const ALL: [OAuth2Grant; 3] = [OAuth2Grant::AuthorizationCode, OAuth2Grant::ClientCredentials, OAuth2Grant::Password];
     pub fn label(self) -> &'static str {
         match self {
-            OAuth2Grant::AuthorizationCode => "Código de autorización",
-            OAuth2Grant::ClientCredentials => "Credenciales del cliente",
-            OAuth2Grant::Password => "Usuario y contraseña",
+            OAuth2Grant::AuthorizationCode => crate::t!("Authorization code"),
+            OAuth2Grant::ClientCredentials => crate::t!("Client credentials"),
+            OAuth2Grant::Password => crate::t!("Username and password"),
         }
     }
-    /// Se puede pedir el token sin que el usuario intervenga.
+    /// The token can be requested without the user stepping in.
     pub fn is_automatic(self) -> bool {
         !matches!(self, OAuth2Grant::AuthorizationCode)
     }
 }
 
-/// Dónde van el id y el secreto del cliente al pedir el token.
+/// Where the client id and secret go when requesting the token.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum OAuth2ClientAuth {
-    /// Encabezado Authorization: Basic.
+    /// Authorization header: Basic.
     #[default]
     Header,
-    /// Campos client_id y client_secret en el cuerpo.
+    /// client_id and client_secret fields in the body.
     Body,
 }
 
-/// Configuración de OAuth 2.0 y el último token obtenido.
+/// OAuth 2.0 settings and the last token obtained.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct OAuth2 {
@@ -195,11 +195,11 @@ pub struct OAuth2 {
     pub redirect_uri: String,
     pub pkce: bool,
     pub client_auth: OAuth2ClientAuth,
-    /// Prefijo del encabezado Authorization (casi siempre "Bearer").
+    /// Prefix of the Authorization header (almost always "Bearer").
     pub header_prefix: String,
     pub access_token: String,
     pub refresh_token: String,
-    /// Vencimiento del token en segundos Unix.
+    /// Token expiry in Unix seconds.
     pub expires_at: Option<i64>,
 }
 
@@ -228,40 +228,41 @@ impl Default for OAuth2 {
 impl OAuth2 {
     pub const DEFAULT_REDIRECT: &'static str = "http://127.0.0.1:7777/callback";
 
-    /// El token guardado sirve todavía (con un margen de 30 s).
+    /// The saved token is still good (with a 30 s margin).
     pub fn token_valid(&self, now: i64) -> bool {
         !self.access_token.trim().is_empty() && self.expires_at.is_none_or(|t| t > now + 30)
     }
 }
 
-/// Campos de texto editables de cada tipo de autenticación: (id, etiqueta).
+/// Editable text fields for each authentication type: (id, label).
+/// Labels are translation keys: show them through `i18n::tr`.
 pub const AUTH_FIELD_LABELS: &[(&str, &str)] = &[
-    ("token", "Token"),
-    ("username", "Usuario"),
-    ("password", "Contraseña"),
-    ("key", "Nombre"),
-    ("value", "Valor"),
-    ("auth_url", "URL de autorización"),
-    ("token_url", "URL del token"),
-    ("client_id", "Id del cliente"),
-    ("client_secret", "Secreto del cliente"),
-    ("scope", "Alcance (scope)"),
-    ("redirect_uri", "URL de retorno"),
-    ("header_prefix", "Prefijo del encabezado"),
-    ("access_token", "Token de acceso"),
-    ("refresh_token", "Token de renovación"),
-    ("access_key", "Access key"),
-    ("secret_key", "Secret key"),
-    ("region", "Región"),
-    ("service", "Servicio"),
-    ("session_token", "Session token"),
+    ("token", crate::tk!("Token")),
+    ("username", crate::tk!("Username")),
+    ("password", crate::tk!("Password")),
+    ("key", crate::tk!("Name")),
+    ("value", crate::tk!("Value")),
+    ("auth_url", crate::tk!("Authorization URL")),
+    ("token_url", crate::tk!("Token URL")),
+    ("client_id", crate::tk!("Client ID")),
+    ("client_secret", crate::tk!("Client secret")),
+    ("scope", crate::tk!("Scope")),
+    ("redirect_uri", crate::tk!("Redirect URL")),
+    ("header_prefix", crate::tk!("Header prefix")),
+    ("access_token", crate::tk!("Access token")),
+    ("refresh_token", crate::tk!("Refresh token")),
+    ("access_key", crate::tk!("Access key")),
+    ("secret_key", crate::tk!("Secret key")),
+    ("region", crate::tk!("Region")),
+    ("service", crate::tk!("Service")),
+    ("session_token", crate::tk!("Session token")),
 ];
 
 impl Auth {
     pub fn label(&self) -> &'static str {
         match self {
-            Auth::Inherit => "Heredar del padre",
-            Auth::None => "Sin autenticación",
+            Auth::Inherit => crate::t!("Inherit from parent"),
+            Auth::None => crate::t!("No auth"),
             Auth::Bearer { .. } => "Bearer Token",
             Auth::Basic { .. } => "Basic Auth",
             Auth::ApiKey { .. } => "API Key",
@@ -271,7 +272,7 @@ impl Auth {
         }
     }
 
-    /// Los campos de texto de este tipo, con su id (ver `AUTH_FIELD_LABELS`).
+    /// The text fields of this type, with their id (see `AUTH_FIELD_LABELS`).
     pub fn text_fields(&self) -> Vec<(&'static str, &str)> {
         match self {
             Auth::Inherit | Auth::None => vec![],
@@ -303,7 +304,7 @@ impl Auth {
         }
     }
 
-    /// El campo de texto con ese id, si este tipo lo tiene.
+    /// The text field with that id, if this type has it.
     pub fn field_mut(&mut self, id: &str) -> Option<&mut String> {
         match (self, id) {
             (Auth::Bearer { token }, "token") => Some(token),
@@ -399,7 +400,7 @@ impl RawLang {
         }
     }
 
-    /// Lenguaje para el resaltado de sintaxis del editor.
+    /// Language for the editor syntax highlighting.
     pub fn highlight(self) -> &'static str {
         match self {
             RawLang::Json => "json",
@@ -433,7 +434,7 @@ pub struct FormField {
     #[serde(default = "yes")]
     pub enabled: bool,
     pub key: String,
-    /// Texto, o ruta del archivo si `kind == File`.
+    /// Text, or the file path if `kind == File`.
     #[serde(default)]
     pub value: String,
     #[serde(default)]
@@ -446,8 +447,8 @@ impl FormField {
     }
 }
 
-/// Cuerpo de la petición. Se guardan los datos de todos los
-/// modos para no perder nada al cambiar de uno a otro.
+/// Request body. The data of every mode is kept so nothing is lost
+/// when switching between them.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(default)]
 pub struct Body {
@@ -461,7 +462,7 @@ pub struct Body {
     pub graphql_variables: String,
 }
 
-/// Tipo de petición: HTTP clásico, WebSocket, gRPC o eventos del servidor (SSE).
+/// Request type: classic HTTP, WebSocket, gRPC or server-sent events (SSE).
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum RequestKind {
@@ -469,7 +470,7 @@ pub enum RequestKind {
     Http,
     WebSocket,
     Grpc,
-    /// Eventos enviados por el servidor: una petición HTTP que se queda abierta.
+    /// Server-sent events: an HTTP request that stays open.
     Sse,
 }
 
@@ -488,13 +489,13 @@ impl RequestKind {
     }
 }
 
-/// Datos propios de una petición WebSocket.
+/// Data specific to a WebSocket request.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(default)]
 pub struct WsConfig {
-    /// Mensaje que se está escribiendo para enviar.
+    /// Message being written to send.
     pub message: String,
-    /// Mensajes guardados para reenviar con un clic.
+    /// Saved messages to resend with one click.
     pub saved: Vec<String>,
 }
 
@@ -504,19 +505,19 @@ impl WsConfig {
     }
 }
 
-/// Datos propios de una petición gRPC.
+/// Data specific to a gRPC request.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct GrpcConfig {
-    /// Método completo: `paquete.Servicio/Metodo`.
+    /// Full method: `package.Service/Method`.
     pub method: String,
-    /// Pedir el esquema al servidor (server reflection). Si es `false` se
-    /// usan los archivos .proto.
+    /// Ask the server for the schema (server reflection). When `false` the
+    /// .proto files are used.
     pub use_reflection: bool,
     pub proto_files: Vec<String>,
     pub import_paths: Vec<String>,
-    /// Mensaje en JSON. Para métodos con streaming del cliente se puede
-    /// pasar un arreglo JSON: cada elemento es un mensaje.
+    /// Message in JSON. For client streaming methods a JSON array can be
+    /// passed: each element is one message.
     pub message: String,
 }
 
@@ -549,8 +550,8 @@ pub struct Request {
     pub url: String,
     #[serde(default)]
     pub params: Vec<KeyValue>,
-    /// Valores de las variables de ruta (`/usuarios/:id`), en el orden en que
-    /// aparecen en la URL.
+    /// Values of the path variables (`/users/:id`), in the order they
+    /// appear in the URL.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path_vars: Vec<KeyValue>,
     #[serde(default)]
@@ -561,22 +562,22 @@ pub struct Request {
     pub body: Body,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
-    /// Se guarda como "protocol" porque "kind" ya lo usa `Item`.
+    /// Stored as "protocol" because "kind" is already used by `Item`.
     #[serde(default, rename = "protocol", skip_serializing_if = "RequestKind::is_http")]
     pub kind: RequestKind,
     #[serde(default, skip_serializing_if = "WsConfig::is_empty")]
     pub ws: WsConfig,
     #[serde(default, skip_serializing_if = "GrpcConfig::is_default")]
     pub grpc: GrpcConfig,
-    /// Scripts en JavaScript con la API `pm`.
+    /// JavaScript scripts with the `pm` API.
     #[serde(default, skip_serializing_if = "Scripts::is_empty")]
     pub scripts: Scripts,
-    /// Respuestas guardadas como ejemplo.
+    /// Responses saved as examples.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub examples: Vec<Example>,
 }
 
-/// Respuesta guardada como ejemplo de una petición.
+/// Response saved as an example of a request.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Example {
     #[serde(default = "Uuid::new_v4")]
@@ -616,7 +617,7 @@ impl Example {
     }
 }
 
-/// Texto estándar de un código de estado HTTP ("OK", "Not Found"...).
+/// Standard text for an HTTP status code ("OK", "Not Found"...).
 pub fn reason_phrase(status: u16) -> &'static str {
     match status {
         100 => "Continue",
@@ -656,8 +657,8 @@ pub fn reason_phrase(status: u16) -> &'static str {
     }
 }
 
-/// Scripts de una petición: el previo corre antes de enviarla y el de
-/// pruebas después de recibir la respuesta.
+/// Scripts of a request: the pre-request one runs before sending it and the
+/// tests one after the response arrives.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Scripts {
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -676,7 +677,7 @@ impl Default for Request {
     fn default() -> Self {
         Self {
             id: Uuid::new_v4(),
-            name: "Nueva petición".into(),
+            name: crate::t!("New request").into(),
             method: Method::Get,
             url: String::new(),
             params: Vec::new(),
@@ -705,8 +706,8 @@ impl Request {
         r
     }
 
-    /// Nombres de las variables `{{...}}` que usa la petición, en el orden
-    /// en que aparecen (sin repetir y sin las dinámicas como `$guid`).
+    /// Names of the `{{...}}` variables the request uses, in the order they
+    /// appear (without repeats and without dynamic ones like `$guid`).
     pub fn variable_names(&self) -> Vec<String> {
         let mut texts: Vec<&str> = vec![&self.url];
         for kv in self.params.iter().chain(&self.headers).chain(&self.body.urlencoded).filter(|k| k.enabled) {
@@ -742,13 +743,13 @@ impl Request {
         out
     }
 
-    /// Reconstruye la tabla de params a partir de la URL. Los params
-    /// desactivados se conservan al final.
+    /// Rebuilds the params table from the URL. Disabled params are kept
+    /// at the end.
     pub fn sync_params_from_url(&mut self) {
         let (_, parsed) = crate::urlparts::split_query(&self.url);
         let disabled: Vec<KeyValue> = self.params.iter().filter(|p| !p.enabled).cloned().collect();
         let mut new: Vec<KeyValue> = parsed;
-        // conservar descripciones de params que siguen existiendo
+        // keep descriptions of params that still exist
         for p in &mut new {
             if let Some(old) = self.params.iter().find(|o| o.enabled && o.key == p.key) {
                 p.description = old.description.clone();
@@ -758,9 +759,9 @@ impl Request {
         self.params = new;
     }
 
-    /// Deja una variable de ruta por cada `/:nombre` de la URL, conservando
-    /// los valores y descripciones que ya tenían. Devuelve si cambió la lista
-    /// de nombres.
+    /// Leaves one path variable for each `/:name` in the URL, keeping the
+    /// values and descriptions they already had. Returns whether the list
+    /// of names changed.
     pub fn sync_path_vars_from_url(&mut self) -> bool {
         let names = crate::urlparts::path_var_names(&self.url);
         let changed = names.len() != self.path_vars.len()
@@ -778,13 +779,13 @@ impl Request {
         changed
     }
 
-    /// URL con las variables de ruta ya puestas (las `{{variables}}` siguen
-    /// sin resolver).
+    /// URL with the path variables filled in (the `{{variables}}` are still
+    /// unresolved).
     pub fn url_with_path_vars(&self) -> String {
         crate::urlparts::apply_path_vars(&self.url, &self.path_vars)
     }
 
-    /// Reescribe la query de la URL a partir de los params activos.
+    /// Rewrites the URL query from the enabled params.
     pub fn sync_url_from_params(&mut self) {
         let (base, _) = crate::urlparts::split_query(&self.url);
         self.url = crate::urlparts::join_query(&base, &self.params);
@@ -855,7 +856,7 @@ pub struct Collection {
     pub variables: Vec<KeyValue>,
     #[serde(default = "no_auth")]
     pub auth: Auth,
-    /// Scripts que corren antes y después de cada petición de la colección.
+    /// Scripts that run before and after each request in the collection.
     #[serde(default, skip_serializing_if = "Scripts::is_empty")]
     pub scripts: Scripts,
 }
@@ -877,7 +878,7 @@ impl Collection {
         }
     }
 
-    /// Busca un ítem por id en todo el árbol.
+    /// Finds an item by id in the whole tree.
     pub fn find(&self, id: Uuid) -> Option<&Item> {
         fn walk(items: &[Item], id: Uuid) -> Option<&Item> {
             for it in items {
@@ -912,7 +913,7 @@ impl Collection {
         walk(&mut self.items, id)
     }
 
-    /// Lista de hijos de una carpeta (o de la raíz si `parent` es `None`).
+    /// List of children of a folder (or of the root when `parent` is `None`).
     pub fn children_mut(&mut self, parent: Option<Uuid>) -> Option<&mut Vec<Item>> {
         match parent {
             None => Some(&mut self.items),
@@ -923,7 +924,7 @@ impl Collection {
         }
     }
 
-    /// Quita un ítem del árbol y lo devuelve.
+    /// Removes an item from the tree and returns it.
     pub fn remove(&mut self, id: Uuid) -> Option<Item> {
         fn walk(items: &mut Vec<Item>, id: Uuid) -> Option<Item> {
             if let Some(pos) = items.iter().position(|i| i.id() == id) {
@@ -941,8 +942,8 @@ impl Collection {
         walk(&mut self.items, id)
     }
 
-    /// Pone `item` justo después del ítem `after`, en la misma carpeta.
-    /// Si `after` no existe, lo agrega al final de la raíz.
+    /// Puts `item` right after the item `after`, in the same folder.
+    /// If `after` does not exist, adds it at the end of the root.
     pub fn insert_after(&mut self, after: Uuid, item: Item) {
         fn walk(items: &mut Vec<Item>, after: Uuid, item: &mut Option<Item>) {
             if let Some(pos) = items.iter().position(|i| i.id() == after) {
@@ -967,8 +968,8 @@ impl Collection {
         }
     }
 
-    /// Pone `item` antes o después de `target`, en la carpeta de `target`.
-    /// Si `target` no está, devuelve el ítem.
+    /// Puts `item` before or after `target`, in the folder of `target`.
+    /// If `target` is not there, returns the item.
     pub fn insert_next_to(&mut self, target: Uuid, after: bool, item: Item) -> Result<(), Item> {
         fn walk(items: &mut Vec<Item>, target: Uuid, after: bool, item: &mut Option<Item>) {
             if let Some(pos) = items.iter().position(|i| i.id() == target) {
@@ -994,7 +995,7 @@ impl Collection {
         }
     }
 
-    /// Carpetas de la colección en orden, con su profundidad (0 = raíz).
+    /// Folders of the collection in order, with their depth (0 = root).
     pub fn folders(&self) -> Vec<(Uuid, String, usize)> {
         fn walk(items: &[Item], depth: usize, out: &mut Vec<(Uuid, String, usize)>) {
             for it in items {
@@ -1009,7 +1010,7 @@ impl Collection {
         out
     }
 
-    /// Id de la carpeta que contiene el ítem (`Some(None)` si está en la raíz).
+    /// Id of the folder that holds the item (`Some(None)` if it is at the root).
     pub fn parent_of(&self, id: Uuid) -> Option<Option<Uuid>> {
         fn walk(items: &[Item], parent: Option<Uuid>, id: Uuid) -> Option<Option<Uuid>> {
             for it in items {
@@ -1027,8 +1028,8 @@ impl Collection {
         walk(&self.items, None, id)
     }
 
-    /// Autenticación que hereda un ítem de sus carpetas y de la colección
-    /// (sin contar la del propio ítem).
+    /// Authentication an item inherits from its folders and the collection
+    /// (not counting the item's own).
     pub fn parent_auth(&self, item_id: Uuid) -> Auth {
         fn walk<'a>(items: &'a [Item], id: Uuid, chain: &mut Vec<&'a Auth>) -> bool {
             for it in items {
@@ -1057,9 +1058,9 @@ impl Collection {
             .unwrap_or(Auth::None)
     }
 
-    /// Scripts de la colección y de las carpetas que contienen a un ítem,
-    /// de afuera hacia adentro (sin contar los del propio ítem). Se
-    /// corren en ese orden antes del script de la petición.
+    /// Scripts of the collection and of the folders that hold an item, from
+    /// the outside in (not counting the item's own). They run in that order
+    /// before the request script.
     pub fn parent_scripts(&self, item_id: Uuid) -> Vec<(String, Scripts)> {
         fn walk(items: &[Item], id: Uuid, chain: &mut Vec<(String, Scripts)>) -> bool {
             for it in items {
@@ -1067,7 +1068,7 @@ impl Collection {
                     return true;
                 }
                 if let Item::Folder(f) = it {
-                    chain.push((format!("carpeta «{}»", f.name), f.scripts.clone()));
+                    chain.push((crate::t!("folder '{name}'", name = f.name), f.scripts.clone()));
                     if walk(&f.items, id, chain) {
                         return true;
                     }
@@ -1076,7 +1077,7 @@ impl Collection {
             }
             false
         }
-        let mut chain = vec![("colección".to_string(), self.scripts.clone())];
+        let mut chain = vec![(crate::t!("collection").to_string(), self.scripts.clone())];
         if !walk(&self.items, item_id, &mut chain) {
             return Vec::new();
         }
@@ -1084,7 +1085,7 @@ impl Collection {
         chain
     }
 
-    /// Autenticación efectiva de una petición guardada en la colección.
+    /// Effective authentication of a request saved in the collection.
     pub fn effective_auth(&self, request_id: Uuid) -> Auth {
         match self.find(request_id) {
             Some(Item::Request(r)) if !matches!(r.auth, Auth::Inherit) => r.auth.clone(),
@@ -1093,7 +1094,7 @@ impl Collection {
         }
     }
 
-    /// Todas las peticiones en orden (para ejecutar la colección).
+    /// All requests in order (to run the collection).
     pub fn requests(&self) -> Vec<(String, &Request)> {
         fn walk<'a>(items: &'a [Item], prefix: &str, out: &mut Vec<(String, &'a Request)>) {
             for it in items {
@@ -1145,32 +1146,32 @@ pub struct Settings {
     pub max_redirects: usize,
     pub verify_tls: bool,
     pub history_limit: usize,
-    /// Proxy explícito (http://host:port). Vacío = usar el del sistema.
+    /// Explicit proxy (http://host:port). Empty = use the system one.
     pub proxy: String,
-    /// Tamaño máximo de cuerpo que se muestra en pantalla (MB).
+    /// Maximum body size shown on screen (MB).
     pub max_display_mb: usize,
-    /// Mostrar la respuesta con formato y colores (si no, tal cual llegó).
+    /// Show the response formatted and colored (otherwise as it came).
     pub pretty_response: bool,
-    /// Último lenguaje elegido en «Generar código».
+    /// Last language chosen in "Generate code".
     pub code_lang: String,
-    /// Al abrir, consultar si hay una versión nueva publicada.
+    /// On start, check whether a new version has been published.
     pub check_updates: bool,
-    /// Certificados de cliente (TLS mutuo) por dominio.
+    /// Client certificates (mutual TLS) by domain.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub client_certs: Vec<ClientCert>,
-    /// Ver las respuestas JSON como árbol plegable.
+    /// Show JSON responses as a collapsible tree.
     pub json_tree: bool,
-    /// La respuesta a la derecha de la petición (si no, debajo).
+    /// Response to the right of the request (otherwise below).
     pub response_beside: bool,
 }
 
-/// Certificado de cliente para un dominio: un par PEM (certificado y clave)
-/// o un archivo PFX/P12 con su contraseña.
+/// Client certificate for a domain: a PEM pair (certificate and key)
+/// or a PFX/P12 file with its password.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct ClientCert {
     pub enabled: bool,
-    /// Dominio, con puerto opcional: `api.ejemplo.com`, `*.ejemplo.com`,
+    /// Domain, with an optional port: `api.example.com`, `*.example.com`,
     /// `localhost:8443`.
     pub host: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -1197,7 +1198,7 @@ impl Default for ClientCert {
 }
 
 impl ClientCert {
-    /// ¿Corresponde a este destino? Sin puerto vale para cualquiera.
+    /// Does it apply to this target? Without a port it matches any.
     pub fn matches(&self, host: &str, port: u16) -> bool {
         if !self.enabled {
             return false;
@@ -1226,7 +1227,7 @@ impl ClientCert {
         }
     }
 
-    /// Primer certificado activo que corresponde al destino.
+    /// First enabled certificate that matches the target.
     pub fn find<'a>(certs: &'a [ClientCert], host: &str, port: u16) -> Option<&'a ClientCert> {
         certs.iter().find(|c| c.matches(host, port))
     }
@@ -1263,19 +1264,19 @@ pub struct Workspace {
     pub settings: Settings,
 }
 
-/// Dónde soltar un ítem arrastrado en el árbol.
+/// Where to drop an item dragged in the tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DropPlace {
     Before(Uuid),
     After(Uuid),
-    /// Al final de una carpeta, o de la raíz de la colección con `None`.
+    /// At the end of a folder, or of the collection root with `None`.
     Into(Option<Uuid>),
 }
 
 impl Workspace {
-    /// Mueve el ítem `id` de la colección `from` a `place` en la colección
-    /// `to`. Devuelve falso, sin cambiar nada, si el destino no existe o si
-    /// es la misma carpeta que se mueve (o algo dentro de ella).
+    /// Moves item `id` from collection `from` to `place` in collection
+    /// `to`. Returns false, changing nothing, if the target does not exist
+    /// or if it is the same folder being moved (or something inside it).
     pub fn move_item_to(&mut self, from: Uuid, id: Uuid, to: Uuid, place: DropPlace) -> bool {
         let target = match place {
             DropPlace::Before(t) | DropPlace::After(t) => Some(t),
@@ -1297,7 +1298,7 @@ impl Workspace {
             }
         }
         let Some(item) = self.collection_mut(from).and_then(|c| c.remove(id)) else { return false };
-        let c = self.collection_mut(to).expect("destino comprobado");
+        let c = self.collection_mut(to).expect("target checked above");
         match place {
             DropPlace::Before(t) | DropPlace::After(t) => {
                 if let Err(item) = c.insert_next_to(t, matches!(place, DropPlace::After(_)), item) {
@@ -1312,10 +1313,10 @@ impl Workspace {
         true
     }
 
-    /// Da un id nuevo a cada colección, carpeta, petición o entorno que
-    /// repita uno ya usado (puede pasar con archivos editados a mano o
-    /// copiados). Sin esto, la app confunde dos peticiones con el mismo id.
-    /// Devuelve cuántos ids cambió.
+    /// Gives a new id to each collection, folder, request or environment
+    /// that repeats one already in use (can happen with hand edited or
+    /// copied files). Without this, the app mixes up two requests with the
+    /// same id. Returns how many ids it changed.
     pub fn ensure_unique_ids(&mut self) -> usize {
         fn walk(items: &mut [Item], seen: &mut std::collections::HashSet<Uuid>, fixed: &mut usize) {
             for it in items {
@@ -1350,7 +1351,7 @@ impl Workspace {
         }
         let mut env_seen = std::collections::HashSet::new();
         for e in &mut self.environments {
-            // el entorno activo sigue siendo el primero con ese id
+            // the active environment is still the first one with that id
             if !env_seen.insert(e.id) {
                 e.id = Uuid::new_v4();
                 env_seen.insert(e.id);
@@ -1382,7 +1383,7 @@ impl Workspace {
     }
 }
 
-/// Busca sin distinguir mayúsculas ni acentos comunes.
+/// Searches ignoring case and common accents.
 pub fn fold_text(s: &str) -> String {
     s.chars()
         .flat_map(|c| c.to_lowercase())
@@ -1397,15 +1398,15 @@ pub fn fold_text(s: &str) -> String {
         .collect()
 }
 
-/// Si la petición coincide con la búsqueda (ya pasada por `fold_text`):
-/// por nombre, dirección o método. Todas las palabras tienen que aparecer.
+/// Whether the request matches the search (already passed through
+/// `fold_text`): by name, address or method. Every word has to appear.
 pub fn request_matches(r: &Request, q: &str) -> bool {
-    let hay = fold_text(&format!("{} {} {} {}", r.name, r.url, r.method.as_str(), r.kind.label()));
-    q.split_whitespace().all(|w| hay.contains(w))
+    let haystack = fold_text(&format!("{} {} {} {}", r.name, r.url, r.method.as_str(), r.kind.label()));
+    q.split_whitespace().all(|w| haystack.contains(w))
 }
 
-/// Copia del árbol con solo lo que coincide. Una carpeta cuyo nombre
-/// coincide se queda entera; si no, se queda con los hijos que coinciden.
+/// Copy of the tree with only what matches. A folder whose name matches
+/// stays whole; otherwise it keeps the children that match.
 pub fn filter_items(items: &[Item], q: &str) -> Vec<Item> {
     let mut out = Vec::new();
     for it in items {
@@ -1433,7 +1434,7 @@ pub fn filter_items(items: &[Item], q: &str) -> Vec<Item> {
     out
 }
 
-/// Cuántas peticiones hay en el árbol.
+/// How many requests there are in the tree.
 pub fn count_requests(items: &[Item]) -> usize {
     items
         .iter()
@@ -1450,22 +1451,22 @@ mod kind_tests {
 
     #[test]
     fn search_keeps_matching_branches() {
-        let mut a = Request::new(Method::Get, "http://x/usuarios");
-        a.name = "Listar usuarios".into();
-        let mut b = Request::new(Method::Post, "http://x/pedidos");
-        b.name = "Crear pedido".into();
-        let mut f = Folder::new("Errores");
+        let mut a = Request::new(Method::Get, "http://x/users");
+        a.name = "List users".into();
+        let mut b = Request::new(Method::Post, "http://x/orders");
+        b.name = "Create order".into();
+        let mut f = Folder::new("Errors");
         f.items.push(Item::Request(b.clone()));
         let items = vec![Item::Request(a.clone()), Item::Folder(f)];
-        let q = fold_text("PEDIDO");
+        let q = fold_text("ORDER");
         let out = filter_items(&items, &q);
         assert_eq!(out.len(), 1);
         assert_eq!(count_requests(&out), 1);
-        // por nombre de carpeta queda entera, y sin acentos
-        assert_eq!(count_requests(&filter_items(&items, &fold_text("errores"))), 1);
-        assert_eq!(count_requests(&filter_items(&items, &fold_text("post crear"))), 1);
-        assert_eq!(count_requests(&filter_items(&items, &fold_text("lístar"))), 1);
-        assert!(filter_items(&items, &fold_text("nada")).is_empty());
+        // a folder matched by name stays whole, and accents are ignored
+        assert_eq!(count_requests(&filter_items(&items, &fold_text("errors"))), 1);
+        assert_eq!(count_requests(&filter_items(&items, &fold_text("post create"))), 1);
+        assert_eq!(count_requests(&filter_items(&items, &fold_text("líst"))), 1);
+        assert!(filter_items(&items, &fold_text("nothing")).is_empty());
     }
 
     #[test]
@@ -1500,7 +1501,7 @@ mod kind_tests {
         assert_eq!(ws.ensure_unique_ids(), 2);
         let ids: Vec<Uuid> = ws.collections[0].requests().iter().map(|(_, r)| r.id).collect();
         assert_eq!(ids.len(), 3);
-        assert_eq!(ids[0], r.id, "el primero conserva su id");
+        assert_eq!(ids[0], r.id, "the first one keeps its id");
         assert!(ids[1] != ids[0] && ids[2] != ids[0] && ids[1] != ids[2]);
         assert_eq!(ws.ensure_unique_ids(), 0);
     }
@@ -1510,10 +1511,10 @@ mod kind_tests {
     fn realtime_requests_survive_a_save() {
         let mut ws = Request::default();
         ws.kind = RequestKind::WebSocket;
-        ws.ws.saved.push("hola".into());
+        ws.ws.saved.push("hello".into());
         let mut g = Request::default();
         g.kind = RequestKind::Grpc;
-        g.grpc.method = "demo.v1.Saludos/Saludar".into();
+        g.grpc.method = "demo.v1.Greeter/SayHello".into();
         let items = vec![Item::Request(ws), Item::Request(g)];
         let json = serde_json::to_string(&items).unwrap();
         let back: Vec<Item> = serde_json::from_str(&json).unwrap();
@@ -1547,7 +1548,7 @@ mod move_tests {
     }
 
     #[test]
-    fn mueve_antes_despues_y_dentro() {
+    fn moves_before_after_and_inside() {
         let (a, b, c) = (req("a"), req("b"), req("c"));
         let mut f = Folder::new("F");
         let inner = req("x");
@@ -1564,15 +1565,15 @@ mod move_tests {
         assert_eq!(names(&ws.collections[0].items), ["a", "b", "F[x,c]"]);
         assert!(ws.move_item_to(cid, a.id, cid, DropPlace::Into(Some(f.id))));
         assert_eq!(names(&ws.collections[0].items), ["b", "F[x,c,a]"]);
-        // Una carpeta no entra en sí misma.
+        // A folder does not go into itself.
         assert!(!ws.move_item_to(cid, f.id, cid, DropPlace::After(inner.id)));
         assert!(!ws.move_item_to(cid, f.id, cid, DropPlace::Into(Some(f.id))));
         assert_eq!(names(&ws.collections[0].items), ["b", "F[x,c,a]"]);
-        // A otra colección.
+        // To another collection.
         assert!(ws.move_item_to(cid, f.id, did, DropPlace::Into(None)));
         assert_eq!(names(&ws.collections[0].items), ["b"]);
         assert_eq!(names(&ws.collections[1].items), ["F[x,c,a]"]);
-        // Destino inexistente: no cambia nada.
+        // Missing target: nothing changes.
         assert!(!ws.move_item_to(cid, b.id, did, DropPlace::Before(Uuid::new_v4())));
         assert_eq!(names(&ws.collections[0].items), ["b"]);
     }

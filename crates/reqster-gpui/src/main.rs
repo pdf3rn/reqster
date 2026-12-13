@@ -1,16 +1,16 @@
-//! Reqster: cliente de APIs de escritorio hecho con GPUI (aceleración por GPU).
+//! Reqster: desktop API client built with GPUI (GPU accelerated).
 
-// En Windows, la versión release abre sin la consola negra detrás.
+// On Windows, the release build opens without the black console behind it.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
-mod arbol_ui;
-mod autorizacion_ui;
-mod buscador_ui;
-mod certificados_ui;
+mod tree_ui;
+mod auth_ui;
+mod quick_search_ui;
+mod certs_ui;
 mod docs_ui;
-mod ejemplos_ui;
-mod espacios_ui;
+mod examples_ui;
+mod spaces_ui;
 mod graphql_ui;
 mod kv;
 mod palette;
@@ -18,7 +18,7 @@ mod realtime;
 mod ui;
 mod ui_help;
 mod ui_rt;
-mod vista_json_ui;
+mod json_view_ui;
 
 use app::{
     CloseTab, FocusSearch, QuickSearch, FocusUrl, FormatBody, NewTab, NextTab, OpenSettings, PrevTab, ReopenTab, Reqster, SaveRequest,
@@ -26,17 +26,17 @@ use app::{
 };
 use gpui_kit::*;
 
-// Íconos de Lucide que no vienen en el juego básico de gpui-kit.
+// Lucide icons that are not in the gpui-kit basic set.
 gpui_kit::assets::icon_assets!(ExtraIcons, [
     SendHorizontal, Import, FolderPlus, Earth, FlaskConical, Variable, CodeXml,
     Library, Clock, SlidersHorizontal, KeyRound, List, ListEnd, Braces, Cookie, FileOutput, FileCode, FileUp,
     Zap, Save, Trash, Pencil, CopyPlus, Download, Plug, Unplug, MessageSquare, MessagesSquare,
     BookmarkPlus, WandSparkles, Lock, LockOpen, Eraser, Radio, Keyboard, FolderInput, Terminal, ExternalLink, RotateCcw,
     Layers, GitBranch, Cloud, CloudOff, CloudCheck, RefreshCw, Unlink, CornerDownLeft, BookOpenText, Inbox, FileKey, FileText,
-    ChevronsUpDown, ChevronsDownUp, PanelRight, PanelBottom, Route, Timer, ListTree, TextSearch
+    ChevronsUpDown, ChevronsDownUp, PanelRight, PanelBottom, Route, Timer, ListTree, TextSearch, Languages
 ]);
 
-/// Íconos básicos más los que agrega Reqster.
+/// Basic icons plus the ones Reqster adds.
 struct AppAssets;
 
 impl AssetSource for AppAssets {
@@ -56,8 +56,8 @@ impl AssetSource for AppAssets {
     }
 }
 
-/// Ícono de la ventana (lo usan X11 y la barra de tareas; en Wayland el
-/// escritorio lo toma del archivo .desktop).
+/// Window icon (used by X11 and the taskbar; on Wayland the desktop takes it
+/// from the .desktop file).
 fn window_icon() -> Option<std::sync::Arc<image::RgbaImage>> {
     let png = include_bytes!("../assets/icon/reqster-256.png");
     image::load_from_memory_with_format(png, image::ImageFormat::Png)

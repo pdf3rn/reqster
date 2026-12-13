@@ -1,11 +1,11 @@
-//! Cuánto tarda cada parte de una petición HTTP: buscar el dominio (DNS),
-//! conectar (TCP y TLS), esperar la primera respuesta y descargarla.
+//! How long each part of an HTTP request takes: looking up the domain (DNS),
+//! connecting (TCP and TLS), waiting for the first byte and downloading.
 //!
-//! El cliente HTTP no expone esos tiempos, así que se miden con un
-//! resolvedor de DNS propio y una capa alrededor del conector. Cada envío
-//! corre dentro de un `scope` con su propia sonda, de modo que dos envíos a
-//! la vez no se mezclan. Si la conexión ya estaba abierta (se reutiliza),
-//! no hay DNS ni conexión que medir.
+//! The HTTP client does not expose those times, so they are measured with
+//! our own DNS resolver and a layer around the connector. Each send runs
+//! inside a `scope` with its own probe, so two sends at once do not mix. If
+//! the connection was already open (it is reused), there is no DNS or
+//! connection to measure.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -15,28 +15,28 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-/// Tiempos de una respuesta, en milisegundos.
+/// Timings of a response, in milliseconds.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Timing {
-    /// Búsqueda del dominio. 0 si la dirección ya era una IP o se reutilizó
-    /// la conexión.
+    /// Domain lookup. 0 if the address was already an IP or the connection
+    /// was reused.
     pub dns_ms: f64,
-    /// Conexión TCP y, en HTTPS, el saludo TLS.
+    /// TCP connection and, for HTTPS, the TLS handshake.
     pub connect_ms: f64,
-    /// La conexión ya estaba abierta de un envío anterior.
+    /// The connection was already open from a previous send.
     pub reused: bool,
     pub tls: bool,
-    /// Desde que la conexión está lista hasta el primer byte de respuesta:
-    /// mandar la petición y que el servidor la procese.
+    /// From when the connection is ready until the first response byte:
+    /// sending the request and the server processing it.
     pub wait_ms: f64,
-    /// Recibir el cuerpo completo.
+    /// Receiving the whole body.
     pub download_ms: f64,
 }
 
 impl Timing {
-    /// Arma los tiempos a partir de lo medido: `ttfb` y `total` desde que
-    /// empezó el envío.
+    /// Builds the timings from what was measured: `ttfb` and `total` from
+    /// when the send started.
     pub(crate) fn from_probe(probe: &Probe, ttfb: Duration, total: Duration, tls: bool) -> Self {
         let ms = |d: Duration| d.as_secs_f64() * 1000.0;
         let dns: Duration = probe.dns.iter().sum();
@@ -52,22 +52,22 @@ impl Timing {
         }
     }
 
-    /// Las partes con nombre y duración, en orden, sin las que no aplican.
+    /// The named parts with their duration, in order, without the ones that do not apply.
     pub fn phases(&self) -> Vec<(&'static str, f64)> {
         let mut out = Vec::new();
         if !self.reused {
             if self.dns_ms > 0.0 {
-                out.push(("Búsqueda DNS", self.dns_ms));
+                out.push((crate::t!("DNS lookup"), self.dns_ms));
             }
-            out.push((if self.tls { "Conexión TCP y TLS" } else { "Conexión TCP" }, self.connect_ms));
+            out.push((if self.tls { crate::t!("TCP and TLS connection") } else { crate::t!("TCP connection") }, self.connect_ms));
         }
-        out.push(("Espera del servidor", self.wait_ms));
-        out.push(("Descarga", self.download_ms));
+        out.push((crate::t!("Server wait"), self.wait_ms));
+        out.push((crate::t!("Download"), self.download_ms));
         out
     }
 }
 
-/// Lo que se midió durante un envío.
+/// What was measured during a send.
 #[derive(Default, Debug)]
 pub(crate) struct Probe {
     pub dns: Vec<Duration>,
@@ -86,7 +86,7 @@ fn with_probe(f: impl FnOnce(&mut Probe)) {
     });
 }
 
-/// Corre `fut` midiendo sus conexiones y devuelve lo medido.
+/// Runs `fut` measuring its connections and returns what was measured.
 pub(crate) async fn measured<F: Future>(fut: F) -> (F::Output, Probe) {
     let probe = Arc::new(Mutex::new(Probe::default()));
     let out = PROBE.scope(probe.clone(), fut).await;
@@ -94,7 +94,7 @@ pub(crate) async fn measured<F: Future>(fut: F) -> (F::Output, Probe) {
     (out, p)
 }
 
-/// Resolvedor de DNS del sistema que anota cuánto tardó.
+/// System DNS resolver that records how long it took.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct TimedResolver;
 
@@ -112,8 +112,8 @@ impl reqwest::dns::Resolve for TimedResolver {
     }
 }
 
-/// Capa alrededor del conector que anota cuánto tardó cada conexión nueva
-/// (incluye el DNS y el TLS).
+/// Layer around the connector that records how long each new connection
+/// took (including DNS and TLS).
 #[derive(Clone, Copy, Default)]
 pub(crate) struct TimedConnect;
 
@@ -160,7 +160,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn arma_las_partes() {
+    fn builds_the_phases() {
         let probe = Probe { dns: vec![Duration::from_millis(10)], connects: vec![Duration::from_millis(50)] };
         let t = Timing::from_probe(&probe, Duration::from_millis(150), Duration::from_millis(170), true);
         assert_eq!(t.dns_ms, 10.0);
@@ -169,7 +169,7 @@ mod tests {
         assert_eq!(t.download_ms, 20.0);
         assert!(!t.reused);
         let names: Vec<_> = t.phases().into_iter().map(|p| p.0).collect();
-        assert_eq!(names, vec!["Búsqueda DNS", "Conexión TCP y TLS", "Espera del servidor", "Descarga"]);
+        assert_eq!(names, vec!["DNS lookup", "TCP and TLS connection", "Server wait", "Download"]);
 
         let reused = Timing::from_probe(&Probe::default(), Duration::from_millis(30), Duration::from_millis(31), false);
         assert!(reused.reused);
@@ -177,7 +177,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn mide_una_peticion_real() {
+    async fn times_a_real_request() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -203,7 +203,7 @@ mod tests {
         assert_eq!(resp.unwrap().status(), 200);
         assert_eq!(probe.dns.len(), 1);
         assert_eq!(probe.connects.len(), 1);
-        // La segunda vez reutiliza la conexión.
+        // The second time it reuses the connection.
         let (resp, probe) = measured(client.get(&url).send()).await;
         let _ = resp.unwrap().bytes().await;
         assert!(probe.connects.len() <= 1);

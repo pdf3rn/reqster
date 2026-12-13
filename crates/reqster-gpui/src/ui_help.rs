@@ -1,4 +1,4 @@
-//! Diálogos de confirmación, de variables en uso y de atajos de teclado.
+//! Confirmation, variables in use and keyboard shortcut dialogs.
 
 use std::rc::Rc;
 
@@ -12,56 +12,57 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use reqster_core::{Item, KeyValue};
+use reqster_core::i18n::tr;
+use reqster_core::{Item, KeyValue, t, tk};
 use uuid::Uuid;
 
 use crate::app::*;
 
 type Cx<'a> = Context<'a, Reqster>;
 
-/// Atajos que muestra la ayuda: (teclas, qué hacen).
+/// Shortcuts shown in the help: (keys, what they do). Texts are translation keys.
 const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
     (
-        "Peticiones",
+        tk!("Requests"),
         &[
-            ("Ctrl+Enter", "Enviar la petición (o conectar)"),
-            ("Enter", "Enviar desde la dirección"),
-            ("Ctrl+S", "Guardar la petición"),
-            ("Ctrl+L", "Ir a la dirección"),
-            ("Ctrl+Shift+F", "Dar formato al cuerpo (JSON, XML o HTML)"),
-            ("Ctrl+Shift+C", "Generar código de la petición"),
-            ("Ctrl+Espacio", "Sugerencias en una consulta GraphQL"),
-            ("Ctrl+F", "Buscar en la respuesta"),
+            ("Ctrl+Enter", tk!("Send the request (or connect)")),
+            ("Enter", tk!("Send from the URL bar")),
+            ("Ctrl+S", tk!("Save the request")),
+            ("Ctrl+L", tk!("Go to the URL bar")),
+            ("Ctrl+Shift+F", tk!("Format the body (JSON, XML or HTML)")),
+            ("Ctrl+Shift+C", tk!("Generate code for the request")),
+            (tk!("Ctrl+Space"), tk!("Suggestions in a GraphQL query")),
+            ("Ctrl+F", tk!("Search in the response")),
         ],
     ),
     (
-        "Pestañas",
+        tk!("Tabs"),
         &[
-            ("Ctrl+T", "Nueva pestaña"),
-            ("Ctrl+W", "Cerrar la pestaña"),
-            ("Ctrl+Shift+T", "Volver a abrir la última cerrada"),
-            ("Ctrl+Tab", "Pestaña siguiente"),
-            ("Ctrl+Shift+Tab", "Pestaña anterior"),
-            ("Clic del medio", "Cerrar una pestaña"),
+            ("Ctrl+T", tk!("New tab")),
+            ("Ctrl+W", tk!("Close the tab")),
+            ("Ctrl+Shift+T", tk!("Reopen the last closed tab")),
+            ("Ctrl+Tab", tk!("Next tab")),
+            ("Ctrl+Shift+Tab", tk!("Previous tab")),
+            (tk!("Middle click"), tk!("Close a tab")),
         ],
     ),
     (
-        "Colecciones",
+        tk!("Collections"),
         &[
-            ("Ctrl+K", "Buscar y abrir cualquier petición"),
-            ("Ctrl+Shift+K", "Filtrar la barra lateral"),
-            ("Enter", "Abrir el primer resultado"),
-            ("Doble clic", "Renombrar"),
-            ("Clic derecho", "Mover, duplicar o copiar cURL"),
+            ("Ctrl+K", tk!("Search and open any request")),
+            ("Ctrl+Shift+K", tk!("Filter the sidebar")),
+            ("Enter", tk!("Open the first result")),
+            (tk!("Double click"), tk!("Rename")),
+            (tk!("Right click"), tk!("Move, duplicate or copy cURL")),
         ],
     ),
     (
-        "General",
-        &[("Ctrl+,", "Ajustes"), ("Ctrl+/", "Esta ayuda")],
+        tk!("General"),
+        &[("Ctrl+,", tk!("Settings")), ("Ctrl+/", tk!("This help"))],
     ),
 ];
 
-/// Abre un aviso con Cancelar y un botón rojo que hace `f`.
+/// Opens an alert with Cancel and a red button that runs `f`.
 pub(crate) fn confirm_danger(
     view: WeakEntity<Reqster>,
     window: &mut Window,
@@ -83,7 +84,7 @@ pub(crate) fn confirm_danger(
             .description(description.clone())
             .ok_text(ok)
             .ok_variant(ButtonVariant::Danger)
-            .cancel_text("Cancelar")
+            .cancel_text(t!("Cancel"))
             .on_ok(move |_, w, cx| {
                 let _ = view.update(cx, |this, cx| f(this, w, cx));
                 true
@@ -91,14 +92,10 @@ pub(crate) fn confirm_danger(
     });
 }
 
-fn plural(n: usize, one: &str, many: &str) -> String {
-    if n == 1 { format!("1 {one}") } else { format!("{n} {many}") }
-}
-
 impl Reqster {
-    // ---------- cerrar pestañas ----------
+    // ---------- close tabs ----------
 
-    /// Cierra la pestaña; si tiene cambios sin guardar, pregunta antes.
+    /// Closes the tab; if it has unsaved changes, asks first.
     pub fn ask_close_tab(&mut self, ix: usize, window: &mut Window, cx: &mut Cx) {
         let Some(t) = self.tabs.get(ix) else { return };
         if !Reqster::tab_needs_save(t) {
@@ -112,22 +109,22 @@ impl Reqster {
         window.open_dialog(cx, move |d, _, cx| {
             let muted = cx.theme().muted_foreground;
             let (v1, v2) = (view.clone(), view.clone());
-            d.title(format!("¿Guardar los cambios de «{name}»?"))
+            d.title(t!("Save the changes to '{name}'?", name = name))
                 .w(px(460.))
                 .child(div().text_sm().text_color(muted).child(if saved {
-                    "Si la cerrás sin guardar, se pierde lo que cambiaste desde la última vez que la guardaste."
+                    t!("If you close it without saving, you lose what you changed since you last saved it.")
                 } else {
-                    "Esta petición no está en ninguna colección. Si la cerrás sin guardar, la podés recuperar con Ctrl+Shift+T mientras la app siga abierta."
+                    t!("This request is not in any collection. If you close it without saving, you can get it back with Ctrl+Shift+T while the app stays open.")
                 }))
                 .footer(
                     h_flex()
                         .w_full()
                         .gap_2()
-                        // Al revés en el código para que el foco empiece en Guardar.
+                        // Reversed in code so focus starts on Save.
                         .flex_row_reverse()
                         .child(
-                            crate::ui::boton("close-save")
-                                .label(if saved { "Guardar y cerrar" } else { "Guardar…" })
+                            crate::ui::btn("close-save")
+                                .label(if saved { t!("Save and close") } else { t!("Save…") })
                                 .primary()
                                 .on_click(move |_, w, cx| {
                                     w.close_dialog(cx);
@@ -143,11 +140,11 @@ impl Reqster {
                                     });
                                 }),
                         )
-                        .child(crate::ui::boton("close-cancel").label("Cancelar").on_click(|_, w, cx| w.close_dialog(cx)))
+                        .child(crate::ui::btn("close-cancel").label(t!("Cancel")).on_click(|_, w, cx| w.close_dialog(cx)))
                         .child(div().flex_1())
                         .child(
-                            crate::ui::boton("close-discard")
-                                .label("Cerrar sin guardar")
+                            crate::ui::btn("close-discard")
+                                .label(t!("Close without saving"))
                                 .danger()
                                 .ghost()
                                 .on_click(move |_, w, cx| {
@@ -163,7 +160,7 @@ impl Reqster {
         });
     }
 
-    /// Cierra varias pestañas; si alguna tiene cambios, pregunta una vez.
+    /// Closes several tabs; if any has changes, asks once.
     pub fn ask_close_tabs(&mut self, close: impl Fn(usize) -> bool, window: &mut Window, cx: &mut Cx) {
         let uids: Vec<Uuid> = self.tabs.iter().enumerate().filter(|(i, _)| close(*i)).map(|(_, t)| t.uid).collect();
         if uids.is_empty() {
@@ -178,30 +175,32 @@ impl Reqster {
             cx.entity().downgrade(),
             window,
             cx,
-            format!("{} sin guardar", plural(dirty, "pestaña tiene cambios", "pestañas tienen cambios")),
-            "Si las cerrás ahora, se pierden esos cambios. Con Ctrl+Shift+T podés volver a abrirlas mientras la app siga abierta.".into(),
-            "Cerrar igual",
+            if dirty == 1 { t!("1 tab has unsaved changes").to_string() } else { t!("{n} tabs have unsaved changes", n = dirty) },
+            t!("If you close them now, those changes are lost. With Ctrl+Shift+T you can reopen them while the app stays open.").into(),
+            t!("Close anyway"),
             move |this, w, cx| this.close_tabs(&uids, w, cx),
         );
     }
 
-    // ---------- borrar con confirmación ----------
+    // ---------- delete with confirmation ----------
 
     pub fn ask_delete_collection(&mut self, cid: Uuid, window: &mut Window, cx: &mut Cx) {
         let Some(c) = self.ws.collection(cid) else { return };
         let n = reqster_core::count_requests(&c.items);
         let desc = if n == 0 {
-            "La colección está vacía.".to_string()
+            t!("The collection is empty.").to_string()
+        } else if n == 1 {
+            t!("It is deleted with 1 request and all its folders.").to_string()
         } else {
-            format!("Se borra con {} y todas sus carpetas.", plural(n, "petición", "peticiones"))
+            t!("It is deleted with {n} requests and all its folders.", n = n)
         };
         confirm_danger(
             cx.entity().downgrade(),
             window,
             cx,
-            format!("¿Eliminar la colección «{}»?", c.name),
-            format!("{desc} Después podés deshacerlo con el botón Deshacer del aviso."),
-            "Eliminar",
+            t!("Delete the collection '{name}'?", name = c.name),
+            t!("{desc} You can undo it afterwards with the Undo button in the notice.", desc = desc),
+            t!("Delete"),
             move |this, w, cx| this.delete_collection(cid, w, cx),
         );
     }
@@ -210,17 +209,19 @@ impl Reqster {
         let Some(Item::Folder(f)) = self.ws.collection(cid).and_then(|c| c.find(fid)) else { return };
         let n = reqster_core::count_requests(&f.items);
         let desc = if n == 0 {
-            "La carpeta está vacía.".to_string()
+            t!("The folder is empty.").to_string()
+        } else if n == 1 {
+            t!("It is deleted with 1 request inside.").to_string()
         } else {
-            format!("Se borra con {} adentro.", plural(n, "petición", "peticiones"))
+            t!("It is deleted with {n} requests inside.", n = n)
         };
         confirm_danger(
             cx.entity().downgrade(),
             window,
             cx,
-            format!("¿Eliminar la carpeta «{}»?", f.name),
-            format!("{desc} Después podés deshacerlo con el botón Deshacer del aviso."),
-            "Eliminar",
+            t!("Delete the folder '{name}'?", name = f.name),
+            t!("{desc} You can undo it afterwards with the Undo button in the notice.", desc = desc),
+            t!("Delete"),
             move |this, w, cx| this.delete_item(cid, fid, w, cx),
         );
     }
@@ -231,9 +232,9 @@ impl Reqster {
             cx.entity().downgrade(),
             window,
             cx,
-            format!("¿Eliminar la petición «{}»?", it.name()),
-            "Si está abierta, la pestaña queda como petición suelta. Después podés deshacerlo con el botón Deshacer del aviso.".into(),
-            "Eliminar",
+            t!("Delete the request '{name}'?", name = it.name()),
+            t!("If it is open, the tab stays as a detached request. You can undo it afterwards with the Undo button in the notice.").into(),
+            t!("Delete"),
             move |this, w, cx| this.delete_item(cid, rid, w, cx),
         );
     }
@@ -245,34 +246,34 @@ impl Reqster {
             cx.entity().downgrade(),
             window,
             cx,
-            format!("¿Eliminar el entorno «{}»?", e.name),
-            format!("Se borran sus {n} variables. Si querés guardarlas, exportalo antes."),
-            "Eliminar",
+            t!("Delete the environment '{name}'?", name = e.name),
+            t!("Its {n} variables are deleted. If you want to keep them, export it first.", n = n),
+            t!("Delete"),
             move |this, _, cx| this.delete_env(id, cx),
         );
     }
 
-    // ---------- variables en uso ----------
+    // ---------- variables in use ----------
 
-    /// Dónde está definida una variable, con el orden de prioridad del envío.
+    /// Where a variable is defined, in the priority order used when sending.
     fn var_origin(&self, coll: Option<Uuid>, name: &str) -> Option<(String, String)> {
         let find = |kvs: &[KeyValue]| {
             kvs.iter()
                 .rev()
                 .find(|k| k.enabled && k.key == name)
-                .map(|k| if k.secret { "•••••• (secreta)".to_string() } else { k.value.clone() })
+                .map(|k| if k.secret { t!("•••••• (secret)").to_string() } else { k.value.clone() })
         };
         if let Some(env) = self.ws.active_env() {
             if let Some(v) = find(&env.variables) {
-                return Some((v, format!("Entorno «{}»", env.name)));
+                return Some((v, t!("Environment '{name}'", name = env.name)));
             }
         }
         if let Some(c) = coll.and_then(|id| self.ws.collection(id)) {
             if let Some(v) = find(&c.variables) {
-                return Some((v, format!("Colección «{}»", c.name)));
+                return Some((v, t!("Collection '{name}'", name = c.name)));
             }
         }
-        find(&self.ws.globals).map(|v| (v, "Globales".to_string()))
+        find(&self.ws.globals).map(|v| (v, t!("Globals").to_string()))
     }
 
     pub fn open_vars_dialog(&mut self, window: &mut Window, cx: &mut Cx) {
@@ -303,53 +304,53 @@ impl Reqster {
                     .border_color(border)
                     .child(div().w(px(150.)).flex_none().font_family(mono.clone()).truncate().child(name))
                     .child(match value {
-                        Some(v) if v.is_empty() => div().flex_1().min_w_0().text_color(muted).child("(vacía)"),
+                        Some(v) if v.is_empty() => div().flex_1().min_w_0().text_color(muted).child(t!("(empty)")),
                         Some(v) => div().flex_1().min_w_0().font_family(mono.clone()).truncate().child(v),
-                        None => div().flex_1().min_w_0().text_color(danger).child("sin valor"),
+                        None => div().flex_1().min_w_0().text_color(danger).child(t!("no value")),
                     })
                     .child(div().w(px(150.)).flex_none().text_xs().text_color(muted).truncate().child(origin))
             };
             let heading = |t: String| div().pt_3().pb_1().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(t);
 
-            let mut body = v_flex().child(heading("EN ESTA PETICIÓN".into()));
+            let mut body = v_flex().child(heading(t!("In this request").to_uppercase()));
             if used.is_empty() {
                 body = body.child(
-                    div().py_1().text_color(muted).child("No usa variables. Escribí {{nombre}} en la dirección, los encabezados o el cuerpo."),
+                    div().py_1().text_color(muted).child(t!("It uses no variables. Type {{name}} in the URL, the headers or the body.")),
                 );
             }
             for (n, o) in &used {
                 body = match o {
                     Some((v, origin)) => body.child(row(n.clone(), Some(v.clone()), origin.clone())),
-                    None => body.child(row(n.clone(), None, "Definila en un entorno".into())),
+                    None => body.child(row(n.clone(), None, t!("Define it in an environment").into())),
                 };
             }
             match &env {
                 Some((_, name, vars)) => {
-                    body = body.child(heading(format!("ENTORNO «{}»", name.to_uppercase())));
+                    body = body.child(heading(t!("Environment '{name}'", name = name).to_uppercase()));
                     if vars.iter().all(|k| k.key.is_empty()) {
-                        body = body.child(div().py_1().text_color(muted).child("Todavía no tiene variables."));
+                        body = body.child(div().py_1().text_color(muted).child(t!("It has no variables yet.")));
                     }
                     for k in vars.iter().filter(|k| !k.key.is_empty()) {
-                        body = body.child(row(k.key.clone(), Some(k.value.clone()), if k.enabled { String::new() } else { "desactivada".into() }));
+                        body = body.child(row(k.key.clone(), Some(k.value.clone()), if k.enabled { String::new() } else { t!("turned off").into() }));
                     }
                 }
                 None => {
                     body = body
-                        .child(heading("ENTORNO".into()))
-                        .child(div().py_1().text_color(muted).child("No hay un entorno activo. Elegí uno arriba a la derecha."));
+                        .child(heading(t!("Environment").to_uppercase()))
+                        .child(div().py_1().text_color(muted).child(t!("No environment is active. Pick one at the top right.")));
                 }
             }
             let globals_set: Vec<&KeyValue> = globals.iter().filter(|k| !k.key.is_empty()).collect();
             if !globals_set.is_empty() {
-                body = body.child(heading("GLOBALES".into()));
+                body = body.child(heading(t!("Globals").to_uppercase()));
                 for k in globals_set {
-                    body = body.child(row(k.key.clone(), Some(k.value.clone()), if k.enabled { String::new() } else { "desactivada".into() }));
+                    body = body.child(row(k.key.clone(), Some(k.value.clone()), if k.enabled { String::new() } else { t!("turned off").into() }));
                 }
             }
 
             let (v1, v2, v3) = (view.clone(), view.clone(), view.clone());
             let env_id = env.as_ref().map(|e| e.0);
-            d.title("Variables en uso")
+            d.title(t!("Variables in use"))
                 .w(px(640.))
                 .child(
                     div()
@@ -363,28 +364,28 @@ impl Reqster {
                         .w_full()
                         .gap_2()
                         .when_some(env_id, |f, id| {
-                            f.child(crate::ui::boton("vars-env").label("Editar entorno").primary().on_click(move |_, w, cx| {
+                            f.child(crate::ui::btn("vars-env").label(t!("Edit environment")).primary().on_click(move |_, w, cx| {
                                 w.close_dialog(cx);
                                 let _ = v1.update(cx, |this, cx| this.open_env_dialog(EnvTarget::Env(id), w, cx));
                             }))
                         })
                         .when_some(coll.zip(coll_name.clone()), |f, (cid, _)| {
-                            f.child(crate::ui::boton("vars-coll").label("Variables de la colección").on_click(move |_, w, cx| {
+                            f.child(crate::ui::btn("vars-coll").label(t!("Collection variables")).on_click(move |_, w, cx| {
                                 w.close_dialog(cx);
                                 let _ = v2.update(cx, |this, cx| this.open_env_dialog(EnvTarget::CollectionVars(cid), w, cx));
                             }))
                         })
-                        .child(crate::ui::boton("vars-globals").label("Globales").ghost().on_click(move |_, w, cx| {
+                        .child(crate::ui::btn("vars-globals").label(t!("Globals")).ghost().on_click(move |_, w, cx| {
                             w.close_dialog(cx);
                             let _ = v3.update(cx, |this, cx| this.open_env_dialog(EnvTarget::Globals, w, cx));
                         }))
                         .child(div().flex_1())
-                        .child(crate::ui::boton("vars-close").label("Cerrar").on_click(|_, w, cx| w.close_dialog(cx))),
+                        .child(crate::ui::btn("vars-close").label(t!("Close")).on_click(|_, w, cx| w.close_dialog(cx))),
                 )
         });
     }
 
-    // ---------- atajos ----------
+    // ---------- shortcuts ----------
 
     pub fn open_shortcuts_dialog(&mut self, window: &mut Window, cx: &mut Cx) {
         let mac = cfg!(target_os = "macos");
@@ -395,16 +396,17 @@ impl Reqster {
                 let mut col = v_flex().flex_1().min_w_0().gap_4();
                 for (group, items) in chunk {
                     let mut g = v_flex().gap_1p5().child(
-                        div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(group.to_uppercase()),
+                        div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(tr(*group).to_uppercase()),
                     );
                     for (keys, what) in items.iter() {
+                        let keys = tr(*keys);
                         let keys = if mac { keys.replace("Ctrl+", "⌘") } else { keys.to_string() };
                         g = g.child(
                             h_flex()
                                 .gap_3()
                                 .text_sm()
                                 .justify_between()
-                                .child(div().min_w_0().truncate().child(*what))
+                                .child(div().min_w_0().truncate().child(tr(*what)))
                                 .child(div().flex_none().child(Kbd::label(keys).outline())),
                         );
                     }
@@ -412,11 +414,11 @@ impl Reqster {
                 }
                 cols = cols.child(col);
             }
-            d.title("Atajos de teclado").w(px(760.)).child(cols).footer(
+            d.title(t!("Keyboard shortcuts")).w(px(760.)).child(cols).footer(
                 h_flex()
                     .w_full()
                     .justify_end()
-                    .child(crate::ui::boton("keys-close").label("Cerrar").primary().small().on_click(|_, w, cx| w.close_dialog(cx))),
+                    .child(crate::ui::btn("keys-close").label(t!("Close")).primary().small().on_click(|_, w, cx| w.close_dialog(cx))),
             )
         });
     }

@@ -1,8 +1,7 @@
-//! Scripts de petición con la API `pm`, corridos en un motor de
-//! JavaScript escrito en Rust (Boa). El script previo puede cambiar
-//! variables, la URL, el método y los encabezados; el de pruebas lee la
-//! respuesta, registra pruebas con `pm.test` y puede guardar valores en
-//! variables para encadenar peticiones.
+//! Request scripts with the `pm` API, run in a JavaScript engine written
+//! in Rust (Boa). The pre-request script can change variables, the URL, the
+//! method and the headers; the tests script reads the response, registers
+//! tests with `pm.test` and can save values in variables to chain requests.
 
 use boa_engine::{Context, Source};
 use serde::{Deserialize, Serialize};
@@ -13,18 +12,18 @@ use crate::model::{KeyValue, Request, Workspace};
 use crate::vars::VarScope;
 
 const PRELUDE: &str = include_str!("script_prelude.js");
-/// Corta bucles infinitos sin colgar la app.
+/// Stops infinite loops without hanging the app.
 const LOOP_LIMIT: u64 = 5_000_000;
 const RECURSION_LIMIT: usize = 400;
-/// Cuántas veces puede llamar un script a `pm.sendRequest`.
+/// How many times a script can call `pm.sendRequest`.
 const SEND_LIMIT: u32 = 50;
 
-/// Envía una petición hecha por `pm.sendRequest` y espera la respuesta.
-/// Lo arma [`execute`] con el cliente HTTP de la app.
+/// Sends a request made by `pm.sendRequest` and waits for the response.
+/// Built by [`execute`] with the app's HTTP client.
 pub type Sender = std::sync::Arc<dyn Fn(Request) -> Result<ResponseData, String> + Send + Sync>;
 
-/// Arma un [`Sender`] que usa el cliente dado. Las variables ya vienen
-/// reemplazadas desde el script, así que no se resuelven otra vez.
+/// Builds a [`Sender`] that uses the given client. Variables already come
+/// replaced from the script, so they are not resolved again.
 pub fn http_sender(client: &crate::http::HttpClient) -> Sender {
     let client = client.clone();
     std::sync::Arc::new(move |req: Request| {
@@ -38,7 +37,7 @@ pub fn http_sender(client: &crate::http::HttpClient) -> Sender {
     })
 }
 
-/// Espera un futuro desde código síncrono (el motor de scripts).
+/// Waits on a future from synchronous code (the script engine).
 fn block_on<F>(fut: F) -> F::Output
 where
     F: std::future::Future + Send,
@@ -50,7 +49,7 @@ where
             tokio::task::block_in_place(|| h.block_on(fut))
         }
         Ok(_) => {
-            // Runtime de un solo hilo: no se puede bloquear acá, se usa un hilo aparte.
+            // Single threaded runtime: cannot block here, so a separate thread is used.
             std::thread::scope(|sc| {
                 sc.spawn(|| {
                     tokio::runtime::Builder::new_current_thread()
@@ -60,7 +59,7 @@ where
                         .block_on(fut)
                 })
                 .join()
-                .expect("hilo de pm.sendRequest")
+                .expect("pm.sendRequest thread")
             })
         }
         Err(_) => tokio::runtime::Builder::new_current_thread()
@@ -71,7 +70,7 @@ where
     }
 }
 
-/// Lo que manda el script en `pm.sendRequest`, ya con variables reemplazadas.
+/// What the script sends in `pm.sendRequest`, with variables already replaced.
 #[derive(Deserialize)]
 struct SendSpec {
     url: String,
@@ -79,7 +78,7 @@ struct SendSpec {
     method: String,
     #[serde(default)]
     headers: Vec<(String, String)>,
-    /// "raw", "urlencoded" o vacío.
+    /// "raw", "urlencoded" or empty.
     #[serde(default)]
     mode: String,
     #[serde(default)]
@@ -102,7 +101,7 @@ fn spec_to_request(spec: SendSpec) -> Request {
         "raw" => {
             req.body.mode = crate::model::BodyMode::Raw;
             req.body.raw = spec.raw;
-            // Sin tipo declarado, se manda como texto (salvo que el script ponga Content-Type).
+            // With no declared type it is sent as text (unless the script sets Content-Type).
             req.body.raw_lang = crate::model::RawLang::Text;
         }
         "urlencoded" => {
@@ -121,10 +120,10 @@ fn register_sender(ctx: &mut Context, sender: Option<&Sender>) {
     let f = move |_: &JsValue, args: &[JsValue], ctx: &mut Context| -> boa_engine::JsResult<JsValue> {
         let reply = |v: serde_json::Value| Ok(JsValue::from(JsString::from(v.to_string().as_str())));
         let Some(sender) = &sender else {
-            return reply(json!({"err": "pm.sendRequest no está disponible acá"}));
+            return reply(json!({"err": crate::t!("pm.sendRequest is not available here")}));
         };
         if count.get() >= SEND_LIMIT {
-            return reply(json!({"err": format!("un script puede usar pm.sendRequest hasta {SEND_LIMIT} veces")}));
+            return reply(json!({"err": crate::t!("a script can use pm.sendRequest up to {n} times", n = SEND_LIMIT)}));
         }
         count.set(count.get() + 1);
         let text = args
@@ -135,40 +134,40 @@ fn register_sender(ctx: &mut Context, sender: Option<&Sender>) {
             .unwrap_or_default();
         let spec: SendSpec = match serde_json::from_str(&text) {
             Ok(s) => s,
-            Err(e) => return reply(json!({"err": format!("petición inválida: {e}")})),
+            Err(e) => return reply(json!({"err": crate::t!("invalid request: {e}", e = e)})),
         };
         if spec.url.trim().is_empty() {
-            return reply(json!({"err": "falta la URL"}));
+            return reply(json!({"err": crate::t!("the URL is missing")}));
         }
         match sender(spec_to_request(spec)) {
             Ok(resp) => reply(json!({"ok": response_json(&resp)})),
             Err(e) => reply(json!({"err": e})),
         }
     };
-    // SAFETY: el cierre no captura valores del recolector de basura de Boa
-    // (solo un Arc de Rust y un contador).
+    // SAFETY: the closure captures no values from Boa's garbage collector
+    // (only a Rust Arc and a counter).
     let native = unsafe { NativeFunction::from_closure(f) };
     let _ = ctx.register_global_callable(JsString::from("__sendNative"), 1, native);
 }
 
-/// Ámbito donde un script guardó o borró una variable.
+/// Scope where a script saved or removed a variable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum VarTarget {
     Globals,
     Collection,
     Environment,
-    /// `pm.variables.set`: vale solo durante esta ejecución.
+    /// `pm.variables.set`: only lasts for this run.
     Local,
 }
 
 impl VarTarget {
     pub fn label(self) -> &'static str {
         match self {
-            VarTarget::Globals => "globales",
-            VarTarget::Collection => "colección",
-            VarTarget::Environment => "entorno",
-            VarTarget::Local => "locales",
+            VarTarget::Globals => crate::t!("globals"),
+            VarTarget::Collection => crate::t!("collection"),
+            VarTarget::Environment => crate::t!("environment"),
+            VarTarget::Local => crate::t!("locals"),
         }
     }
 }
@@ -177,7 +176,7 @@ impl VarTarget {
 pub struct VarChange {
     pub scope: VarTarget,
     pub key: String,
-    /// `None` cuando se borró.
+    /// `None` when it was removed.
     pub value: Option<String>,
 }
 
@@ -203,15 +202,15 @@ struct HeaderOp {
     value: String,
 }
 
-/// Lo que dejó un script.
+/// What a script left behind.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ScriptRun {
     pub tests: Vec<TestResult>,
     pub changes: Vec<VarChange>,
     pub logs: Vec<LogLine>,
-    /// Error que cortó el script (de sintaxis o sin atrapar).
+    /// Error that stopped the script (syntax or uncaught).
     pub error: Option<String>,
-    /// El script previo pidió no enviar la petición.
+    /// The pre-request script asked not to send the request.
     pub skip: bool,
     url: Option<String>,
     method: Option<String>,
@@ -227,7 +226,7 @@ impl ScriptRun {
         self.tests.iter().filter(|t| !t.passed).count()
     }
 
-    /// Aplica a la petición los cambios del script previo.
+    /// Applies the pre-request script changes to the request.
     pub fn apply_to_request(&self, req: &mut Request) {
         if let Some(u) = &self.url {
             req.url = u.clone();
@@ -256,16 +255,16 @@ impl ScriptRun {
     }
 }
 
-/// Copia de las variables que ve un script. Se va actualizando con lo que
-/// guardan los scripts, así una ejecución de colección encadena valores.
+/// Copy of the variables a script sees. It is updated with what the scripts
+/// save, so a collection run chains values.
 #[derive(Clone, Debug, Default)]
 pub struct VarSnapshot {
     pub globals: Vec<KeyValue>,
     pub collection: Vec<KeyValue>,
-    /// `None` si no hay un entorno activo.
+    /// `None` if there is no active environment.
     pub environment: Option<Vec<KeyValue>>,
     pub environment_name: String,
-    /// Fila del archivo de datos de la iteración actual (`pm.iterationData`).
+    /// Row of the data file for the current iteration (`pm.iterationData`).
     pub data: Vec<(String, String)>,
     pub locals: Vec<(String, String)>,
 }
@@ -306,8 +305,8 @@ impl VarSnapshot {
         }
     }
 
-    /// Ámbito para resolver `{{var}}`: globales < colección < entorno <
-    /// datos de la iteración < locales.
+    /// Scope to resolve `{{var}}`: globals < collection < environment <
+    /// iteration data < locals.
     pub fn scope(&self) -> VarScope {
         let mut s = VarScope::new().layer(&self.globals).layer(&self.collection);
         if let Some(env) = &self.environment {
@@ -319,8 +318,8 @@ impl VarSnapshot {
         s
     }
 
-    /// Aplica los cambios. Devuelve avisos para mostrar (por ejemplo, si se
-    /// guardó en el entorno sin tener uno activo).
+    /// Applies the changes. Returns warnings to show (for example, when it
+    /// saved to the environment with no active environment).
     pub fn apply(&mut self, changes: &[VarChange]) -> Vec<String> {
         let mut warnings = Vec::new();
         for c in changes {
@@ -330,9 +329,9 @@ impl VarSnapshot {
                 VarTarget::Environment => match &mut self.environment {
                     Some(env) => set_kv(env, &c.key, c.value.as_deref()),
                     None => {
-                        let w = format!(
-                            "No hay un entorno activo, así que «{}» no se guardó en el entorno.",
-                            c.key
+                        let w = crate::t!(
+                            "There is no active environment, so '{key}' was not saved in the environment.",
+                            key = c.key
                         );
                         if !warnings.contains(&w) {
                             warnings.push(w);
@@ -351,8 +350,8 @@ impl VarSnapshot {
     }
 }
 
-/// Guarda en el espacio de trabajo los cambios de variables que dejó un
-/// script (las locales no se guardan). Devuelve cuántos se aplicaron.
+/// Saves in the workspace the variable changes a script left (locals are
+/// not saved). Returns how many were applied.
 pub fn apply_to_workspace(ws: &mut Workspace, collection: Option<uuid::Uuid>, changes: &[VarChange]) -> usize {
     let mut n = 0;
     for c in changes {
@@ -376,7 +375,7 @@ pub fn apply_to_workspace(ws: &mut Workspace, collection: Option<uuid::Uuid>, ch
     n
 }
 
-/// Datos de la petición que ve el script.
+/// Request data the script sees.
 fn request_json(req: &Request) -> serde_json::Value {
     let headers: Vec<(String, String)> = req
         .headers
@@ -447,12 +446,12 @@ fn js_error(ctx: &mut Context, e: boa_engine::JsError) -> String {
     }
 }
 
-/// Corre el script previo a la petición.
+/// Runs the pre-request script.
 pub fn run_pre_request(script: &str, req: &Request, vars: &VarSnapshot, iteration: usize) -> ScriptRun {
     run("pre", script, req, None, vars, iteration, None)
 }
 
-/// Como [`run_pre_request`], con `pm.sendRequest` disponible.
+/// Like [`run_pre_request`], with `pm.sendRequest` available.
 pub fn run_pre_request_with(
     script: &str,
     req: &Request,
@@ -463,12 +462,12 @@ pub fn run_pre_request_with(
     run("pre", script, req, None, vars, iteration, Some(sender))
 }
 
-/// Corre el script de pruebas con la respuesta recibida.
+/// Runs the tests script with the received response.
 pub fn run_tests(script: &str, req: &Request, resp: &ResponseData, vars: &VarSnapshot, iteration: usize) -> ScriptRun {
     run("test", script, req, Some(resp), vars, iteration, None)
 }
 
-/// Como [`run_tests`], con `pm.sendRequest` disponible.
+/// Like [`run_tests`], with `pm.sendRequest` available.
 pub fn run_tests_with(
     script: &str,
     req: &Request,
@@ -510,7 +509,7 @@ fn run(
     let header = format!("var __INPUT = {};\n", serde_json::to_string(&input.to_string()).expect("json"));
     let mut out = ScriptRun::default();
     if let Err(e) = ctx.eval(Source::from_bytes(&format!("{header}{PRELUDE}"))) {
-        out.error = Some(format!("Error interno de scripts: {}", js_error(&mut ctx, e)));
+        out.error = Some(crate::t!("Internal script error: {e}", e = js_error(&mut ctx, e)));
         return out;
     }
     let user_error = ctx
@@ -518,7 +517,7 @@ fn run(
         .and_then(|_| ctx.run_jobs())
         .err()
         .map(|e| js_error(&mut ctx, e));
-    // __finish no corre código del usuario salvo los getters de `tests`.
+    // __finish runs no user code except the getters of `tests`.
     ctx.runtime_limits_mut().set_loop_iteration_limit(u64::MAX);
     let finished = ctx
         .eval(Source::from_bytes("__finish()"))
@@ -526,7 +525,7 @@ fn run(
         .and_then(|v| {
             v.as_string()
                 .map(|s| s.to_std_string_escaped())
-                .ok_or_else(|| "sin resultado".to_string())
+                .ok_or_else(|| crate::t!("no result").to_string())
         });
     match finished.and_then(|s| serde_json::from_str::<RawOut>(&s).map_err(|e| e.to_string())) {
         Ok(raw) => {
@@ -553,7 +552,7 @@ fn run(
         }
         Err(e) => {
             if user_error.is_none() {
-                out.error = Some(format!("Error interno de scripts: {e}"));
+                out.error = Some(crate::t!("Internal script error: {e}", e = e));
             }
         }
     }
@@ -563,22 +562,22 @@ fn run(
     out
 }
 
-/// Un script corrido, con de dónde venía (colección, carpeta o petición).
+/// A script that ran, with where it came from (collection, folder or request).
 #[derive(Clone, Debug)]
 pub struct ScriptStep {
     pub source: String,
     pub run: ScriptRun,
 }
 
-/// Una petición HTTP completa: scripts previos, envío y pruebas.
+/// A full HTTP request: pre-request scripts, send and tests.
 #[derive(Clone, Debug)]
 pub struct Exchange {
-    /// La petición tal como se envió (después del script previo).
+    /// The request as it was sent (after the pre-request script).
     pub request: Request,
     pub pre: Vec<ScriptStep>,
     pub response: Result<ResponseData, String>,
     pub tests: Vec<ScriptStep>,
-    /// Cambios de variables para guardar (sin las locales), en orden.
+    /// Variable changes to save (without the locals), in order.
     pub changes: Vec<VarChange>,
     pub warnings: Vec<String>,
     pub skipped: bool,
@@ -597,7 +596,7 @@ impl Exchange {
         self.test_results().filter(|t| t.passed && !t.skipped).count()
     }
 
-    /// Pruebas que fallaron más scripts que se cortaron por un error.
+    /// Tests that failed plus scripts that stopped with an error.
     pub fn failed(&self) -> usize {
         self.test_results().filter(|t| !t.passed).count() + self.script_errors().count()
     }
@@ -623,9 +622,9 @@ fn record(vars: &mut VarSnapshot, run: &ScriptRun, changes: &mut Vec<VarChange>,
     changes.extend(run.changes.iter().filter(|c| c.scope != VarTarget::Local).cloned());
 }
 
-/// Envía una petición HTTP corriendo antes y después los scripts de la
-/// colección, de sus carpetas (`parents`, de afuera hacia adentro) y de la
-/// propia petición. `vars` queda con los valores que guardaron los scripts.
+/// Sends an HTTP request running the scripts of the collection, its folders
+/// (`parents`, from the outside in) and the request itself before and after.
+/// `vars` ends up with the values the scripts saved.
 pub async fn execute(
     client: &crate::http::HttpClient,
     req: &Request,
@@ -636,7 +635,7 @@ pub async fn execute(
 ) -> Exchange {
     let mut sources: Vec<(String, &crate::model::Scripts)> =
         parents.iter().map(|(n, s)| (n.clone(), s)).collect();
-    sources.push(("petición".to_string(), &req.scripts));
+    sources.push((crate::t!("request").to_string(), &req.scripts));
     let sender = http_sender(client);
 
     let mut ex = Exchange {
@@ -659,12 +658,12 @@ pub async fn execute(
         let skip = run.skip;
         ex.pre.push(ScriptStep { source: source.clone(), run });
         if let Some(e) = failed {
-            ex.response = Err(format!("No se envió: el script previo de la {source} falló ({e})"));
+            ex.response = Err(crate::t!("Not sent: the pre-request script of the {source} failed ({e})", source = source, e = e));
             return ex;
         }
         if skip {
             ex.skipped = true;
-            ex.response = Err("El script previo pidió saltear esta petición".into());
+            ex.response = Err(crate::t!("The pre-request script asked to skip this request").into());
             return ex;
         }
     }
@@ -685,17 +684,17 @@ pub async fn execute(
     ex
 }
 
-/// Lee un archivo de datos para iterar una colección: un arreglo JSON de
-/// objetos o un CSV con encabezados en la primera línea.
+/// Reads a data file to iterate a collection: a JSON array of objects or a
+/// CSV with headers on the first line.
 pub fn parse_iteration_data(text: &str) -> Result<Vec<Vec<(String, String)>>, String> {
     let t = text.trim_start_matches('\u{feff}').trim();
     if t.starts_with('[') {
-        let v: serde_json::Value = serde_json::from_str(t).map_err(|e| format!("JSON inválido: {e}"))?;
-        let rows = v.as_array().ok_or("se esperaba un arreglo de objetos")?;
+        let v: serde_json::Value = serde_json::from_str(t).map_err(|e| crate::t!("Invalid JSON: {e}", e = e))?;
+        let rows = v.as_array().ok_or(crate::t!("an array of objects was expected"))?;
         return rows
             .iter()
             .map(|r| {
-                let o = r.as_object().ok_or("cada elemento tiene que ser un objeto")?;
+                let o = r.as_object().ok_or(crate::t!("every element has to be an object"))?;
                 Ok(o.iter()
                     .map(|(k, v)| {
                         let s = match v {
@@ -710,14 +709,14 @@ pub fn parse_iteration_data(text: &str) -> Result<Vec<Vec<(String, String)>>, St
             .collect();
     }
     let mut lines = csv_records(t).into_iter();
-    let header = lines.next().ok_or("el archivo está vacío")?;
+    let header = lines.next().ok_or(crate::t!("the file is empty"))?;
     Ok(lines
         .filter(|r| !(r.len() == 1 && r[0].is_empty()))
         .map(|r| header.iter().cloned().zip(r.into_iter().chain(std::iter::repeat(String::new()))).collect())
         .collect())
 }
 
-/// CSV simple con comillas dobles (admite comas y saltos de línea dentro de comillas).
+/// Simple CSV with double quotes (allows commas and line breaks inside quotes).
 fn csv_records(text: &str) -> Vec<Vec<String>> {
     let mut out = Vec::new();
     let mut row = Vec::new();
@@ -783,20 +782,20 @@ mod tests {
     fn tests_pass_and_fail() {
         let req = Request::new(Method::Get, "{{base}}/users");
         let script = r#"
-            pm.test("estado 200", function () { pm.response.to.have.status(200); });
-            pm.test("tiene id", () => { pm.expect(pm.response.json()).to.have.property('id', 7); });
-            pm.test("nombre", () => { pm.expect(pm.response.json().name).to.eql('Ana'); });
-            pm.test("rápido", () => { pm.expect(pm.response.responseTime).to.be.below(500); });
+            pm.test("status 200", function () { pm.response.to.have.status(200); });
+            pm.test("has id", () => { pm.expect(pm.response.json()).to.have.property('id', 7); });
+            pm.test("name", () => { pm.expect(pm.response.json().name).to.eql('Ana'); });
+            pm.test("fast", () => { pm.expect(pm.response.responseTime).to.be.below(500); });
             pm.test("header", () => { pm.response.to.have.header('content-type'); });
-            pm.test("lista", () => { pm.expect([1, 2, 3]).to.include(2).and.have.lengthOf(3); });
-            pm.test("negación", () => { pm.expect('abc').to.not.equal('x'); });
+            pm.test("list", () => { pm.expect([1, 2, 3]).to.include(2).and.have.lengthOf(3); });
+            pm.test("negation", () => { pm.expect('abc').to.not.equal('x'); });
         "#;
         let r = run_tests(script, &req, &resp(200, r#"{"id":7,"name":"Luis"}"#), &snap(), 0);
         assert_eq!(r.error, None);
         assert_eq!(r.tests.len(), 7);
         assert_eq!(r.failed(), 1, "{:?}", r.tests);
         let bad = r.tests.iter().find(|t| !t.passed).unwrap();
-        assert_eq!(bad.name, "nombre");
+        assert_eq!(bad.name, "name");
         assert!(bad.error.as_deref().unwrap().contains("'Ana'"));
     }
 
@@ -807,11 +806,11 @@ mod tests {
             const data = pm.response.json();
             pm.environment.set("token", data.token);
             pm.collectionVariables.set("n", 3);
-            pm.globals.unset("viejo");
+            pm.globals.unset("old");
             console.log("token", data.token);
         "#;
         let mut vars = snap();
-        vars.globals.push(KeyValue::new("viejo", "1"));
+        vars.globals.push(KeyValue::new("old", "1"));
         let r = run_tests(script, &req, &resp(200, r#"{"token":"abc"}"#), &vars, 0);
         assert_eq!(r.error, None);
         assert_eq!(r.changes.len(), 3);
@@ -866,9 +865,9 @@ mod tests {
 
     #[test]
     fn iteration_data() {
-        let rows = parse_iteration_data("id,nombre\n1,\"Ana, la primera\"\n2,Luis\n").unwrap();
+        let rows = parse_iteration_data("id,name\n1,\"Ana, the first\"\n2,Luis\n").unwrap();
         assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0][1], ("nombre".to_string(), "Ana, la primera".to_string()));
+        assert_eq!(rows[0][1], ("name".to_string(), "Ana, the first".to_string()));
         let rows = parse_iteration_data(r#"[{"id": 1, "ok": true}]"#).unwrap();
         assert_eq!(rows[0], vec![("id".into(), "1".into()), ("ok".into(), "true".into())]);
 
@@ -902,8 +901,8 @@ mod tests {
         let seen2 = seen.clone();
         let sender: Sender = Arc::new(move |r: Request| {
             seen2.lock().unwrap().push(r.clone());
-            if r.url.contains("falla") {
-                Err("conexión rechazada".into())
+            if r.url.contains("fails") {
+                Err("connection refused".into())
             } else {
                 Ok(resp(201, r#"{"token":"t-9"}"#))
             }
@@ -912,16 +911,16 @@ mod tests {
         let script = r#"
             pm.sendRequest({
                 url: '{{base}}/login', method: 'post',
-                header: { 'X-Uno': '1' },
+                header: { 'X-One': '1' },
                 body: { mode: 'raw', raw: JSON.stringify({u: 'ana'}), options: { raw: { language: 'json' } } }
             }, function (err, res) {
                 pm.test('login', function () { pm.expect(err).to.eql(null); res.to.have.status(201); });
                 pm.environment.set('token', res.json().token);
             });
-            pm.sendRequest('{{base}}/falla', function (err, res) {
-                pm.test('error', function () { pm.expect(err.message).to.include('rechazada'); pm.expect(res).to.eql(null); });
+            pm.sendRequest('{{base}}/fails', function (err, res) {
+                pm.test('error', function () { pm.expect(err.message).to.include('refused'); pm.expect(res).to.eql(null); });
             });
-            pm.sendRequest('{{base}}/otra').then(function (res) { pm.variables.set('p', res.code); });
+            pm.sendRequest('{{base}}/other').then(function (res) { pm.variables.set('p', res.code); });
         "#;
         let r = run_pre_request_with(script, &req, &snap(), 0, &sender);
         assert_eq!(r.error, None, "{:?}", r.logs);
@@ -933,7 +932,7 @@ mod tests {
         assert_eq!(seen[0].url, "http://localhost/login");
         assert_eq!(seen[0].method, Method::Post);
         assert_eq!(seen[0].body.raw, r#"{"u":"ana"}"#);
-        assert!(seen[0].headers.iter().any(|h| h.key == "X-Uno" && h.value == "1"));
+        assert!(seen[0].headers.iter().any(|h| h.key == "X-One" && h.value == "1"));
         assert!(seen[0].headers.iter().any(|h| h.key == "Content-Type" && h.value == "application/json"));
     }
 
@@ -941,7 +940,7 @@ mod tests {
     fn send_request_without_sender_reports_error() {
         let req = Request::new(Method::Get, "http://x");
         let r = run_pre_request(
-            "pm.sendRequest('http://y', function (err) { pm.test('sin envío', function () { pm.expect(err).to.not.eql(null); }); });",
+            "pm.sendRequest('http://y', function (err) { pm.test('no sender', function () { pm.expect(err).to.not.eql(null); }); });",
             &req,
             &snap(),
             0,

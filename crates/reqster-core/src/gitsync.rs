@@ -1,33 +1,34 @@
-//! Sincroniza las colecciones, entornos y variables globales de un espacio
-//! con un repositorio Git, usando el `git` instalado (y sus credenciales:
-//! SSH o el gestor de credenciales del sistema).
+//! Syncs the collections, environments and global variables of a workspace
+//! with a Git repository, using the installed `git` (and its credentials:
+//! SSH or the system credential manager).
 //!
-//! En el repo cada colección y cada entorno es un archivo JSON propio, así
-//! los cambios de dos personas en colecciones distintas nunca chocan. Los
-//! valores de las variables secretas no se suben: quedan vacíos en el repo y
-//! cada equipo conserva los suyos.
+//! In the repo each collection and each environment is its own JSON file, so
+//! two people changing different collections never conflict. Values of
+//! secret variables are not pushed: they stay empty in the repo and each
+//! machine keeps its own.
 //!
-//! Para no pisar cambios ajenos, los cambios propios se guardan como un
-//! commit sobre el último estado sincronizado (la «base») y después se
-//! reacomodan encima de lo que haya en el repo, como haría `git pull --rebase`.
+//! To avoid overwriting other people's changes, local changes are saved as a
+//! commit on top of the last synced state (the "base") and then replayed on
+//! top of whatever is in the repo, like `git pull --rebase` would do.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use uuid::Uuid;
 
-use crate::espacios::GitSync;
+use crate::spaces::GitSync;
 use crate::model::{Collection, Environment, KeyValue, Workspace};
+use crate::t;
 
-/// Lo que se sincroniza de un espacio.
+/// What gets synced from a workspace.
 #[derive(Clone, Debug, PartialEq, Default)]
-pub struct Contenido {
+pub struct Content {
     pub collections: Vec<Collection>,
     pub environments: Vec<Environment>,
     pub globals: Vec<KeyValue>,
 }
 
-impl Contenido {
+impl Content {
     pub fn from_workspace(ws: &Workspace) -> Self {
         Self {
             collections: ws.collections.clone(),
@@ -37,44 +38,44 @@ impl Contenido {
     }
 }
 
-/// Qué hacer si los cambios propios chocan con los del repo.
+/// What to do if local changes conflict with the repo's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Preferir {
-    /// Mezclar y avisar si hay un choque.
-    Mezclar,
-    /// En un choque, quedarse con lo propio.
+pub enum Prefer {
+    /// Merge, and report a conflict if there is one.
+    Merge,
+    /// On a conflict, keep the local version.
     Local,
-    /// Descartar los cambios propios y traer lo del repo.
-    Remoto,
+    /// Discard local changes and take the repo's.
+    Remote,
 }
 
 #[derive(Debug)]
-pub struct Resultado {
-    /// Commit en el que quedó el espacio.
+pub struct Outcome {
+    /// Commit the workspace ended up at.
     pub head: String,
-    /// Contenido final, con los valores secretos locales restaurados.
-    pub contenido: Contenido,
-    /// Si se subieron cambios propios.
-    pub subido: bool,
-    /// Si llegaron cambios del repo.
-    pub recibido: bool,
+    /// Final content, with the local secret values restored.
+    pub content: Content,
+    /// Whether local changes were pushed.
+    pub uploaded: bool,
+    /// Whether changes came from the repo.
+    pub pulled: bool,
 }
 
 #[derive(Debug)]
 pub enum SyncError {
-    /// `git` no está instalado.
-    SinGit,
-    /// Los cambios propios y los del repo tocan lo mismo.
-    Choque(String),
-    Otro(String),
+    /// `git` is not installed.
+    NoGit,
+    /// Local changes and the repo's touch the same thing.
+    Conflict(String),
+    Other(String),
 }
 
 impl std::fmt::Display for SyncError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            SyncError::SinGit => write!(f, "No se encontró git en este equipo. Instalalo para sincronizar."),
-            SyncError::Choque(m) => write!(f, "Tus cambios chocan con los del repo en {m}."),
-            SyncError::Otro(m) => write!(f, "{m}"),
+            SyncError::NoGit => write!(f, "{}", t!("git was not found on this computer. Install it to sync.")),
+            SyncError::Conflict(m) => write!(f, "{}", t!("Your changes conflict with the repo's in {what}.", what = m)),
+            SyncError::Other(m) => write!(f, "{m}"),
         }
     }
 }
@@ -84,7 +85,7 @@ type R<T> = Result<T, SyncError>;
 fn git_cmd(dir: &Path) -> Command {
     let mut c = Command::new("git");
     c.arg("-C").arg(dir);
-    // Que nunca se quede esperando una contraseña escrita a mano.
+    // Never wait for a password typed by hand.
     c.env("GIT_TERMINAL_PROMPT", "0");
     if std::env::var_os("GIT_SSH_COMMAND").is_none() {
         c.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
@@ -96,9 +97,9 @@ fn git_cmd(dir: &Path) -> Command {
 fn run(dir: &Path, args: &[&str]) -> R<(bool, String)> {
     let out = git_cmd(dir).args(args).output().map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
-            SyncError::SinGit
+            SyncError::NoGit
         } else {
-            SyncError::Otro(format!("No se pudo ejecutar git: {e}"))
+            SyncError::Other(t!("Could not run git: {e}", e = e))
         }
     })?;
     let mut text = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -114,20 +115,20 @@ fn run(dir: &Path, args: &[&str]) -> R<(bool, String)> {
 fn ok(dir: &Path, args: &[&str]) -> R<String> {
     match run(dir, args)? {
         (true, out) => Ok(out),
-        (false, err) => Err(SyncError::Otro(explain(&err))),
+        (false, err) => Err(SyncError::Other(explain(&err))),
     }
 }
 
-/// Pasa los errores de git más comunes a palabras simples.
+/// Turns the most common git errors into plain words.
 fn explain(err: &str) -> String {
     let e = err.to_lowercase();
     let first = err.lines().last().unwrap_or(err).trim().to_string();
     if e.contains("could not read username") || e.contains("authentication failed") || e.contains("permission denied") {
-        "El repo pidió credenciales y no hay ninguna guardada. Configurá una clave SSH o el gestor de credenciales de git.".into()
+        t!("The repo asked for credentials and none are saved. Set up an SSH key or the git credential manager.").into()
     } else if e.contains("repository not found") || e.contains("does not appear to be a git repository") || e.contains("not found") {
-        "No se encontró el repo. Revisá la dirección y que tengas acceso.".into()
+        t!("The repo was not found. Check the address and that you have access.").into()
     } else if e.contains("could not resolve host") || e.contains("unable to access") {
-        format!("No se pudo conectar con el repo: {first}")
+        t!("Could not connect to the repo: {error}", error = first)
     } else {
         first
     }
@@ -148,12 +149,17 @@ fn with_identity<'a>(id: &'a [String], args: &[&'a str]) -> Vec<&'a str> {
     v
 }
 
-// ------------------------------------------------------------ archivos
+// ---------------------------------------------------------------- files
 
-const COLECCIONES: &str = "colecciones";
-const ENTORNOS: &str = "entornos";
-const GLOBALES: &str = "globales.json";
-const MANIFIESTO: &str = "reqster.json";
+const COLLECTIONS_DIR: &str = "collections";
+const ENVIRONMENTS_DIR: &str = "environments";
+const GLOBALS_FILE: &str = "globals.json";
+const MANIFEST_FILE: &str = "reqster.json";
+/// Names used by versions that wrote the repo with Spanish names. They are
+/// still read, and removed the next time the repo is written.
+const LEGACY_COLLECTIONS_DIR: &str = "colecciones";
+const LEGACY_ENVIRONMENTS_DIR: &str = "entornos";
+const LEGACY_GLOBALS_FILE: &str = "globales.json";
 
 fn blank_secrets(kvs: &mut [KeyValue]) {
     for k in kvs.iter_mut().filter(|k| k.secret) {
@@ -171,42 +177,48 @@ fn restore_secrets(kvs: &mut [KeyValue], local: Option<&[KeyValue]>) {
 }
 
 fn pretty<T: serde::Serialize>(v: &T) -> R<Vec<u8>> {
-    let mut s = serde_json::to_vec_pretty(v).map_err(|e| SyncError::Otro(e.to_string()))?;
+    let mut s = serde_json::to_vec_pretty(v).map_err(|e| SyncError::Other(e.to_string()))?;
     s.push(b'\n');
     Ok(s)
 }
 
 fn io(e: std::io::Error) -> SyncError {
-    SyncError::Otro(format!("No se pudo escribir en la copia local del repo: {e}"))
+    SyncError::Other(t!("Could not write to the local copy of the repo: {e}", e = e))
 }
 
-/// Escribe el contenido en la carpeta del repo, reemplazando lo anterior.
-fn write_files(dir: &Path, c: &Contenido) -> R<()> {
-    for sub in [COLECCIONES, ENTORNOS] {
+/// Writes the content to the repo folder, replacing what was there.
+fn write_files(dir: &Path, c: &Content) -> R<()> {
+    for sub in [COLLECTIONS_DIR, ENVIRONMENTS_DIR, LEGACY_COLLECTIONS_DIR, LEGACY_ENVIRONMENTS_DIR] {
         let p = dir.join(sub);
         if p.exists() {
             std::fs::remove_dir_all(&p).map_err(io)?;
         }
-        std::fs::create_dir_all(&p).map_err(io)?;
+    }
+    for sub in [COLLECTIONS_DIR, ENVIRONMENTS_DIR] {
+        std::fs::create_dir_all(dir.join(sub)).map_err(io)?;
+    }
+    let legacy_globals = dir.join(LEGACY_GLOBALS_FILE);
+    if legacy_globals.exists() {
+        std::fs::remove_file(&legacy_globals).map_err(io)?;
     }
     std::fs::write(
-        dir.join(MANIFIESTO),
-        b"{\n  \"app\": \"Reqster\",\n  \"formato\": 1\n}\n",
+        dir.join(MANIFEST_FILE),
+        b"{\n  \"app\": \"Reqster\",\n  \"format\": 1\n}\n",
     )
     .map_err(io)?;
     for col in &c.collections {
         let mut col = col.clone();
         blank_secrets(&mut col.variables);
-        std::fs::write(dir.join(COLECCIONES).join(format!("{}.json", col.id)), pretty(&col)?).map_err(io)?;
+        std::fs::write(dir.join(COLLECTIONS_DIR).join(format!("{}.json", col.id)), pretty(&col)?).map_err(io)?;
     }
     for env in &c.environments {
         let mut env = env.clone();
         blank_secrets(&mut env.variables);
-        std::fs::write(dir.join(ENTORNOS).join(format!("{}.json", env.id)), pretty(&env)?).map_err(io)?;
+        std::fs::write(dir.join(ENVIRONMENTS_DIR).join(format!("{}.json", env.id)), pretty(&env)?).map_err(io)?;
     }
     let mut globals = c.globals.clone();
     blank_secrets(&mut globals);
-    std::fs::write(dir.join(GLOBALES), pretty(&globals)?).map_err(io)?;
+    std::fs::write(dir.join(GLOBALS_FILE), pretty(&globals)?).map_err(io)?;
     Ok(())
 }
 
@@ -223,23 +235,21 @@ fn read_dir_json<T: serde::de::DeserializeOwned>(dir: &Path) -> R<Vec<T>> {
     for f in files {
         let text = std::fs::read_to_string(&f).map_err(io)?;
         let v = serde_json::from_str(&text).map_err(|e| {
-            SyncError::Otro(format!(
-                "El archivo {} del repo no es válido: {e}",
-                f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-            ))
+            SyncError::Other(t!("The repo file {file} is not valid: {e}", file = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), e = e))
         })?;
         out.push(v);
     }
     Ok(out)
 }
 
-/// Lee el contenido del repo, en el orden local cuando se puede, y con los
-/// valores secretos que había en este equipo.
-fn read_files(dir: &Path, local: &Contenido) -> R<Contenido> {
-    let mut collections: Vec<Collection> = read_dir_json(&dir.join(COLECCIONES))?;
-    let mut environments: Vec<Environment> = read_dir_json(&dir.join(ENTORNOS))?;
-    let mut globals: Vec<KeyValue> = match std::fs::read_to_string(dir.join(GLOBALES)) {
-        Ok(t) => serde_json::from_str(&t).map_err(|e| SyncError::Otro(format!("globales.json no es válido: {e}")))?,
+/// Reads the repo content, in the local order when possible, and with the
+/// secret values this machine had.
+fn read_files(dir: &Path, local: &Content) -> R<Content> {
+    let pick = |new: &str, old: &str| if !dir.join(new).exists() && dir.join(old).exists() { dir.join(old) } else { dir.join(new) };
+    let mut collections: Vec<Collection> = read_dir_json(&pick(COLLECTIONS_DIR, LEGACY_COLLECTIONS_DIR))?;
+    let mut environments: Vec<Environment> = read_dir_json(&pick(ENVIRONMENTS_DIR, LEGACY_ENVIRONMENTS_DIR))?;
+    let mut globals: Vec<KeyValue> = match std::fs::read_to_string(pick(GLOBALS_FILE, LEGACY_GLOBALS_FILE)) {
+        Ok(t) => serde_json::from_str(&t).map_err(|e| SyncError::Other(t!("globals.json is not valid: {e}", e = e)))?,
         Err(_) => Vec::new(),
     };
     for c in &mut collections {
@@ -255,12 +265,12 @@ fn read_files(dir: &Path, local: &Contenido) -> R<Contenido> {
     collections.sort_by(|a, b| pos_c(a.id).cmp(&pos_c(b.id)).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
     let pos_e = |id: Uuid| local.environments.iter().position(|e| e.id == id).unwrap_or(usize::MAX);
     environments.sort_by(|a, b| pos_e(a.id).cmp(&pos_e(b.id)).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
-    Ok(Contenido { collections, environments, globals })
+    Ok(Content { collections, environments, globals })
 }
 
-/// Primera vez con un repo que ya tiene datos: se queda con todo lo del repo
-/// y suma lo local que no está ahí.
-fn union(remote: Contenido, local: &Contenido) -> Contenido {
+/// First time with a repo that already has data: keeps everything from the
+/// repo and adds whatever local items are not there.
+fn union(remote: Content, local: &Content) -> Content {
     let mut out = remote;
     for c in &local.collections {
         if !out.collections.iter().any(|x| x.id == c.id) {
@@ -280,42 +290,42 @@ fn union(remote: Contenido, local: &Contenido) -> Contenido {
     out
 }
 
-/// Junta lo que llegó del repo con lo que hay ahora en el espacio. `antes`
-/// es lo que se mandó a sincronizar: si algo cambió en el espacio desde
-/// entonces, esa versión local se conserva y se sube la próxima vez.
-pub fn aplicar(actual: &Contenido, antes: &Contenido, nuevo: &Contenido) -> Contenido {
-    Contenido {
-        collections: merge_by_id(&actual.collections, &antes.collections, &nuevo.collections, |c| c.id),
-        environments: merge_by_id(&actual.environments, &antes.environments, &nuevo.environments, |e| e.id),
-        globals: if actual.globals == antes.globals { nuevo.globals.clone() } else { actual.globals.clone() },
+/// Combines what came from the repo with what the workspace has now. `base`
+/// is what was sent to sync: if something changed in the workspace since
+/// then, that local version is kept and pushed next time.
+pub fn apply_changes(actual: &Content, base: &Content, incoming: &Content) -> Content {
+    Content {
+        collections: merge_by_id(&actual.collections, &base.collections, &incoming.collections, |c| c.id),
+        environments: merge_by_id(&actual.environments, &base.environments, &incoming.environments, |e| e.id),
+        globals: if actual.globals == base.globals { incoming.globals.clone() } else { actual.globals.clone() },
     }
 }
 
-fn merge_by_id<T: Clone + PartialEq>(actual: &[T], antes: &[T], nuevo: &[T], id: impl Fn(&T) -> Uuid) -> Vec<T> {
+fn merge_by_id<T: Clone + PartialEq>(actual: &[T], base: &[T], incoming: &[T], id: impl Fn(&T) -> Uuid) -> Vec<T> {
     let find = |v: &[T], k: Uuid| v.iter().find(|x| id(x) == k).cloned();
     let mut out = Vec::new();
-    for n in nuevo {
+    for n in incoming {
         let k = id(n);
-        match (find(actual, k), find(antes, k)) {
-            // Sin tocar desde que se mandó: vale lo del repo.
+        match (find(actual, k), find(base, k)) {
+            // Untouched since it was sent: the repo's version wins.
             (Some(a), Some(b)) if a == b => out.push(n.clone()),
-            // Se editó mientras tanto: queda lo local.
+            // Edited in the meantime: the local version stays.
             (Some(a), _) => out.push(a),
-            // Se borró acá mientras tanto.
+            // Deleted here in the meantime.
             (None, Some(_)) => {}
-            // Nuevo en el repo.
+            // New in the repo.
             (None, None) => out.push(n.clone()),
         }
     }
     for a in actual {
         let k = id(a);
-        if nuevo.iter().any(|n| id(n) == k) {
+        if incoming.iter().any(|n| id(n) == k) {
             continue;
         }
-        match find(antes, k) {
-            // Se borró en el repo y acá no se tocó.
+        match find(base, k) {
+            // Deleted in the repo and not touched here.
             Some(b) if b == *a => {}
-            // Nuevo acá, o editado acá después.
+            // New here, or edited here afterwards.
             _ => out.push(a.clone()),
         }
     }
@@ -347,9 +357,9 @@ fn is_ancestor(dir: &Path, a: &str, b: &str) -> R<bool> {
     Ok(run(dir, &["merge-base", "--is-ancestor", a, b])?.0)
 }
 
-/// Deja el árbol de trabajo en `at` (o vacío si es None), sin rama.
+/// Leaves the working tree at `at` (or empty if None), with no branch.
 fn checkout(dir: &Path, at: Option<&str>) -> R<()> {
-    // Si quedó una reorganización a medias de otra vez, se descarta.
+    // If a rebase was left half done from an earlier run, it is discarded.
     if dir.join(".git").join("rebase-merge").exists() || dir.join(".git").join("rebase-apply").exists() {
         let _ = run(dir, &["rebase", "--abort"]);
     }
@@ -359,7 +369,7 @@ fn checkout(dir: &Path, at: Option<&str>) -> R<()> {
         }
         None => {
             if rev(dir, "HEAD")?.is_some() {
-                let tmp = format!("reqster-nuevo-{}", Uuid::new_v4().simple());
+                let tmp = format!("reqster-new-{}", Uuid::new_v4().simple());
                 ok(dir, &["checkout", "-q", "-f", "--orphan", &tmp])?;
                 let _ = run(dir, &["rm", "-rfq", "--cached", "."]);
             }
@@ -369,7 +379,7 @@ fn checkout(dir: &Path, at: Option<&str>) -> R<()> {
     Ok(())
 }
 
-/// Hace un commit con lo que haya cambiado. Devuelve si hubo cambios.
+/// Commits whatever changed. Returns whether there were changes.
 fn commit_all(dir: &Path, id: &[String], msg: &str) -> R<bool> {
     ok(dir, &["add", "-A"])?;
     let (same, _) = run(dir, &["diff", "--cached", "--quiet"])?;
@@ -381,40 +391,40 @@ fn commit_all(dir: &Path, id: &[String], msg: &str) -> R<bool> {
     Ok(true)
 }
 
-/// Archivos en conflicto, con el nombre de la colección o entorno si se puede.
+/// Conflicting files, with the name of the collection or environment when possible.
 fn conflict_names(dir: &Path) -> String {
     let (_, out) = run(dir, &["diff", "--name-only", "--diff-filter=U"]).unwrap_or((false, String::new()));
     let names: Vec<String> = out
         .lines()
         .map(|f| {
-            let what = if f.starts_with(COLECCIONES) {
-                "la colección"
-            } else if f.starts_with(ENTORNOS) {
-                "el entorno"
+            let what = if f.starts_with(COLLECTIONS_DIR) || f.starts_with(LEGACY_COLLECTIONS_DIR) {
+                t!("the collection")
+            } else if f.starts_with(ENVIRONMENTS_DIR) || f.starts_with(LEGACY_ENVIRONMENTS_DIR) {
+                t!("the environment")
             } else {
                 return f.to_string();
             };
-            // Se busca el nombre en la versión del repo.
+            // The name is looked up in the repo's version.
             let (_, text) = run(dir, &["show", &format!("REBASE_HEAD:{f}")]).unwrap_or((false, String::new()));
             let name = serde_json::from_str::<serde_json::Value>(&text)
                 .ok()
                 .and_then(|v| v.get("name").and_then(|n| n.as_str()).map(String::from))
                 .unwrap_or_else(|| f.to_string());
-            format!("{what} «{name}»")
+            format!("{what} \"{name}\"")
         })
         .collect();
     if names.is_empty() {
-        "los mismos archivos".into()
+        t!("the same files").into()
     } else {
         names.join(", ")
     }
 }
 
-/// Reacomoda HEAD encima de `onto`.
-fn rebase(dir: &Path, id: &[String], onto: &str, preferir: Preferir) -> R<()> {
+/// Replays HEAD on top of `onto`.
+fn rebase(dir: &Path, id: &[String], onto: &str, prefer: Prefer) -> R<()> {
     let mut args = vec!["rebase", "-q"];
-    if preferir == Preferir::Local {
-        // En un rebase, «theirs» son los commits que se reacomodan: los propios.
+    if prefer == Prefer::Local {
+        // In a rebase, "theirs" are the commits being replayed: the local ones.
         args.extend(["-X", "theirs"]);
     }
     args.push(onto);
@@ -424,15 +434,15 @@ fn rebase(dir: &Path, id: &[String], onto: &str, preferir: Preferir) -> R<()> {
     }
     let names = conflict_names(dir);
     let _ = run(dir, &["rebase", "--abort"]);
-    Err(SyncError::Choque(names))
+    Err(SyncError::Conflict(names))
 }
 
-/// Sincroniza el espacio con el repo. `local` es el contenido actual del
-/// espacio; `cfg.base`, el último commit sincronizado.
-pub fn sync(dir: &Path, cfg: &GitSync, local: &Contenido, preferir: Preferir, espacio: &str) -> R<Resultado> {
+/// Syncs the workspace with the repo. `local` is the workspace's current
+/// content; `cfg.base`, the last synced commit.
+pub fn sync(dir: &Path, cfg: &GitSync, local: &Content, prefer: Prefer, space_name: &str) -> R<Outcome> {
     let remote = cfg.remote.trim();
     if remote.is_empty() {
-        return Err(SyncError::Otro("Falta la dirección del repo.".into()));
+        return Err(SyncError::Other(t!("The repo address is missing.").into()));
     }
     let branch = if cfg.branch.trim().is_empty() { "main" } else { cfg.branch.trim() };
     ensure_repo(dir, remote)?;
@@ -444,26 +454,26 @@ pub fn sync(dir: &Path, cfg: &GitSync, local: &Contenido, preferir: Preferir, es
         Some(b) => rev(dir, b)?,
         None => None,
     };
-    let msg = format!("Reqster: cambios en «{espacio}»");
+    let msg = format!("Reqster: changes in \"{space_name}\"");
 
-    if preferir == Preferir::Remoto {
+    if prefer == Prefer::Remote {
         let Some(up) = &upstream else {
-            return Err(SyncError::Otro(format!("La rama {branch} todavía no existe en el repo.")));
+            return Err(SyncError::Other(t!("The branch {branch} does not exist in the repo yet.", branch = branch)));
         };
         checkout(dir, Some(up))?;
-        let contenido = read_files(dir, local)?;
+        let content = read_files(dir, local)?;
         let _ = run(dir, &["checkout", "-q", "-B", branch]);
-        return Ok(Resultado { head: up.clone(), contenido, subido: false, recibido: true });
+        return Ok(Outcome { head: up.clone(), content, uploaded: false, pulled: true });
     }
 
     let mut first_merge = None;
     match (&base, &upstream) {
         (Some(b), _) => checkout(dir, Some(b))?,
         (None, Some(up)) => {
-            // Primera vez con un repo que ya tiene datos.
+            // First time with a repo that already has data.
             checkout(dir, Some(up))?;
-            let remoto = read_files(dir, local)?;
-            first_merge = Some(union(remoto, local));
+            let remote = read_files(dir, local)?;
+            first_merge = Some(union(remote, local));
         }
         (None, None) => checkout(dir, None)?,
     }
@@ -471,13 +481,13 @@ pub fn sync(dir: &Path, cfg: &GitSync, local: &Contenido, preferir: Preferir, es
     write_files(dir, to_write)?;
     let committed = commit_all(dir, &id, &msg)?;
 
-    // Hasta dos intentos, por si alguien subió algo justo en el medio.
+    // Up to two attempts, in case someone pushed something right in between.
     let mut pushed = false;
-    for intento in 0..2 {
+    for attempt in 0..2 {
         let head = rev(dir, "HEAD")?.unwrap_or_default();
         if let Some(up) = &upstream {
             if !is_ancestor(dir, up, &head)? {
-                rebase(dir, &id, up, preferir)?;
+                rebase(dir, &id, up, prefer)?;
             }
         }
         let head = rev(dir, "HEAD")?.unwrap_or_default();
@@ -490,18 +500,18 @@ pub fn sync(dir: &Path, cfg: &GitSync, local: &Contenido, preferir: Preferir, es
             break;
         }
         let rejected = err.contains("rejected") || err.contains("fetch first") || err.contains("non-fast-forward");
-        if intento == 1 || !rejected {
-            return Err(SyncError::Otro(explain(&err)));
+        if attempt == 1 || !rejected {
+            return Err(SyncError::Other(explain(&err)));
         }
         ok(dir, &["fetch", "-q", "--prune", "origin"])?;
         upstream = rev(dir, &tracking)?;
     }
 
     let head = rev(dir, "HEAD")?.unwrap_or_default();
-    let contenido = read_files(dir, local)?;
-    let recibido = contenido != *local;
+    let content = read_files(dir, local)?;
+    let pulled = content != *local;
     let _ = run(dir, &["checkout", "-q", "-B", branch]);
-    Ok(Resultado { head, contenido, subido: pushed && (committed || first_merge.is_some()), recibido })
+    Ok(Outcome { head, content, uploaded: pushed && (committed || first_merge.is_some()), pulled })
 }
 
 #[cfg(test)]
@@ -520,14 +530,14 @@ mod tests {
     }
 
     fn bare() -> PathBuf {
-        let d = tmp("remoto");
+        let d = tmp("remote");
         let out = Command::new("git").args(["init", "-q", "--bare", "-b", "main"]).arg(&d).output().unwrap();
         assert!(out.status.success());
         d
     }
 
-    fn coleccion(nombre: &str, url: &str) -> Collection {
-        let mut c = Collection::new(nombre);
+    fn collection_with(name: &str, url: &str) -> Collection {
+        let mut c = Collection::new(name);
         c.items.push(Item::Request(Request { name: "R".into(), method: Method::Get, url: url.into(), ..Default::default() }));
         c
     }
@@ -544,61 +554,61 @@ mod tests {
         let remote = bare();
         let (a_dir, b_dir) = (tmp("a"), tmp("b"));
 
-        // A sube una colección y un entorno con una variable secreta.
-        let mut a = Contenido::default();
-        a.collections.push(coleccion("Usuarios", "http://x/users"));
+        // A pushes a collection and an environment with a secret variable.
+        let mut a = Content::default();
+        a.collections.push(collection_with("Users", "http://x/users"));
         let mut env = Environment::new("Prod");
-        env.variables.push(KeyValue { secret: true, ..KeyValue::new("token", "s3creto") });
+        env.variables.push(KeyValue { secret: true, ..KeyValue::new("token", "s3cret") });
         a.environments.push(env);
-        let ra = sync(&a_dir, &cfg(&remote, None), &a, Preferir::Mezclar, "Equipo").unwrap();
-        assert!(ra.subido);
+        let ra = sync(&a_dir, &cfg(&remote, None), &a, Prefer::Merge, "Team").unwrap();
+        assert!(ra.uploaded);
         let a_base = ra.head.clone();
-        // El secreto no se sube.
-        let subido = std::fs::read_to_string(a_dir.join(ENTORNOS).join(format!("{}.json", a.environments[0].id))).unwrap();
-        assert!(!subido.contains("s3creto"));
-        // Pero A lo conserva.
-        assert_eq!(ra.contenido.environments[0].variables[0].value, "s3creto");
+        // The secret is not pushed.
+        let uploaded = std::fs::read_to_string(a_dir.join(ENVIRONMENTS_DIR).join(format!("{}.json", a.environments[0].id))).unwrap();
+        assert!(!uploaded.contains("s3cret"));
+        // But A keeps it.
+        assert_eq!(ra.content.environments[0].variables[0].value, "s3cret");
 
-        // B tenía algo propio y se conecta: queda la unión.
-        let mut b = Contenido::default();
-        b.collections.push(coleccion("Pagos", "http://x/pay"));
-        let rb = sync(&b_dir, &cfg(&remote, None), &b, Preferir::Mezclar, "Equipo").unwrap();
-        assert_eq!(rb.contenido.collections.len(), 2);
-        assert!(rb.recibido);
-        let mut b = rb.contenido.clone();
+        // B had something of its own and connects: the union stays.
+        let mut b = Content::default();
+        b.collections.push(collection_with("Payments", "http://x/pay"));
+        let rb = sync(&b_dir, &cfg(&remote, None), &b, Prefer::Merge, "Team").unwrap();
+        assert_eq!(rb.content.collections.len(), 2);
+        assert!(rb.pulled);
+        let mut b = rb.content.clone();
         let b_base = rb.head.clone();
 
-        // A cambia «Usuarios» y B cambia «Pagos» al mismo tiempo.
-        let mut a2 = ra.contenido.clone();
-        a2.collections[0].name = "Usuarios v2".into();
-        b.collections.iter_mut().find(|c| c.name == "Pagos").unwrap().name = "Pagos v2".into();
-        let rb2 = sync(&b_dir, &cfg(&remote, Some(b_base)), &b, Preferir::Mezclar, "Equipo").unwrap();
-        assert!(rb2.subido);
-        let ra2 = sync(&a_dir, &cfg(&remote, Some(a_base)), &a2, Preferir::Mezclar, "Equipo").unwrap();
-        let names: Vec<&str> = ra2.contenido.collections.iter().map(|c| c.name.as_str()).collect();
-        assert!(names.contains(&"Usuarios v2"), "{names:?}");
-        assert!(names.contains(&"Pagos v2"), "{names:?}");
-        // El orden local se respeta: la de A primero.
-        assert_eq!(names[0], "Usuarios v2");
+        // A changes "Users" and B changes "Payments" at the same time.
+        let mut a2 = ra.content.clone();
+        a2.collections[0].name = "Users v2".into();
+        b.collections.iter_mut().find(|c| c.name == "Payments").unwrap().name = "Payments v2".into();
+        let rb2 = sync(&b_dir, &cfg(&remote, Some(b_base)), &b, Prefer::Merge, "Team").unwrap();
+        assert!(rb2.uploaded);
+        let ra2 = sync(&a_dir, &cfg(&remote, Some(a_base)), &a2, Prefer::Merge, "Team").unwrap();
+        let names: Vec<&str> = ra2.content.collections.iter().map(|c| c.name.as_str()).collect();
+        assert!(names.contains(&"Users v2"), "{names:?}");
+        assert!(names.contains(&"Payments v2"), "{names:?}");
+        // The local order is respected: A's comes first.
+        assert_eq!(names[0], "Users v2");
 
-        // Los dos cambian la misma colección: choque.
+        // Both change the same collection: conflict.
         let a_base = ra2.head.clone();
-        let rb3 = sync(&b_dir, &cfg(&remote, Some(rb2.head.clone())), &rb2.contenido, Preferir::Mezclar, "Equipo").unwrap();
-        let mut b3 = rb3.contenido.clone();
-        b3.collections.iter_mut().find(|c| c.name == "Usuarios v2").unwrap().name = "Usuarios B".into();
-        sync(&b_dir, &cfg(&remote, Some(rb3.head.clone())), &b3, Preferir::Mezclar, "Equipo").unwrap();
-        let mut a3 = ra2.contenido.clone();
-        a3.collections[0].name = "Usuarios A".into();
-        match sync(&a_dir, &cfg(&remote, Some(a_base.clone())), &a3, Preferir::Mezclar, "Equipo") {
-            Err(SyncError::Choque(m)) => assert!(m.contains("Usuarios"), "{m}"),
-            other => panic!("se esperaba un choque: {other:?}"),
+        let rb3 = sync(&b_dir, &cfg(&remote, Some(rb2.head.clone())), &rb2.content, Prefer::Merge, "Team").unwrap();
+        let mut b3 = rb3.content.clone();
+        b3.collections.iter_mut().find(|c| c.name == "Users v2").unwrap().name = "Users B".into();
+        sync(&b_dir, &cfg(&remote, Some(rb3.head.clone())), &b3, Prefer::Merge, "Team").unwrap();
+        let mut a3 = ra2.content.clone();
+        a3.collections[0].name = "Users A".into();
+        match sync(&a_dir, &cfg(&remote, Some(a_base.clone())), &a3, Prefer::Merge, "Team") {
+            Err(SyncError::Conflict(m)) => assert!(m.contains("Users"), "{m}"),
+            other => panic!("expected a conflict: {other:?}"),
         }
-        // Quedarse con lo propio.
-        let mine = sync(&a_dir, &cfg(&remote, Some(a_base.clone())), &a3, Preferir::Local, "Equipo").unwrap();
-        assert_eq!(mine.contenido.collections[0].name, "Usuarios A");
-        // Y del otro lado, traer lo del repo descarta lo local.
-        let theirs = sync(&b_dir, &cfg(&remote, None), &b3, Preferir::Remoto, "Equipo").unwrap();
-        assert!(theirs.contenido.collections.iter().any(|c| c.name == "Usuarios A"));
+        // Keep the local version.
+        let mine = sync(&a_dir, &cfg(&remote, Some(a_base.clone())), &a3, Prefer::Local, "Team").unwrap();
+        assert_eq!(mine.content.collections[0].name, "Users A");
+        // And on the other side, taking the repo's version discards the local one.
+        let theirs = sync(&b_dir, &cfg(&remote, None), &b3, Prefer::Remote, "Team").unwrap();
+        assert!(theirs.content.collections.iter().any(|c| c.name == "Users A"));
 
         for d in [remote, a_dir, b_dir] {
             let _ = std::fs::remove_dir_all(d);
@@ -607,24 +617,24 @@ mod tests {
 
     #[test]
     fn apply_keeps_edits_made_while_syncing() {
-        let a = coleccion("A", "http://a");
-        let b = coleccion("B", "http://b");
-        let antes = Contenido { collections: vec![a.clone(), b.clone()], ..Default::default() };
-        // En el repo: A cambió, B se borró y apareció C.
+        let a = collection_with("A", "http://a");
+        let b = collection_with("B", "http://b");
+        let base = Content { collections: vec![a.clone(), b.clone()], ..Default::default() };
+        // In the repo: A changed, B was deleted and C appeared.
         let mut a_repo = a.clone();
         a_repo.name = "A repo".into();
-        let c = coleccion("C", "http://c");
-        let nuevo = Contenido { collections: vec![a_repo.clone(), c.clone()], ..Default::default() };
-        // Mientras tanto, acá se editó B y se agregó D.
+        let c = collection_with("C", "http://c");
+        let incoming = Content { collections: vec![a_repo.clone(), c.clone()], ..Default::default() };
+        // Meanwhile, B was edited here and D was added.
         let mut b_local = b.clone();
         b_local.name = "B local".into();
-        let d = coleccion("D", "http://d");
-        let actual = Contenido { collections: vec![a.clone(), b_local.clone(), d.clone()], ..Default::default() };
-        let out = aplicar(&actual, &antes, &nuevo);
+        let d = collection_with("D", "http://d");
+        let actual = Content { collections: vec![a.clone(), b_local.clone(), d.clone()], ..Default::default() };
+        let out = apply_changes(&actual, &base, &incoming);
         let names: Vec<&str> = out.collections.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["A repo", "C", "B local", "D"]);
-        // Sin cambios locales, queda exactamente lo del repo.
-        assert_eq!(aplicar(&antes, &antes, &nuevo), nuevo);
+        // With no local changes, exactly the repo's version stays.
+        assert_eq!(apply_changes(&base, &base, &incoming), incoming);
     }
 
     #[test]
@@ -633,13 +643,13 @@ mod tests {
             return;
         }
         let remote = bare();
-        let dir = tmp("quieto");
-        let mut c = Contenido::default();
-        c.collections.push(coleccion("Una", "http://x"));
-        let r1 = sync(&dir, &cfg(&remote, None), &c, Preferir::Mezclar, "E").unwrap();
-        let r2 = sync(&dir, &cfg(&remote, Some(r1.head.clone())), &r1.contenido, Preferir::Mezclar, "E").unwrap();
-        assert!(!r2.subido);
-        assert!(!r2.recibido);
+        let dir = tmp("idle");
+        let mut c = Content::default();
+        c.collections.push(collection_with("One", "http://x"));
+        let r1 = sync(&dir, &cfg(&remote, None), &c, Prefer::Merge, "E").unwrap();
+        let r2 = sync(&dir, &cfg(&remote, Some(r1.head.clone())), &r1.content, Prefer::Merge, "E").unwrap();
+        assert!(!r2.uploaded);
+        assert!(!r2.pulled);
         assert_eq!(r1.head, r2.head);
         let _ = std::fs::remove_dir_all(remote);
         let _ = std::fs::remove_dir_all(dir);

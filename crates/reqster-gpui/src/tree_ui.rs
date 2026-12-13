@@ -1,6 +1,6 @@
-//! Árbol de colecciones de la barra lateral. Se arma una lista plana con lo
-//! que está a la vista y se dibujan solo las filas que entran en pantalla,
-//! así la app sigue ágil aunque haya miles de peticiones guardadas.
+//! Collections tree of the sidebar. A flat list of what is visible is built
+//! and only the rows that fit on screen are drawn, so the app stays quick
+//! even with thousands of saved requests.
 
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -14,7 +14,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use reqster_core::{DropPlace, Item, Method, Request, RequestKind, Workspace, count_requests, fold_text, request_matches};
+use reqster_core::{DropPlace, Item, Method, Request, RequestKind, Workspace, count_requests, fold_text, request_matches, t};
 use uuid::Uuid;
 
 use crate::app::*;
@@ -32,15 +32,15 @@ fn kind_badge(kind: RequestKind, method: Method) -> (&'static str, Hsla) {
     }
 }
 
-/// Lo que se arrastra en el árbol: una petición o una carpeta. También se
-/// dibuja como la etiqueta que sigue al puntero.
+/// What is dragged in the tree: a request or a folder. It is also drawn as
+/// the label that follows the pointer.
 #[derive(Clone)]
 pub struct DragTreeItem {
     pub cid: Uuid,
     pub id: Uuid,
     pub label: SharedString,
     pub badge: Option<(&'static str, Hsla)>,
-    /// Dónde se tomó la fila; la etiqueta se corre para no tapar el destino.
+    /// Where the row was grabbed; the label is offset so it does not cover the target.
     pub grab: Point<Pixels>,
 }
 
@@ -68,26 +68,26 @@ impl Render for DragTreeItem {
     }
 }
 
-/// Dónde caería lo arrastrado según la fila bajo el puntero.
+/// Where the dragged item would land, given the row under the pointer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DropHint {
     Before(Uuid),
     After(Uuid),
-    /// Dentro de una carpeta, o de la colección si es su id.
+    /// Inside a folder, or the collection if it is its id.
     Into(Uuid),
 }
 
-/// Alto fijo de cada fila del árbol.
+/// Fixed height of each tree row.
 const ROW_H: f32 = 30.;
 
 #[derive(Clone)]
 pub enum TreeRow {
     Coll { cid: Uuid, name: SharedString, count: usize, open: bool },
     Folder { cid: Uuid, fid: Uuid, name: SharedString, depth: usize, open: bool, scripts: bool },
-    /// El método y el tipo se guardan sin color: el color depende del tema y
-    /// se calcula al dibujar.
+    /// Method and kind are stored without color: color depends on the theme
+    /// and is worked out when drawing.
     Req { cid: Uuid, rid: Uuid, name: SharedString, method: Method, kind: RequestKind, depth: usize },
-    /// Colección sin nada adentro.
+    /// Collection with nothing inside.
     Empty,
 }
 
@@ -96,8 +96,8 @@ fn words_match(text: &str, q: &str) -> bool {
     q.split_whitespace().all(|w| t.contains(w))
 }
 
-/// Agrega las filas de `items` y devuelve cuántas peticiones quedaron.
-/// Con `q` filtra; sin `q` respeta las carpetas cerradas.
+/// Adds the rows of `items` and returns how many requests remained.
+/// With `q` it filters; without `q` it respects closed folders.
 fn walk(
     items: &[Item],
     cid: Uuid,
@@ -124,7 +124,7 @@ fn walk(
                 }
             }
             Item::Folder(f) => {
-                // Si la carpeta coincide por nombre se muestra completa.
+                // If the folder matches by name it is shown in full.
                 let q_kids = q.filter(|q| !words_match(&f.name, q));
                 let open = force_open || !collapsed.contains(&f.id);
                 let at = out.len();
@@ -155,7 +155,7 @@ fn walk(
     n
 }
 
-/// Filas visibles del árbol. `q` ya viene normalizado (puede ser vacío).
+/// Visible tree rows. `q` comes already normalized (it may be empty).
 pub fn tree_rows(ws: &Workspace, collapsed: &HashSet<Uuid>, q: &str) -> Vec<TreeRow> {
     let searching = !q.trim().is_empty();
     let mut out = Vec::new();
@@ -177,7 +177,7 @@ pub fn tree_rows(ws: &Workspace, collapsed: &HashSet<Uuid>, q: &str) -> Vec<Tree
     out
 }
 
-/// Carpetas que contienen la petición, de afuera hacia adentro.
+/// Folders that contain the request, from the outside in.
 fn folders_to(items: &[Item], rid: Uuid, out: &mut Vec<Uuid>) -> bool {
     for it in items {
         match it {
@@ -195,7 +195,7 @@ fn folders_to(items: &[Item], rid: Uuid, out: &mut Vec<Uuid>) -> bool {
     false
 }
 
-/// Últimas filas armadas, para no recorrer todo el árbol en cada cuadro.
+/// Last rows built, so the whole tree is not walked on every frame.
 #[derive(Default)]
 pub struct TreeCache {
     key: Option<(u64, String)>,
@@ -203,8 +203,8 @@ pub struct TreeCache {
 }
 
 impl Reqster {
-    /// Filas del árbol, armadas de nuevo solo si cambió algo guardado, qué
-    /// está abierto o el texto del filtro.
+    /// Tree rows, rebuilt only if something saved, what is open or the
+    /// filter text changed.
     pub(crate) fn cached_tree_rows(&self, q: &str) -> Rc<Vec<TreeRow>> {
         use std::hash::{Hash, Hasher};
         let mut ids: Vec<&Uuid> = self.collapsed.iter().collect();
@@ -220,8 +220,8 @@ impl Reqster {
         cache.rows.clone()
     }
 
-    /// Abre la colección y las carpetas de una petición y la deja a la vista
-    /// en el árbol.
+    /// Opens the collection and folders of a request and brings it into
+    /// view in the tree.
     pub(crate) fn reveal_in_tree(&mut self, cid: Uuid, rid: Uuid, cx: &App) {
         let mut path = Vec::new();
         if let Some(c) = self.ws.collection(cid) {
@@ -238,7 +238,7 @@ impl Reqster {
         }
     }
 
-    /// Suelta lo arrastrado según la última indicación del puntero.
+    /// Drops the dragged item where the pointer last pointed.
     pub(crate) fn drop_tree_item(&mut self, d: &DragTreeItem, to: Uuid, window: &mut Window, cx: &mut Context<Self>) {
         let place = match self.drop_hint.take() {
             Some(DropHint::Before(t)) => DropPlace::Before(t),
@@ -249,7 +249,7 @@ impl Reqster {
         };
         if !self.ws.move_item_to(d.cid, d.id, to, place) {
             if d.badge.is_none() && matches!(place, DropPlace::After(_) | DropPlace::Before(_) | DropPlace::Into(Some(_))) && d.cid == to {
-                // Soltar una carpeta sobre sí misma o adentro no hace nada.
+                // Dropping a folder on itself or inside it does nothing.
             }
             cx.notify();
             return;
@@ -299,7 +299,7 @@ impl Reqster {
         let accent = crate::palette::accent();
         let dragging = cx.has_active_drag();
         let hint = if dragging { self.drop_hint } else { None };
-        // Línea o recuadro que muestra dónde va a caer lo arrastrado.
+        // Line or box that shows where the dragged item will land.
         let marks = move |d: Stateful<Div>, me: Uuid| -> Stateful<Div> {
             match hint {
                 Some(DropHint::Before(t)) if t == me => {
@@ -352,25 +352,25 @@ impl Reqster {
                     .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).truncate().child(name))
                     .child(div().text_xs().text_color(muted).child(count.to_string()))
                     .child(
-                        crate::ui::boton(SharedString::from(format!("coll-menu-{cid}")))
+                        crate::ui::btn(SharedString::from(format!("coll-menu-{cid}")))
                             .icon(IconName::Ellipsis)
                             .ghost()
                             .xsmall()
-                            .tooltip("Más opciones")
+                            .tooltip(t!("More options"))
                             .dropdown_menu(move |menu, _, _| {
-                                menu.item(PopupMenuItem::new("Nueva petición").icon(IconName::Plus).on_click(act(&v, move |this, w, cx| this.add_request_to(cid, w, cx))))
-                                    .item(PopupMenuItem::new("Nueva carpeta…").icon(Lucide::FolderPlus).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::NewFolder(cid), w, cx))))
+                                menu.item(PopupMenuItem::new(t!("New request")).icon(IconName::Plus).on_click(act(&v, move |this, w, cx| this.add_request_to(cid, w, cx))))
+                                    .item(PopupMenuItem::new(t!("New folder…")).icon(Lucide::FolderPlus).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::NewFolder(cid), w, cx))))
                                     .separator()
-                                    .item(PopupMenuItem::new("Ejecutar colección…").icon(IconName::Play).on_click(act(&v, move |this, w, cx| this.open_run_setup_dialog(cid, w, cx))))
-                                    .item(PopupMenuItem::new("Autorización de la colección…").icon(Lucide::KeyRound).on_click(act(&v, move |this, w, cx| this.open_auth_dialog(cid, None, w, cx))))
-                                    .item(PopupMenuItem::new("Scripts de la colección…").icon(Lucide::CodeXml).on_click(act(&v, move |this, w, cx| this.open_scripts_dialog(cid, None, w, cx))))
-                                    .item(PopupMenuItem::new("Documentación…").icon(Lucide::BookOpenText).on_click(act(&v, move |this, w, cx| this.open_docs_dialog(cid, w, cx))))
-                                    .item(PopupMenuItem::new("Variables de la colección…").icon(Lucide::Variable).on_click(act(&v, move |this, w, cx| this.open_env_dialog(EnvTarget::CollectionVars(cid), w, cx))))
+                                    .item(PopupMenuItem::new(t!("Run collection…")).icon(IconName::Play).on_click(act(&v, move |this, w, cx| this.open_run_setup_dialog(cid, w, cx))))
+                                    .item(PopupMenuItem::new(t!("Collection authorization…")).icon(Lucide::KeyRound).on_click(act(&v, move |this, w, cx| this.open_auth_dialog(cid, None, w, cx))))
+                                    .item(PopupMenuItem::new(t!("Collection scripts…")).icon(Lucide::CodeXml).on_click(act(&v, move |this, w, cx| this.open_scripts_dialog(cid, None, w, cx))))
+                                    .item(PopupMenuItem::new(t!("Documentation…")).icon(Lucide::BookOpenText).on_click(act(&v, move |this, w, cx| this.open_docs_dialog(cid, w, cx))))
+                                    .item(PopupMenuItem::new(t!("Collection variables…")).icon(Lucide::Variable).on_click(act(&v, move |this, w, cx| this.open_env_dialog(EnvTarget::CollectionVars(cid), w, cx))))
                                     .separator()
-                                    .item(PopupMenuItem::new("Renombrar…").icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::Rename(cid), w, cx))))
-                                    .item(PopupMenuItem::new("Exportar colección…").icon(Lucide::Download).on_click(act(&v, move |this, w, cx| this.export_collection(cid, w, cx))))
+                                    .item(PopupMenuItem::new(t!("Rename…")).icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::Rename(cid), w, cx))))
+                                    .item(PopupMenuItem::new(t!("Export collection…")).icon(Lucide::Download).on_click(act(&v, move |this, w, cx| this.export_collection(cid, w, cx))))
                                     .separator()
-                                    .item(PopupMenuItem::new("Eliminar colección…").icon(Lucide::Trash).danger().on_click(act(&v, move |this, w, cx| this.ask_delete_collection(cid, w, cx))))
+                                    .item(PopupMenuItem::new(t!("Delete collection…")).icon(Lucide::Trash).danger().on_click(act(&v, move |this, w, cx| this.ask_delete_collection(cid, w, cx))))
                             }),
                     )
                     .into_any_element()
@@ -421,14 +421,14 @@ impl Reqster {
                     .when(scripts, |d| d.child(div().text_color(muted).child(Icon::new(Lucide::CodeXml).xsmall())))
                     .context_menu(move |menu, w, cx| {
                         let menu = menu
-                            .item(PopupMenuItem::new("Nueva petición").icon(IconName::Plus).on_click(act(&v, move |this, w, cx| this.add_request_to_folder(cid, fid, w, cx))))
-                            .item(PopupMenuItem::new("Autorización de la carpeta…").icon(Lucide::KeyRound).on_click(act(&v, move |this, w, cx| this.open_auth_dialog(cid, Some(fid), w, cx))))
-                            .item(PopupMenuItem::new("Scripts de la carpeta…").icon(Lucide::CodeXml).on_click(act(&v, move |this, w, cx| this.open_scripts_dialog(cid, Some(fid), w, cx))))
+                            .item(PopupMenuItem::new(t!("New request")).icon(IconName::Plus).on_click(act(&v, move |this, w, cx| this.add_request_to_folder(cid, fid, w, cx))))
+                            .item(PopupMenuItem::new(t!("Folder authorization…")).icon(Lucide::KeyRound).on_click(act(&v, move |this, w, cx| this.open_auth_dialog(cid, Some(fid), w, cx))))
+                            .item(PopupMenuItem::new(t!("Folder scripts…")).icon(Lucide::CodeXml).on_click(act(&v, move |this, w, cx| this.open_scripts_dialog(cid, Some(fid), w, cx))))
                             .separator()
-                            .item(PopupMenuItem::new("Renombrar…").icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::RenameFolder(cid, fid), w, cx))));
+                            .item(PopupMenuItem::new(t!("Rename…")).icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::RenameFolder(cid, fid), w, cx))));
                         let v2 = v.clone();
                         let tg = tg.clone();
-                        menu.submenu_with_icon(Some(Icon::new(Lucide::FolderInput)), "Mover a", w, cx, move |mut sub, _, _| {
+                        menu.submenu_with_icon(Some(Icon::new(Lucide::FolderInput)), t!("Move to"), w, cx, move |mut sub, _, _| {
                             for (to_c, to_f, label) in tg.iter().cloned() {
                                 if to_f == Some(fid) {
                                     continue;
@@ -438,7 +438,7 @@ impl Reqster {
                             sub
                         })
                         .separator()
-                        .item(PopupMenuItem::new("Eliminar carpeta…").icon(Lucide::Trash).danger().on_click(act(&v, move |this, w, cx| this.ask_delete_folder(cid, fid, w, cx))))
+                        .item(PopupMenuItem::new(t!("Delete folder…")).icon(Lucide::Trash).danger().on_click(act(&v, move |this, w, cx| this.ask_delete_folder(cid, fid, w, cx))))
                     })
                     .into_any_element()
             }
@@ -482,24 +482,24 @@ impl Reqster {
                     .child(div().flex_1().truncate().child(name))
                     .context_menu(move |menu, w, cx| {
                         let menu = menu
-                            .item(PopupMenuItem::new("Abrir").icon(Lucide::ExternalLink).on_click(act(&v, move |this, w, cx| {
+                            .item(PopupMenuItem::new(t!("Open")).icon(Lucide::ExternalLink).on_click(act(&v, move |this, w, cx| {
                                 if let Some(r) = this.saved_request(cid, rid) {
                                     this.open_request(r, Some(cid), w, cx);
                                 }
                             })))
-                            .item(PopupMenuItem::new("Renombrar…").icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::RenameItem(cid, rid), w, cx))))
-                            .item(PopupMenuItem::new("Duplicar").icon(Lucide::CopyPlus).on_click(act(&v, move |this, w, cx| this.duplicate_item(cid, rid, w, cx))))
-                            .item(PopupMenuItem::new("Copiar como cURL").icon(IconName::SquareTerminal).on_click(act(&v, move |this, w, cx| this.copy_curl_of(cid, rid, w, cx))));
+                            .item(PopupMenuItem::new(t!("Rename…")).icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::RenameItem(cid, rid), w, cx))))
+                            .item(PopupMenuItem::new(t!("Duplicate")).icon(Lucide::CopyPlus).on_click(act(&v, move |this, w, cx| this.duplicate_item(cid, rid, w, cx))))
+                            .item(PopupMenuItem::new(t!("Copy as cURL")).icon(IconName::SquareTerminal).on_click(act(&v, move |this, w, cx| this.copy_curl_of(cid, rid, w, cx))));
                         let v2 = v.clone();
                         let tg = tg.clone();
-                        menu.submenu_with_icon(Some(Icon::new(Lucide::FolderInput)), "Mover a", w, cx, move |mut sub, _, _| {
+                        menu.submenu_with_icon(Some(Icon::new(Lucide::FolderInput)), t!("Move to"), w, cx, move |mut sub, _, _| {
                             for (to_c, to_f, label) in tg.iter().cloned() {
                                 sub = sub.item(PopupMenuItem::new(label).on_click(act(&v2, move |this, w, cx| this.move_item(cid, rid, to_c, to_f, w, cx))));
                             }
                             sub
                         })
                         .separator()
-                        .item(PopupMenuItem::new("Eliminar…").icon(Lucide::Trash).danger().on_click(act(&v, move |this, w, cx| this.ask_delete_item(cid, rid, w, cx))))
+                        .item(PopupMenuItem::new(t!("Delete…")).icon(Lucide::Trash).danger().on_click(act(&v, move |this, w, cx| this.ask_delete_item(cid, rid, w, cx))))
                     })
                     .into_any_element()
             }
@@ -511,7 +511,7 @@ impl Reqster {
                 .pl(px(34.))
                 .text_xs()
                 .text_color(muted)
-                .child("Vacía")
+                .child(t!("Empty"))
                 .into_any_element(),
         }
     }
@@ -523,18 +523,18 @@ mod tests {
     use reqster_core::{Collection, Folder};
 
     fn ws() -> Workspace {
-        let mut c = Collection::new("Tienda");
-        let mut r = Request::new(Method::Get, "{{base}}/usuarios");
-        r.name = "Listar usuarios".into();
+        let mut c = Collection::new("Shop");
+        let mut r = Request::new(Method::Get, "{{base}}/users");
+        r.name = "List users".into();
         c.items.push(Item::Request(r));
-        let mut f = Folder::new("Pedidos");
-        for n in ["Ver pedido", "Cancelar"] {
-            let mut r = Request::new(Method::Get, "{{base}}/pedidos");
+        let mut f = Folder::new("Orders");
+        for n in ["View order", "Cancel"] {
+            let mut r = Request::new(Method::Get, "{{base}}/orders");
             r.name = n.into();
             f.items.push(Item::Request(r));
         }
         c.items.push(Item::Folder(f));
-        Workspace { collections: vec![c, Collection::new("Vacía")], ..Default::default() }
+        Workspace { collections: vec![c, Collection::new("Empty")], ..Default::default() }
     }
 
     fn shape(rows: &[TreeRow]) -> Vec<String> {
@@ -543,7 +543,7 @@ mod tests {
                 TreeRow::Coll { name, count, .. } => format!("C {name} {count}"),
                 TreeRow::Folder { name, .. } => format!("F {name}"),
                 TreeRow::Req { name, .. } => format!("R {name}"),
-                TreeRow::Empty => "vacía".into(),
+                TreeRow::Empty => "empty".into(),
             })
             .collect()
     }
@@ -552,15 +552,15 @@ mod tests {
     fn flattens_respecting_closed_folders_and_search() {
         let w = ws();
         let all = tree_rows(&w, &HashSet::new(), "");
-        assert_eq!(shape(&all), ["C Tienda 3", "R Listar usuarios", "F Pedidos", "R Ver pedido", "R Cancelar", "C Vacía 0", "vacía"]);
+        assert_eq!(shape(&all), ["C Shop 3", "R List users", "F Orders", "R View order", "R Cancel", "C Empty 0", "empty"]);
         let fid = w.collections[0].folders()[0].0;
         let closed = tree_rows(&w, &HashSet::from([fid]), "");
-        assert_eq!(shape(&closed)[..3], ["C Tienda 3", "R Listar usuarios", "F Pedidos"]);
+        assert_eq!(shape(&closed)[..3], ["C Shop 3", "R List users", "F Orders"]);
         assert_eq!(closed.len(), 5);
-        // Buscando, las carpetas se abren y solo queda lo que coincide.
-        assert_eq!(shape(&tree_rows(&w, &HashSet::from([fid]), "cancel")), ["C Tienda 1", "F Pedidos", "R Cancelar"]);
-        // Si coincide la carpeta, se ve completa.
-        assert_eq!(shape(&tree_rows(&w, &HashSet::new(), "pedidos")), ["C Tienda 2", "F Pedidos", "R Ver pedido", "R Cancelar"]);
-        assert!(tree_rows(&w, &HashSet::new(), "nada").is_empty());
+        // While searching, folders open and only matches remain.
+        assert_eq!(shape(&tree_rows(&w, &HashSet::from([fid]), "cancel")), ["C Shop 1", "F Orders", "R Cancel"]);
+        // If the folder matches, it shows in full.
+        assert_eq!(shape(&tree_rows(&w, &HashSet::new(), "orders")), ["C Shop 2", "F Orders", "R View order", "R Cancel"]);
+        assert!(tree_rows(&w, &HashSet::new(), "nothing").is_empty());
     }
 }

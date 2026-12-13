@@ -1,12 +1,12 @@
-//! Generadores para wget, axios, http.client, PHP, Java, C#, Kotlin,
-//! Swift y Ruby. Usan la petición ya resuelta de [`super::Flat`].
+//! Generators for wget, axios, http.client, PHP, Java, C#, Kotlin, Swift
+//! and Ruby. They use the already resolved request from [`super::Flat`].
 
 use super::{dq, dq_js, is_json_ct, sh, urlencode, Flat, Part, Payload};
 
-/// Separador fijo para armar multipart a mano.
+/// Fixed boundary for building multipart bodies by hand.
 const BOUNDARY: &str = "ReqsterFormBoundary7MA4YWxk";
 
-/// Tramo de un multipart armado a mano: texto o el contenido de un archivo.
+/// Piece of a hand-built multipart body: text or the contents of a file.
 enum Seg {
     Text(String),
     File(String),
@@ -45,12 +45,12 @@ fn content_type(f: &Flat) -> Option<String> {
     f.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-type")).map(|(_, v)| v.clone())
 }
 
-/// Encabezados sin Content-Type (para lenguajes que lo ponen en el cuerpo).
+/// Headers without Content-Type (for languages that set it on the body).
 fn headers_no_ct(f: &Flat) -> Vec<&(String, String)> {
     f.headers.iter().filter(|(k, _)| !k.eq_ignore_ascii_case("content-type")).collect()
 }
 
-/// Encabezados, sin Content-Type cuando el cuerpo es multipart.
+/// Headers, without Content-Type when the body is multipart.
 fn headers_for(f: &Flat) -> Vec<&(String, String)> {
     let multipart = matches!(f.body, Payload::Multipart(_));
     f.headers.iter().filter(|(k, _)| !(multipart && k.eq_ignore_ascii_case("content-type"))).collect()
@@ -64,8 +64,8 @@ fn json_value(f: &Flat, t: &str) -> Option<serde_json::Value> {
     }
 }
 
-// Cuerpos de varias líneas: cada lenguaje tiene su forma de escribirlos
-// sin llenarlos de \n, así el JSON se lee igual que en el editor.
+// Multi-line bodies: each language has its own way of writing them
+// without filling them with \n, so the JSON reads the same as in the editor.
 
 fn java_body(t: &str) -> String {
     if !t.contains('\n') {
@@ -123,7 +123,7 @@ pub(super) fn wget(f: &Flat) -> String {
             parts.push(format!("--body-data {}", sh(&form_string(kv))));
         }
         Payload::Multipart(_) => {
-            pre.push_str("# wget no arma cuerpos multipart/form-data: usá la versión de cURL.\n");
+            pre.push_str("# wget does not build multipart/form-data bodies: use the cURL version.\n");
         }
         Payload::File(path) => parts.push(format!("--body-file {}", sh(path))),
     }
@@ -329,7 +329,7 @@ fn java_str(s: &str) -> String {
             '\n' => o.push_str("\\n"),
             '\r' => o.push_str("\\r"),
             '\t' => o.push_str("\\t"),
-            // \uXXXX se procesa antes de compilar: un \u000a rompería la línea.
+            // \uXXXX is processed before compiling: a \u000a would break the line.
             c if (c as u32) < 0x20 => o.push_str(&format!("\\{:03o}", c as u32)),
             c => o.push(c),
         }
@@ -338,7 +338,7 @@ fn java_str(s: &str) -> String {
     o
 }
 
-/// Encabezados que el HttpClient de Java no deja poner.
+/// Headers that Java's HttpClient does not allow setting.
 fn java_restricted(k: &str) -> bool {
     ["host", "content-length", "connection", "expect", "upgrade"].contains(&k.to_ascii_lowercase().as_str())
 }

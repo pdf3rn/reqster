@@ -1,9 +1,9 @@
-//! Separar y unir la query string de una URL tal como la escribe el usuario
-//! (sin decodificar, para que `{{variables}}` y valores sigan intactos).
+//! Splits and joins the query string of a URL as the user types it (without
+//! decoding, so `{{variables}}` and values stay intact).
 
 use crate::model::KeyValue;
 
-/// Devuelve (url sin query, params). El fragmento `#...` queda en la base.
+/// Returns (url without query, params). The `#...` fragment stays in the base.
 pub fn split_query(url: &str) -> (String, Vec<KeyValue>) {
     let (no_frag, frag) = match url.find('#') {
         Some(i) => (&url[..i], &url[i..]),
@@ -27,7 +27,7 @@ pub fn split_query(url: &str) -> (String, Vec<KeyValue>) {
     }
 }
 
-/// Une la base con los params activos.
+/// Joins the base with the enabled params.
 pub fn join_query(base: &str, params: &[KeyValue]) -> String {
     let (no_frag, frag) = match base.find('#') {
         Some(i) => (&base[..i], &base[i..]),
@@ -51,7 +51,7 @@ pub fn join_query(base: &str, params: &[KeyValue]) -> String {
     }
 }
 
-/// Fin del tramo de ruta: antes de la query o del fragmento.
+/// End of the path part: before the query or the fragment.
 fn path_end(url: &str) -> usize {
     url.find(['?', '#']).unwrap_or(url.len())
 }
@@ -60,7 +60,7 @@ fn is_var_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_' || c == '-'
 }
 
-/// Posiciones de las variables de ruta (`/:id`): (inicio del `:`, fin, nombre).
+/// Positions of the path variables (`/:id`): (start of the `:`, end, name).
 fn path_var_spans(url: &str) -> Vec<(usize, usize, String)> {
     let end = path_end(url);
     let path = &url[..end];
@@ -72,7 +72,7 @@ fn path_var_spans(url: &str) -> Vec<(usize, usize, String)> {
             let start = i + 1;
             let name: String = path[start + 1..].chars().take_while(|c| is_var_char(*c)).collect();
             let stop = start + 1 + name.len();
-            // Solo si el nombre ocupa el tramo entero (o lo sigue una extensión).
+            // Only if the name fills the whole segment (or an extension follows it).
             let next = path[stop..].chars().next();
             if !name.is_empty() && matches!(next, None | Some('/') | Some('.') | Some(';')) {
                 out.push((start, stop, name));
@@ -85,7 +85,7 @@ fn path_var_spans(url: &str) -> Vec<(usize, usize, String)> {
     out
 }
 
-/// Nombres de las variables de ruta en orden, sin repetir.
+/// Names of the path variables in order, without repeats.
 pub fn path_var_names(url: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for (_, _, n) in path_var_spans(url) {
@@ -96,8 +96,8 @@ pub fn path_var_names(url: &str) -> Vec<String> {
     names
 }
 
-/// Reemplaza cada `/:nombre` por su valor. Las que no tienen valor quedan
-/// como están, igual que hace el servidor al recibir la ruta tal cual.
+/// Replaces each `/:name` with its value. Those with no value stay as they
+/// are, like the server does when it receives the path as is.
 pub fn apply_path_vars(url: &str, vars: &[KeyValue]) -> String {
     let spans = path_var_spans(url);
     if spans.is_empty() {
@@ -145,7 +145,7 @@ mod tests {
         assert!(path_var_names("http://[::1]:80/a:b/c").is_empty());
         let vars = vec![KeyValue::new("id", "42"), KeyValue::new("post_id", "{{p}}")];
         assert_eq!(apply_path_vars(url, &vars), "{{base}}/users/42/posts/{{p}}.json?x=:no#:tampoco");
-        // Sin valor, queda como está.
+        // With no value, it stays as it is.
         assert_eq!(apply_path_vars("/a/:id/:otra", &vars[..1]), "/a/42/:otra");
     }
 }

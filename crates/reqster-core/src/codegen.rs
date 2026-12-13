@@ -1,14 +1,14 @@
-//! Genera código para repetir una petición HTTP desde otros lenguajes y
-//! herramientas. Las `{{variables}}` se reemplazan con el ámbito dado.
+//! Generates code that repeats an HTTP request from other languages and
+//! tools. `{{variables}}` are replaced using the given scope.
 
 use crate::curl;
 use crate::model::{ApiKeyLocation, Auth, BodyMode, FormFieldKind, Request};
 use crate::vars::VarScope;
 use base64::Engine;
 
-mod mas;
+mod more;
 
-/// Lenguajes disponibles.
+/// Available languages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lang {
     Curl,
@@ -70,7 +70,7 @@ impl Lang {
         }
     }
 
-    /// Nombre corto para la terminal (`--lang`).
+    /// Short name for the terminal (`--lang`).
     pub fn id(self) -> &'static str {
         match self {
             Lang::Curl => "curl",
@@ -97,7 +97,7 @@ impl Lang {
         Lang::ALL.into_iter().find(|l| l.id() == s || l.label().to_ascii_lowercase() == s)
     }
 
-    /// Extensión sugerida al guardar el código en un archivo.
+    /// Suggested extension when saving the code to a file.
     pub fn extension(self) -> &'static str {
         match self {
             Lang::Curl | Lang::Httpie | Lang::Wget => "sh",
@@ -115,7 +115,7 @@ impl Lang {
         }
     }
 
-    /// Lenguaje para el resaltado del editor.
+    /// Language for editor highlighting.
     pub fn highlight(self) -> &'static str {
         match self {
             Lang::Curl | Lang::Httpie | Lang::Wget | Lang::PowerShell => "bash",
@@ -133,7 +133,7 @@ impl Lang {
     }
 }
 
-/// Cuerpo ya resuelto.
+/// Body already resolved.
 #[derive(Debug, Clone, PartialEq)]
 enum Payload {
     None,
@@ -149,8 +149,8 @@ enum Part {
     File(String),
 }
 
-/// Petición normalizada: método, URL final, encabezados (con la
-/// autenticación ya puesta) y cuerpo.
+/// Normalized request: method, final URL, headers (with authentication
+/// already applied) and body.
 #[derive(Debug, Clone)]
 struct Flat {
     method: String,
@@ -186,8 +186,8 @@ fn flatten(req: &Request, auth: &Auth, scope: &VarScope) -> Flat {
                 urlencode(&scope.resolve(value))
             );
         }
-        // OAuth 2.0: el token actual va como encabezado (si todavía no hay
-        // uno, queda el lugar marcado).
+        // OAuth 2.0: the current token goes in a header (if there is none
+        // yet, the slot is left marked).
         Auth::OAuth2(o) => {
             let r = crate::oauth2::resolved(o, scope);
             let token = crate::oauth2::usable_token(&r).unwrap_or_else(|| "<token>".into());
@@ -243,7 +243,7 @@ fn urlencode(s: &str) -> String {
     url::form_urlencoded::byte_serialize(s.as_bytes()).collect()
 }
 
-/// Cadena entre comillas dobles con escapes al estilo C/JS/Go/Rust/Python.
+/// Double-quoted string with C/JS/Go/Rust/Python style escapes.
 fn dq(s: &str) -> String {
     let mut o = String::with_capacity(s.len() + 2);
     o.push('"');
@@ -262,7 +262,7 @@ fn dq(s: &str) -> String {
     o
 }
 
-/// Como [`dq`] pero con `\u00XX` para controles (JS y Python).
+/// Like [`dq`] but with `\u00XX` for control characters (JS and Python).
 fn dq_js(s: &str) -> String {
     let mut o = String::with_capacity(s.len() + 2);
     o.push('"');
@@ -281,7 +281,7 @@ fn dq_js(s: &str) -> String {
     o
 }
 
-/// Literal de cadena Go: crudo con acentos graves si se puede.
+/// Go string literal: raw with backticks when possible.
 fn go_str(s: &str) -> String {
     if s.contains('\n') && !s.contains('`') {
         format!("`{s}`")
@@ -303,7 +303,7 @@ fn go_str(s: &str) -> String {
     }
 }
 
-/// Literal de cadena Rust: crudo (r#"..."#) si tiene saltos o comillas.
+/// Rust string literal: raw (r#"..."#) when it has line breaks or quotes.
 fn rust_str(s: &str) -> String {
     if s.contains('\n') || s.contains('"') || s.contains('\\') {
         let mut hashes = 1;
@@ -317,7 +317,7 @@ fn rust_str(s: &str) -> String {
     }
 }
 
-/// Comillas simples de shell POSIX.
+/// POSIX shell single quotes.
 fn sh(s: &str) -> String {
     if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:@=,+%".contains(c)) {
         return s.to_string();
@@ -325,12 +325,12 @@ fn sh(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
-/// Comillas simples de PowerShell.
+/// PowerShell single quotes.
 fn ps(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
 }
 
-/// Genera el código de la petición en el lenguaje pedido.
+/// Generates the request code in the requested language.
 pub fn generate(lang: Lang, req: &Request, auth: &Auth, scope: &VarScope) -> String {
     if lang == Lang::Curl {
         return curl::to_curl(req, auth, scope);
@@ -344,15 +344,15 @@ pub fn generate(lang: Lang, req: &Request, auth: &Auth, scope: &VarScope) -> Str
         Lang::RustReqwest => rust(&f),
         Lang::Httpie => httpie(&f),
         Lang::PowerShell => powershell(&f),
-        Lang::Wget => mas::wget(&f),
-        Lang::NodeAxios => mas::axios(&f),
-        Lang::PythonHttpClient => mas::python_http_client(&f),
-        Lang::PhpCurl => mas::php(&f),
-        Lang::JavaHttpClient => mas::java(&f),
-        Lang::CSharpHttpClient => mas::csharp(&f),
-        Lang::KotlinOkHttp => mas::kotlin(&f),
-        Lang::SwiftUrlSession => mas::swift(&f),
-        Lang::RubyNetHttp => mas::ruby(&f),
+        Lang::Wget => more::wget(&f),
+        Lang::NodeAxios => more::axios(&f),
+        Lang::PythonHttpClient => more::python_http_client(&f),
+        Lang::PhpCurl => more::php(&f),
+        Lang::JavaHttpClient => more::java(&f),
+        Lang::CSharpHttpClient => more::csharp(&f),
+        Lang::KotlinOkHttp => more::kotlin(&f),
+        Lang::SwiftUrlSession => more::swift(&f),
+        Lang::RubyNetHttp => more::ruby(&f),
     }
 }
 
@@ -368,7 +368,7 @@ fn js_fetch(f: &Flat) -> String {
     if f.method != "GET" {
         opts.push(format!("  method: {},", dq_js(&f.method)));
     }
-    // Con FormData el navegador pone el Content-Type con el separador.
+    // With FormData the browser sets the Content-Type with the boundary.
     let headers: Vec<&(String, String)> = f
         .headers
         .iter()
@@ -418,7 +418,7 @@ fn js_fetch(f: &Flat) -> String {
             opts.push("  body,".into());
         }
         Payload::File(path) => {
-            o.push_str(&format!("// Cuerpo: el contenido del archivo {path}\nconst body = fileInput.files[0];\n\n"));
+            o.push_str(&format!("// Body: the contents of the file {path}\nconst body = fileInput.files[0];\n\n"));
             opts.push("  body,".into());
         }
     }
@@ -441,7 +441,7 @@ fn py_dict(kv: &[(String, String)], indent: &str) -> String {
     s
 }
 
-/// Valor JSON escrito como literal de Python (True, False, None).
+/// JSON value written as a Python literal (True, False, None).
 fn py_value(v: &serde_json::Value, depth: usize) -> String {
     use serde_json::Value as V;
     let pad = "    ".repeat(depth + 1);
@@ -850,13 +850,13 @@ mod tests {
         let mut req = Request::new(Method::Post, "http://h/up");
         req.body.mode = BodyMode::FormData;
         req.body.form_data = vec![
-            crate::model::FormField { key: "nota".into(), value: "hola $x #{y}".into(), kind: FormFieldKind::Text, enabled: true },
+            crate::model::FormField { key: "note".into(), value: "hello $x #{y}".into(), kind: FormFieldKind::Text, enabled: true },
             crate::model::FormField { key: "doc".into(), value: "/tmp/a.pdf".into(), kind: FormFieldKind::File, enabled: true },
         ];
         let s = VarScope::new();
         let a = Auth::None;
         let kt = generate(Lang::KotlinOkHttp, &req, &a, &s);
-        assert!(kt.contains("hola \\$x"));
+        assert!(kt.contains("hello \\$x"));
         assert!(kt.contains(".addFormDataPart(\"doc\", \"a.pdf\", File(\"/tmp/a.pdf\")"));
         let rb = generate(Lang::RubyNetHttp, &req, &a, &s);
         assert!(rb.contains("\\#{y}"));
@@ -865,7 +865,7 @@ mod tests {
         assert!(java.contains("Files.readAllBytes(Path.of(\"/tmp/a.pdf\"))"));
         assert!(java.contains("filename=\\\"a.pdf\\\""));
         assert!(generate(Lang::PhpCurl, &req, &a, &s).contains("new CURLFile('/tmp/a.pdf', 'application/octet-stream', 'a.pdf')"));
-        assert!(generate(Lang::Wget, &req, &a, &s).starts_with("# wget no arma"));
+        assert!(generate(Lang::Wget, &req, &a, &s).starts_with("# wget does not build"));
     }
 
     #[test]

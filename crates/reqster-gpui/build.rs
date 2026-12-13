@@ -1,11 +1,11 @@
-//! En Windows mete el ícono dentro de reqster.exe, para que se vea en el
-//! Explorador y en la barra de tareas. En el resto no hace nada.
+//! On Windows, embeds the icon in reqster.exe so it shows in Explorer and
+//! on the taskbar. Does nothing elsewhere.
 fn main() {
     println!("cargo:rerun-if-changed=reqster.rc");
     println!("cargo:rerun-if-changed=assets/icon/reqster.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         embed_resource::compile("reqster.rc", embed_resource::NONE)
             .manifest_optional()
-            .expect("no se pudo compilar el ícono de Windows");
+            .expect("could not compile the Windows icon");
     }
 }

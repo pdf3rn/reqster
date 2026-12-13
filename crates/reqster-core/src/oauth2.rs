@@ -1,9 +1,9 @@
-//! OAuth 2.0: pedir, renovar y guardar tokens.
+//! OAuth 2.0: request, refresh and store tokens.
 //!
-//! Los tokens que se piden solos (credenciales del cliente, usuario y
-//! contraseña, o renovación) quedan en memoria mientras la app está abierta,
-//! así sirven también para la autorización heredada de una colección. Los que
-//! pide el usuario con «Obtener token» además se guardan en la petición.
+//! Tokens that are requested automatically (client credentials, username and
+//! password, or refresh) stay in memory while the app is open, so they also
+//! work for authorization inherited from a collection. The ones the user
+//! requests with "Get token" are also saved in the request.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -16,12 +16,12 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use crate::model::{OAuth2, OAuth2ClientAuth, OAuth2Grant};
 use crate::vars::VarScope;
 
-/// Un token recibido del servidor.
+/// A token received from the server.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Token {
     pub access_token: String,
     pub refresh_token: Option<String>,
-    /// Vencimiento en segundos Unix.
+    /// Expiry in Unix seconds.
     pub expires_at: Option<i64>,
     pub token_type: Option<String>,
     pub scope: Option<String>,
@@ -43,7 +43,7 @@ fn cache_key(o: &OAuth2) -> String {
     format!("{:?}|{}|{}|{}|{}", o.grant, o.token_url, o.client_id, o.scope, o.username)
 }
 
-/// Copia con todas las variables reemplazadas.
+/// Copy with every variable replaced.
 pub fn resolved(o: &OAuth2, scope: &VarScope) -> OAuth2 {
     let r = |s: &String| scope.resolve(s).trim().to_string();
     OAuth2 {
@@ -62,7 +62,7 @@ pub fn resolved(o: &OAuth2, scope: &VarScope) -> OAuth2 {
     }
 }
 
-/// Guarda el token en la configuración (para la petición) y en memoria.
+/// Saves the token in the settings (for the request) and in memory.
 pub fn store(o: &mut OAuth2, t: &Token) {
     o.access_token = t.access_token.clone();
     if let Some(r) = &t.refresh_token {
@@ -79,13 +79,13 @@ fn remember(o: &OAuth2, t: &Token) {
     CACHE.lock().unwrap().insert(cache_key(o), t);
 }
 
-/// Olvida los tokens en memoria de esta configuración.
+/// Forgets the in-memory tokens for these settings.
 pub fn forget(o: &OAuth2, scope: &VarScope) {
     CACHE.lock().unwrap().remove(&cache_key(&resolved(o, scope)));
 }
 
-/// Un token que se puede usar ya, sin pedir nada al servidor. `o` tiene que
-/// venir con las variables reemplazadas.
+/// A token that can be used right away, without asking the server. `o` has
+/// to come with the variables replaced.
 pub fn usable_token(o: &OAuth2) -> Option<String> {
     let t = now();
     if o.token_valid(t) {
@@ -94,8 +94,8 @@ pub fn usable_token(o: &OAuth2) -> Option<String> {
     CACHE.lock().unwrap().get(&cache_key(o)).filter(|c| c.valid(t)).map(|c| c.access_token.clone())
 }
 
-/// Devuelve un token válido: el guardado, el de memoria, uno renovado o uno
-/// nuevo si el tipo lo permite sin intervención. `o` viene resuelto.
+/// Returns a valid token: the saved one, the in-memory one, a refreshed one or
+/// a new one if the type allows it without user input. `o` comes resolved.
 pub async fn ensure_token(client: &reqwest::Client, o: &OAuth2) -> Result<String, String> {
     if let Some(t) = usable_token(o) {
         return Ok(t);
@@ -110,10 +110,10 @@ pub async fn ensure_token(client: &reqwest::Client, o: &OAuth2) -> Result<String
     if o.grant.is_automatic() {
         return obtain(client, o).await.map(|t| t.access_token);
     }
-    Err("Falta el token de OAuth 2.0: en Autorización tocá «Obtener token».".into())
+    Err(crate::t!("The OAuth 2.0 token is missing: in Authorization, press 'Get token'.").into())
 }
 
-/// Pide un token nuevo con credenciales del cliente o usuario y contraseña.
+/// Requests a new token with client credentials or username and password.
 pub async fn obtain(client: &reqwest::Client, o: &OAuth2) -> Result<Token, String> {
     let mut form: Vec<(&str, String)> = match o.grant {
         OAuth2Grant::ClientCredentials => vec![("grant_type", "client_credentials".into())],
@@ -123,7 +123,7 @@ pub async fn obtain(client: &reqwest::Client, o: &OAuth2) -> Result<Token, Strin
             ("password", o.password.clone()),
         ],
         OAuth2Grant::AuthorizationCode => {
-            return Err("El código de autorización se pide desde el navegador.".into());
+            return Err(crate::t!("The authorization code is requested from the browser.").into());
         }
     };
     if !o.scope.is_empty() {
@@ -134,7 +134,7 @@ pub async fn obtain(client: &reqwest::Client, o: &OAuth2) -> Result<Token, Strin
     Ok(t)
 }
 
-/// Renueva el token con el de renovación.
+/// Refreshes the token with the refresh token.
 pub async fn refresh_token(client: &reqwest::Client, o: &OAuth2, rt: &str) -> Result<Token, String> {
     let mut form = vec![("grant_type", "refresh_token".to_string()), ("refresh_token", rt.to_string())];
     if !o.scope.is_empty() {
@@ -148,10 +148,10 @@ pub async fn refresh_token(client: &reqwest::Client, o: &OAuth2, rt: &str) -> Re
     Ok(t)
 }
 
-/// POST al endpoint del token y lectura de la respuesta.
+/// POST to the token endpoint and read the response.
 async fn token_request(client: &reqwest::Client, o: &OAuth2, mut form: Vec<(&str, String)>) -> Result<Token, String> {
     if o.token_url.is_empty() {
-        return Err("Falta la URL del token.".into());
+        return Err(crate::t!("The token URL is missing.").into());
     }
     let mut rb = client.post(&o.token_url).header("accept", "application/json");
     let basic = o.client_auth == OAuth2ClientAuth::Header && !o.client_secret.is_empty();
@@ -177,13 +177,13 @@ async fn token_request(client: &reqwest::Client, o: &OAuth2, mut form: Vec<(&str
         .body(body)
         .send()
         .await
-        .map_err(|e| format!("No se pudo pedir el token: {}", crate::http::describe_error(&e)))?;
+        .map_err(|e| crate::t!("Could not request the token: {e}", e = crate::http::describe_error(&e)))?;
     let status = resp.status();
-    let text = resp.text().await.map_err(|e| format!("No se pudo leer el token: {e}"))?;
+    let text = resp.text().await.map_err(|e| crate::t!("Could not read the token: {e}", e = e))?;
     parse_token_response(status.as_u16(), &text, now())
 }
 
-/// Lee la respuesta del servidor de tokens (JSON o formulario).
+/// Reads the token server response (JSON or form).
 pub fn parse_token_response(status: u16, text: &str, now: i64) -> Result<Token, String> {
     let fields: HashMap<String, String> = match serde_json::from_str::<serde_json::Value>(text) {
         Ok(serde_json::Value::Object(m)) => m
@@ -200,15 +200,15 @@ pub fn parse_token_response(status: u16, text: &str, now: i64) -> Result<Token, 
     };
     if let Some(err) = fields.get("error") {
         let desc = fields.get("error_description").map(|d| format!(": {d}")).unwrap_or_default();
-        return Err(format!("El servidor rechazó el pedido del token ({err}{desc})."));
+        return Err(crate::t!("The server rejected the token request ({err}{desc}).", err = err, desc = desc));
     }
     if !(200..300).contains(&status) {
         let snippet: String = text.chars().take(200).collect();
-        return Err(format!("El servidor del token respondió {status}: {snippet}"));
+        return Err(crate::t!("The token server answered {status}: {snippet}", status = status, snippet = snippet));
     }
     let access = fields.get("access_token").cloned().unwrap_or_default();
     if access.is_empty() {
-        return Err("La respuesta no trae access_token.".into());
+        return Err(crate::t!("The response has no access_token.").into());
     }
     let expires_at = fields.get("expires_in").and_then(|e| e.trim().parse::<f64>().ok()).map(|s| now + s as i64);
     Ok(Token {
@@ -224,14 +224,14 @@ fn random_text() -> String {
     format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
 }
 
-/// Desafío PKCE (S256) para un verificador.
+/// PKCE challenge (S256) for a verifier.
 pub fn pkce_challenge(verifier: &str) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
 
-/// URL para iniciar sesión en el navegador.
+/// URL to sign in from the browser.
 pub fn authorize_url(o: &OAuth2, state: &str, challenge: Option<&str>) -> Result<String, String> {
-    let mut u = url::Url::parse(&o.auth_url).map_err(|_| "La URL de autorización no es válida.".to_string())?;
+    let mut u = url::Url::parse(&o.auth_url).map_err(|_| crate::t!("The authorization URL is not valid.").to_string())?;
     {
         let mut q = u.query_pairs_mut();
         q.append_pair("response_type", "code");
@@ -249,7 +249,7 @@ pub fn authorize_url(o: &OAuth2, state: &str, challenge: Option<&str>) -> Result
     Ok(u.to_string())
 }
 
-/// Abre una URL en el navegador del sistema.
+/// Opens a URL in the system browser.
 pub fn open_in_browser(url: &str) -> std::io::Result<()> {
     #[cfg(target_os = "windows")]
     let mut cmd = {
@@ -276,34 +276,41 @@ pub fn open_in_browser(url: &str) -> std::io::Result<()> {
         .map(|_| ())
 }
 
-const PAGINA_LISTO: &str = "<!doctype html><meta charset=utf-8><title>Reqster</title>\
+/// Page shown in the browser once the sign in comes back.
+fn done_page() -> String {
+    format!(
+        "<!doctype html><meta charset=utf-8><title>Reqster</title>\
 <body style=\"font-family:system-ui,sans-serif;display:grid;place-items:center;height:90vh;color:#222\">\
-<div style=\"text-align:center\"><h2>Listo</h2><p>Ya podés cerrar esta pestaña y volver a Reqster.</p></div>";
+<div style=\"text-align:center\"><h2>{}</h2><p>{}</p></div>",
+        crate::t!("Done"),
+        crate::t!("You can close this tab and go back to Reqster.")
+    )
+}
 
-/// Código de autorización: abre el navegador, espera la vuelta en la URL de
-/// retorno local (hasta 5 minutos) y cambia el código por el token.
+/// Authorization code: opens the browser, waits for the return at the local
+/// redirect URL (up to 5 minutes) and exchanges the code for the token.
 pub async fn authorize_interactive(
     client: &reqwest::Client,
     o: &OAuth2,
     open: impl FnOnce(&str) -> Result<(), String>,
 ) -> Result<Token, String> {
     if o.auth_url.is_empty() {
-        return Err("Falta la URL de autorización.".into());
+        return Err(crate::t!("The authorization URL is missing.").into());
     }
     let redirect_txt = if o.redirect_uri.is_empty() { OAuth2::DEFAULT_REDIRECT } else { &o.redirect_uri };
-    let redirect = url::Url::parse(redirect_txt).map_err(|_| "La URL de retorno no es válida.".to_string())?;
+    let redirect = url::Url::parse(redirect_txt).map_err(|_| crate::t!("The redirect URL is not valid.").to_string())?;
     let host = redirect.host_str().unwrap_or_default().to_string();
     if redirect.scheme() != "http" || !matches!(host.as_str(), "127.0.0.1" | "localhost" | "[::1]") {
-        return Err(format!(
-            "La URL de retorno tiene que ser local, por ejemplo {}. Registrala también en el proveedor.",
-            OAuth2::DEFAULT_REDIRECT
+        return Err(crate::t!(
+            "The redirect URL has to be local, for example {url}. Register it with the provider too.",
+            url = OAuth2::DEFAULT_REDIRECT
         ));
     }
     let port = redirect.port().unwrap_or(80);
     let bind = if host == "[::1]" { format!("[::1]:{port}") } else { format!("127.0.0.1:{port}") };
     let listener = tokio::net::TcpListener::bind(&bind)
         .await
-        .map_err(|e| format!("No se pudo escuchar en {bind} para la vuelta del navegador: {e}"))?;
+        .map_err(|e| crate::t!("Could not listen on {bind} for the browser return: {e}", bind = bind, e = e))?;
 
     let mut cfg = o.clone();
     cfg.redirect_uri = redirect_txt.to_string();
@@ -337,7 +344,7 @@ pub async fn authorize_interactive(
                 continue;
             }
             let q: HashMap<String, String> = full.query_pairs().into_owned().collect();
-            let body = PAGINA_LISTO;
+            let body = done_page();
             let resp = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
@@ -349,15 +356,15 @@ pub async fn authorize_interactive(
     };
     let q = tokio::time::timeout(Duration::from_secs(300), wait)
         .await
-        .map_err(|_| "Pasaron 5 minutos sin volver del navegador.".to_string())??;
+        .map_err(|_| crate::t!("5 minutes passed without coming back from the browser.").to_string())??;
     if let Some(err) = q.get("error") {
         let desc = q.get("error_description").map(|d| format!(": {d}")).unwrap_or_default();
-        return Err(format!("El inicio de sesión no se completó ({err}{desc})."));
+        return Err(crate::t!("The sign in was not completed ({err}{desc}).", err = err, desc = desc));
     }
     if q.get("state").map(String::as_str) != Some(state.as_str()) {
-        return Err("La respuesta del navegador no coincide con el pedido (state distinto).".into());
+        return Err(crate::t!("The browser response does not match the request (different state).").into());
     }
-    let code = q.get("code").cloned().ok_or("La vuelta del navegador no trae el código.")?;
+    let code = q.get("code").cloned().ok_or(crate::t!("The browser return has no code."))?;
     let mut form = vec![
         ("grant_type", "authorization_code".to_string()),
         ("code", code),
@@ -376,7 +383,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lee_respuestas_de_token() {
+    fn reads_token_responses() {
         let t = parse_token_response(
             200,
             r#"{"access_token":"abc","token_type":"Bearer","expires_in":3600,"refresh_token":"r1"}"#,
@@ -389,13 +396,13 @@ mod tests {
         let t = parse_token_response(200, "access_token=xyz&scope=repo&token_type=bearer", 0).unwrap();
         assert_eq!(t.access_token, "xyz");
         assert_eq!(t.expires_at, None);
-        let e = parse_token_response(400, r#"{"error":"invalid_client","error_description":"mal"}"#, 0).unwrap_err();
-        assert!(e.contains("invalid_client: mal"));
+        let e = parse_token_response(400, r#"{"error":"invalid_client","error_description":"bad"}"#, 0).unwrap_err();
+        assert!(e.contains("invalid_client: bad"));
         assert!(parse_token_response(500, "boom", 0).unwrap_err().contains("500"));
     }
 
     #[test]
-    fn pkce_s256_sin_relleno() {
+    fn pkce_s256_without_padding() {
         assert_eq!(
             pkce_challenge("dBjftJeZ4CVP-mJ0kXYFbuJhcDqvO9LQ3NoKC-o7rrs"),
             "RKN35_2oV8QZhy1snW7tQJm2fbv5eEVw_EhXrJT-8AQ"
@@ -403,7 +410,7 @@ mod tests {
     }
 
     #[test]
-    fn url_de_autorizacion() {
+    fn authorization_url() {
         let o = OAuth2 {
             auth_url: "https://auth.example.com/authorize?audience=api".into(),
             client_id: "app".into(),

@@ -1,196 +1,196 @@
-//! reqster-cli: enviar peticiones HTTP, WebSocket y gRPC, y ejecutar
-//! colecciones desde la terminal.
+//! reqster-cli: send HTTP, WebSocket and gRPC requests, and run
+//! collections from the terminal.
 
 use std::process::ExitCode;
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use reqster_core::{
-    codegen, curl, grpc, intercambio, script, sse, store, ws, BodyMode, Collection, HttpClient, KeyValue, Method,
-    RawLang, Request, RequestKind, ResponseData, Settings, VarScope,
+    codegen, curl, grpc, interchange, script, sse, store, ws, BodyMode, Collection, HttpClient, KeyValue, Method,
+    RawLang, Request, RequestKind, ResponseData, Settings, VarScope, t,
 };
 
 #[derive(Parser)]
-#[command(name = "reqster-cli", version, about = "Cliente de APIs Reqster (línea de comandos)")]
+#[command(name = "reqster-cli", version, about = "Reqster API client (command line)")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
-    /// Tiempo máximo por petición, en segundos
+    /// Timeout per request, in seconds
     #[arg(long, global = true, default_value_t = 30)]
     timeout: u64,
-    /// No verificar certificados TLS
+    /// Do not verify TLS certificates
     #[arg(short = 'k', long, global = true)]
     insecure: bool,
-    /// Proxy HTTP (http://host:puerto). Sin esto se usa el del sistema
+    /// HTTP proxy (http://host:port). Without it the system proxy is used
     #[arg(long, global = true, default_value = "")]
     proxy: String,
 }
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Envía una petición
+    /// Send a request
     Send {
-        /// URL (admite {{variables}})
+        /// URL (supports {{variables}})
         url: String,
         #[arg(short = 'X', long, default_value = "GET")]
         method: String,
-        /// Header "Clave: valor" (se puede repetir)
+        /// Header "Key: value" (can be repeated)
         #[arg(short = 'H', long = "header")]
         headers: Vec<String>,
-        /// Cuerpo raw
+        /// Raw body
         #[arg(short = 'd', long = "data")]
         data: Option<String>,
-        /// Entorno en JSON para las variables
-        /// Entorno: archivo JSON o nombre de un entorno guardado en la app
+        /// Environment in JSON for the variables
+        /// Environment: a JSON file or the name of an environment saved in the app
         #[arg(short = 'e', long)]
         env: Option<String>,
-        /// Variable suelta clave=valor (se puede repetir)
+        /// Single variable key=value (can be repeated)
         #[arg(long = "var")]
         vars: Vec<String>,
-        /// Mostrar también los headers de la respuesta
+        /// Also show the response headers
         #[arg(short = 'i', long)]
         include: bool,
-        /// Script previo en JavaScript (API pm)
-        #[arg(long = "pre-script", value_name = "ARCHIVO")]
+        /// Pre-request script in JavaScript (pm API)
+        #[arg(long = "pre-script", value_name = "FILE")]
         pre_script: Option<String>,
-        /// Script de pruebas en JavaScript (API pm)
-        #[arg(long = "test-script", value_name = "ARCHIVO")]
+        /// Tests script in JavaScript (pm API)
+        #[arg(long = "test-script", value_name = "FILE")]
         test_script: Option<String>,
     },
-    /// Muestra el código para repetir una petición en otro lenguaje
+    /// Show the code to repeat a request in another language
     Code {
-        /// URL (admite {{variables}})
+        /// URL (supports {{variables}})
         url: String,
-        /// Lenguaje: curl, wget, httpie, powershell, fetch, axios, python,
-        /// python-http-client, go, rust, java, kotlin, csharp, php, ruby o swift
+        /// Language: curl, wget, httpie, powershell, fetch, axios, python,
+        /// python-http-client, go, rust, java, kotlin, csharp, php, ruby or swift
         #[arg(short = 'l', long, default_value = "curl")]
         lang: String,
         #[arg(short = 'X', long, default_value = "GET")]
         method: String,
-        /// Header "Clave: valor" (se puede repetir)
+        /// Header "Key: value" (can be repeated)
         #[arg(short = 'H', long = "header")]
         headers: Vec<String>,
-        /// Cuerpo raw
+        /// Raw body
         #[arg(short = 'd', long = "data")]
         data: Option<String>,
-        /// Entorno: archivo JSON o nombre de un entorno guardado en la app
+        /// Environment: a JSON file or the name of an environment saved in the app
         #[arg(short = 'e', long)]
         env: Option<String>,
         #[arg(long = "var")]
         vars: Vec<String>,
     },
-    /// Ejecuta un comando cURL
+    /// Run a cURL command
     Curl {
         command: String,
         #[arg(short = 'i', long)]
         include: bool,
     },
-    /// Abre un WebSocket, manda mensajes y muestra lo que llega
+    /// Open a WebSocket, send messages and show what arrives
     Ws {
-        /// URL ws:// o wss:// (admite {{variables}})
+        /// ws:// or wss:// URL (supports {{variables}})
         url: String,
-        /// Header "Clave: valor" (se puede repetir)
+        /// Header "Key: value" (can be repeated)
         #[arg(short = 'H', long = "header")]
         headers: Vec<String>,
-        /// Mensaje de texto a enviar al conectar (se puede repetir)
+        /// Text message to send on connect (can be repeated)
         #[arg(short = 'm', long = "message")]
         messages: Vec<String>,
-        /// Segundos a esperar mensajes después de enviar (0 = hasta que cierre el servidor)
+        /// Seconds to wait for messages after sending (0 = until the server closes)
         #[arg(short = 'w', long, default_value_t = 2)]
         wait: u64,
-        /// Leer mensajes de la entrada estándar, uno por línea
+        /// Read messages from standard input, one per line
         #[arg(short = 'i', long)]
         interactive: bool,
-        /// Entorno: archivo JSON o nombre de un entorno guardado en la app
+        /// Environment: a JSON file or the name of an environment saved in the app
         #[arg(short = 'e', long)]
         env: Option<String>,
         #[arg(long = "var")]
         vars: Vec<String>,
     },
-    /// Escucha eventos del servidor (SSE, text/event-stream)
+    /// Listen to server-sent events (SSE, text/event-stream)
     Sse {
-        /// URL (admite {{variables}})
+        /// URL (supports {{variables}})
         url: String,
         #[arg(short = 'X', long, default_value = "GET")]
         method: String,
-        /// Header "Clave: valor" (se puede repetir)
+        /// Header "Key: value" (can be repeated)
         #[arg(short = 'H', long = "header")]
         headers: Vec<String>,
-        /// Cuerpo raw
+        /// Raw body
         #[arg(short = 'd', long = "data")]
         data: Option<String>,
-        /// Segundos a escuchar (0 = hasta que cierre el servidor)
+        /// Seconds to listen (0 = until the server closes)
         #[arg(short = 'w', long, default_value_t = 0)]
         wait: u64,
-        /// Cortar después de esta cantidad de eventos
+        /// Stop after this many events
         #[arg(short = 'n', long)]
         max: Option<usize>,
-        /// Entorno: archivo JSON o nombre de un entorno guardado en la app
+        /// Environment: a JSON file or the name of an environment saved in the app
         #[arg(short = 'e', long)]
         env: Option<String>,
         #[arg(long = "var")]
         vars: Vec<String>,
     },
-    /// Llama a un método gRPC (sin método, lista los servicios)
+    /// Call a gRPC method (without a method, list the services)
     Grpc {
-        /// Servidor: host:puerto, grpc://host:puerto o grpcs://host:puerto (TLS)
+        /// Server: host:port, grpc://host:port or grpcs://host:port (TLS)
         target: String,
-        /// Método: paquete.Servicio/Metodo
+        /// Method: package.Service/Method
         method: Option<String>,
-        /// Mensaje en JSON (con streaming del cliente, un arreglo es una lista de mensajes)
+        /// Message in JSON (with client streaming, an array is a list of messages)
         #[arg(short = 'd', long = "data")]
         data: Option<String>,
-        /// Metadato "clave: valor" (se puede repetir)
+        /// Metadata "key: value" (can be repeated)
         #[arg(short = 'H', long = "header")]
         headers: Vec<String>,
-        /// Archivo .proto (se puede repetir). Sin esto se usa la reflexión del servidor
+        /// .proto file (can be repeated). Without it server reflection is used
         #[arg(long = "proto")]
         protos: Vec<String>,
-        /// Carpeta para los import de los .proto (se puede repetir)
+        /// Folder for .proto imports (can be repeated)
         #[arg(short = 'I', long = "import-path")]
         import_paths: Vec<String>,
-        /// Mostrar el método y un mensaje de ejemplo en vez de llamarlo
+        /// Show the method and a sample message instead of calling it
         #[arg(long)]
         describe: bool,
-        /// Entorno: archivo JSON o nombre de un entorno guardado en la app
+        /// Environment: a JSON file or the name of an environment saved in the app
         #[arg(short = 'e', long)]
         env: Option<String>,
         #[arg(long = "var")]
         vars: Vec<String>,
     },
-    /// Ejecuta todas las peticiones de una colección
+    /// Run every request in a collection
     Run {
-        /// Colección en JSON o nombre de una colección guardada en la app
+        /// Collection in JSON or the name of a collection saved in the app
         collection: String,
-        /// Entorno: archivo JSON o nombre de un entorno guardado en la app
+        /// Environment: a JSON file or the name of an environment saved in the app
         #[arg(short = 'e', long)]
         env: Option<String>,
         #[arg(long = "var")]
         vars: Vec<String>,
-        /// Detenerse en el primer error
+        /// Stop at the first error
         #[arg(long)]
         bail: bool,
-        /// Cuántas veces recorrer la colección
+        /// How many times to go through the collection
         #[arg(short = 'n', long, default_value_t = 1)]
         iterations: usize,
-        /// Datos para iterar: CSV con encabezados o arreglo JSON. Una vuelta por fila
-        #[arg(short = 'd', long = "iteration-data", value_name = "ARCHIVO")]
+        /// Data to iterate over: CSV with headers or a JSON array. One iteration per row
+        #[arg(short = 'd', long = "iteration-data", value_name = "FILE")]
         data: Option<String>,
-        /// Guardar el entorno, con lo que dejaron los scripts, en un archivo JSON
-        #[arg(long = "export-environment", value_name = "ARCHIVO")]
+        /// Save the environment, with what the scripts left in it, to a JSON file
+        #[arg(long = "export-environment", value_name = "FILE")]
         export_env: Option<String>,
-        /// No mostrar los console.log de los scripts
+        /// Do not show console.log output from scripts
         #[arg(short = 'q', long)]
         quiet: bool,
     },
-    /// Genera la documentación de una colección (HTML o Markdown)
+    /// Generate a collection's documentation (HTML or Markdown)
     Docs {
-        /// Colección en JSON o nombre de una colección guardada en la app
+        /// Collection in JSON or the name of a collection saved in the app
         collection: String,
-        /// Archivo de salida. Sin esto se escribe en la salida estándar
+        /// Output file. Without it, it is written to standard output
         #[arg(short = 'o', long)]
         output: Option<String>,
-        /// Markdown en vez de HTML
+        /// Markdown instead of HTML
         #[arg(long)]
         markdown: bool,
     },
@@ -200,23 +200,23 @@ fn load_env(path: &Option<String>) -> Result<Vec<KeyValue>> {
     Ok(load_env_named(path)?.1)
 }
 
-/// Nombre y variables del entorno pedido.
+/// Name and variables of the requested environment.
 fn load_env_named(path: &Option<String>) -> Result<(String, Vec<KeyValue>)> {
     let Some(p) = path else { return Ok((String::new(), Vec::new())) };
     if !std::path::Path::new(p).exists() {
-        // No es un archivo: buscarlo entre los entornos guardados en la app.
+        // Not a file: look for it among the environments saved in the app.
         let ws = store::load(&store::workspace_path())?;
         return ws
             .environments
             .into_iter()
             .find(|e| e.name.eq_ignore_ascii_case(p))
             .map(|e| (e.name, e.variables))
-            .with_context(|| format!("no encontré el archivo ni un entorno guardado llamado «{p}»"));
+            .with_context(|| t!("no file or saved environment named '{p}'", p = p));
     }
-    let text = std::fs::read_to_string(p).with_context(|| format!("no se pudo leer {p}"))?;
-    match intercambio::import(&text)? {
-        intercambio::Imported::Environment(e) => Ok((e.name, e.variables)),
-        _ => bail!("{p} no es un entorno en JSON"),
+    let text = std::fs::read_to_string(p).with_context(|| t!("could not read {p}", p = p))?;
+    match interchange::import(&text)? {
+        interchange::Imported::Environment(e) => Ok((e.name, e.variables)),
+        _ => bail!(t!("{p} is not a JSON environment", p = p)),
     }
 }
 
@@ -245,7 +245,7 @@ fn print_response(r: &ResponseData, include: bool) {
         eprintln!();
     }
     if r.is_binary() {
-        eprintln!("(cuerpo binario de {} bytes, no se muestra)", r.body.len());
+        eprintln!("{}", t!("(binary body of {n} bytes, not shown)", n = r.body.len()));
     } else {
         println!("{}", r.pretty_body());
     }
@@ -253,13 +253,13 @@ fn print_response(r: &ResponseData, include: bool) {
 
 fn add_headers(req: &mut Request, headers: Vec<String>) -> Result<()> {
     for h in headers {
-        let (k, v) = h.split_once(':').context("los headers van como 'Clave: valor'")?;
+        let (k, v) = h.split_once(':').context(t!("headers go as 'Key: value'"))?;
         req.headers.push(KeyValue::new(k.trim(), v.trim()));
     }
     Ok(())
 }
 
-fn hora() -> String {
+fn clock_time() -> String {
     chrono::Local::now().format("%H:%M:%S%.3f").to_string()
 }
 
@@ -287,10 +287,10 @@ async fn run_sse(client: HttpClient, req: Request, scope: VarScope, wait: u64, m
         match ev {
             None => break,
             Some(ws::WsEvent::Connected { status, ms, .. }) => {
-                eprintln!("escuchando {url} (HTTP {status}, {ms:.0} ms)")
+                eprintln!("{}", t!("listening to {url} (HTTP {status}, {ms} ms)", url = url, status = status, ms = format!("{ms:.0}")))
             }
             Some(ws::WsEvent::Message(m)) => {
-                println!("{} ← {}", hora(), m.display());
+                println!("{} ← {}", clock_time(), m.display());
                 count += 1;
                 if max.is_some_and(|n| count >= n) && !close_sent {
                     close_sent = true;
@@ -299,9 +299,9 @@ async fn run_sse(client: HttpClient, req: Request, scope: VarScope, wait: u64, m
             }
             Some(ws::WsEvent::Closed { reason, by_server, .. }) => {
                 if by_server {
-                    eprintln!("el servidor terminó el flujo ({count} eventos){}", if reason.is_empty() { String::new() } else { format!(": {reason}") });
+                    eprintln!("{}{}", t!("the server ended the stream ({n} events)", n = count), if reason.is_empty() { String::new() } else { format!(": {reason}") });
                 } else {
-                    eprintln!("dejé de escuchar ({count} eventos)");
+                    eprintln!("{}", t!("stopped listening ({n} events)", n = count));
                 }
                 break;
             }
@@ -323,13 +323,13 @@ async fn run_ws(req: Request, scope: VarScope, settings: &Settings, wait: u64, i
     let (ev_tx, mut ev_rx) = tokio::sync::mpsc::unbounded_channel();
     let task = tokio::spawn(ws::run(target.clone(), cmd_rx, ev_tx));
     let mut ok = true;
-    // esperar la conexión
+    // wait for the connection
     match ev_rx.recv().await {
         Some(ws::WsEvent::Connected { status, ms, .. }) => {
-            eprintln!("conectado a {} (HTTP {status}, {ms:.0} ms)", target.url)
+            eprintln!("{}", t!("connected to {url} (HTTP {status}, {ms} ms)", url = target.url, status = status, ms = format!("{ms:.0}")))
         }
         Some(ws::WsEvent::Error(e)) => bail!(e),
-        other => bail!("la conexión terminó antes de abrirse: {other:?}"),
+        other => bail!(t!("the connection ended before opening: {what}", what = format!("{other:?}"))),
     }
     for m in &req.ws.saved {
         let _ = cmd_tx.send(ws::WsCommand::Text(scope.resolve(m)));
@@ -344,7 +344,7 @@ async fn run_ws(req: Request, scope: VarScope, settings: &Settings, wait: u64, i
                     break;
                 }
             }
-            // al terminar la entrada, se esperan las últimas respuestas
+            // when input ends, wait for the last replies
             tokio::time::sleep(std::time::Duration::from_secs(wait.max(1))).await;
             let _ = tx.send(ws::WsCommand::Close);
         });
@@ -367,12 +367,13 @@ async fn run_ws(req: Request, scope: VarScope, settings: &Settings, wait: u64, i
             None => break,
             Some(ws::WsEvent::Message(m)) => {
                 let arrow = if m.dir == ws::WsDir::Sent { "→" } else { "←" };
-                println!("{} {arrow} {}", hora(), m.display());
+                println!("{} {arrow} {}", clock_time(), m.display());
             }
             Some(ws::WsEvent::Closed { code, reason, by_server }) => {
-                let quien = if by_server { "el servidor cerró" } else { "conexión cerrada" };
+                let who = if by_server { t!("the server closed") } else { t!("connection closed") };
                 eprintln!(
-                    "{quien} (código {}{})",
+                    "{who} ({} {}{})",
+                    t!("code"),
                     code.map(|c| c.to_string()).unwrap_or_else(|| "-".into()),
                     if reason.is_empty() { String::new() } else { format!(", {reason}") }
                 );
@@ -401,14 +402,14 @@ async fn run_grpc(req: Request, scope: VarScope, settings: &Settings, describe: 
         grpc::load_protos(&req.grpc.proto_files, &req.grpc.import_paths)?
     };
     if req.grpc.method.trim().is_empty() {
-        eprintln!("Métodos en {} (según {}):", target.display(), schema.source);
+        eprintln!("{}", t!("Methods on {target} (from {source}):", target = target.display(), source = schema.source));
         for m in schema.methods() {
             println!("{}  ({}: {} → {})", m.full, m.kind_label(), m.input, m.output);
         }
         return Ok(true);
     }
     let name = scope.resolve(&req.grpc.method);
-    let method = schema.find(&name).with_context(|| format!("no existe el método «{name}»"))?;
+    let method = schema.find(&name).with_context(|| t!("there is no method '{name}'", name = name))?;
     if describe {
         let info = schema.methods().into_iter().find(|m| m.full.ends_with(&format!("/{}", method.name())));
         if let Some(i) = info {
@@ -423,12 +424,13 @@ async fn run_grpc(req: Request, scope: VarScope, settings: &Settings, describe: 
     }
     let s = &r.status;
     eprintln!(
-        "{} {}{}  ·  {:.0} ms  ·  {} mensaje(s)",
+        "{} {}{}  ·  {:.0} ms  ·  {} {}",
         s.code,
         s.name(),
         if s.message.is_empty() { String::new() } else { format!(": {}", s.message) },
         s.ms,
-        r.messages.len()
+        r.messages.len(),
+        t!("message(s)")
     );
     for (k, v) in &s.trailers {
         eprintln!("  {k}: {v}");
@@ -439,16 +441,16 @@ async fn run_grpc(req: Request, scope: VarScope, settings: &Settings, describe: 
 fn find_collection(name_or_path: &str) -> Result<Collection> {
     if std::path::Path::new(name_or_path).exists() {
         let text = std::fs::read_to_string(name_or_path)?;
-        return match intercambio::import(&text)? {
-            intercambio::Imported::Collection(c) => Ok(c),
-            _ => bail!("el archivo no es una colección"),
+        return match interchange::import(&text)? {
+            interchange::Imported::Collection(c) => Ok(c),
+            _ => bail!(t!("the file is not a collection")),
         };
     }
     let ws = store::load(&store::workspace_path())?;
     ws.collections
         .into_iter()
         .find(|c| c.name.eq_ignore_ascii_case(name_or_path))
-        .with_context(|| format!("no encontré la colección «{name_or_path}»"))
+        .with_context(|| t!("no collection named '{name}'", name = name_or_path))
 }
 
 async fn run(cli: Cli) -> Result<bool> {
@@ -456,7 +458,7 @@ async fn run(cli: Cli) -> Result<bool> {
         timeout_secs: cli.timeout,
         verify_tls: !cli.insecure,
         proxy: cli.proxy.clone(),
-        // Los certificados de cliente configurados en la app también valen aquí.
+        // Client certificates set up in the app apply here too.
         client_certs: store::load(&store::workspace_path())
             .map(|w| w.settings.client_certs)
             .unwrap_or_default(),
@@ -467,10 +469,10 @@ async fn run(cli: Cli) -> Result<bool> {
         Cmd::Code { url, lang, method, headers, data, env, vars } => {
             let lang = codegen::Lang::parse(&lang).with_context(|| {
                 let ids: Vec<&str> = codegen::Lang::ALL.iter().map(|l| l.id()).collect();
-                format!("lenguaje desconocido: {lang} (opciones: {})", ids.join(", "))
+                t!("unknown language: {lang} (options: {list})", lang = lang, list = ids.join(", "))
             })?;
             let mut req = Request::new(
-                Method::parse(&method).with_context(|| format!("método desconocido: {method}"))?,
+                Method::parse(&method).with_context(|| t!("unknown method: {method}", method = method))?,
                 url,
             );
             add_headers(&mut req, headers)?;
@@ -486,7 +488,7 @@ async fn run(cli: Cli) -> Result<bool> {
         }
         Cmd::Send { url, method, headers, data, env, vars, include, pre_script, test_script } => {
             let mut req = Request::new(
-                Method::parse(&method).with_context(|| format!("método desconocido: {method}"))?,
+                Method::parse(&method).with_context(|| t!("unknown method: {method}", method = method))?,
                 url,
             );
             add_headers(&mut req, headers)?;
@@ -497,10 +499,10 @@ async fn run(cli: Cli) -> Result<bool> {
                 req.body.raw = d;
             }
             if let Some(p) = pre_script {
-                req.scripts.pre_request = std::fs::read_to_string(&p).with_context(|| format!("no se pudo leer {p}"))?;
+                req.scripts.pre_request = std::fs::read_to_string(&p).with_context(|| t!("could not read {p}", p = p))?;
             }
             if let Some(p) = test_script {
-                req.scripts.tests = std::fs::read_to_string(&p).with_context(|| format!("no se pudo leer {p}"))?;
+                req.scripts.tests = std::fs::read_to_string(&p).with_context(|| t!("could not read {p}", p = p))?;
             }
             let mut snap = snapshot(&env, &vars, Vec::new())?;
             let auth = req.auth.clone();
@@ -536,7 +538,7 @@ async fn run(cli: Cli) -> Result<bool> {
         }
         Cmd::Sse { url, method, headers, data, wait, max, env, vars } => {
             let mut req = Request::new(
-                Method::parse(&method).with_context(|| format!("método desconocido: {method}"))?,
+                Method::parse(&method).with_context(|| t!("unknown method: {method}", method = method))?,
                 url,
             );
             req.kind = RequestKind::Sse;
@@ -574,8 +576,8 @@ async fn run(cli: Cli) -> Result<bool> {
             };
             match output {
                 Some(p) => {
-                    std::fs::write(&p, text).with_context(|| format!("no se pudo escribir {p}"))?;
-                    eprintln!("Documentación de «{}» guardada en {p}", c.name);
+                    std::fs::write(&p, text).with_context(|| t!("could not write {p}", p = p))?;
+                    eprintln!("{}", t!("Documentation for '{name}' saved to {p}", name = c.name, p = p));
                 }
                 None => print!("{text}"),
             }
@@ -585,7 +587,7 @@ async fn run(cli: Cli) -> Result<bool> {
             let c = find_collection(&collection)?;
             let rows = match &data {
                 Some(p) => {
-                    let text = std::fs::read_to_string(p).with_context(|| format!("no se pudo leer {p}"))?;
+                    let text = std::fs::read_to_string(p).with_context(|| t!("could not read {p}", p = p))?;
                     script::parse_iteration_data(&text).map_err(|e| anyhow::anyhow!("{p}: {e}"))?
                 }
                 None => Vec::new(),
@@ -594,17 +596,17 @@ async fn run(cli: Cli) -> Result<bool> {
             let mut snap = snapshot(&env, &vars, c.variables.clone())?;
             let requests = c.requests();
             eprintln!(
-                "▶ {} ({} peticiones{})\n",
+                "▶ {} ({}{})\n",
                 c.name,
-                requests.len(),
-                if rounds > 1 { format!(", {rounds} vueltas") } else { String::new() }
+                t!("{n} requests", n = requests.len()),
+                if rounds > 1 { format!(", {}", t!("{n} iterations", n = rounds)) } else { String::new() }
             );
             let (mut ok, mut fail, mut passed, mut failed) = (0, 0, 0, 0);
             let mut total_ms = 0.0;
             let mut stopped = false;
             'rounds: for i in 0..rounds {
                 if rounds > 1 {
-                    println!("{}Vuelta {} de {rounds}", if i > 0 { "\n" } else { "" }, i + 1);
+                    println!("{}{}", if i > 0 { "\n" } else { "" }, t!("Iteration {n} of {total}", n = i + 1, total = rounds));
                 }
                 snap.data = rows.get(i).cloned().unwrap_or_default();
                 snap.locals.clear();
@@ -612,11 +614,11 @@ async fn run(cli: Cli) -> Result<bool> {
                     let auth = c.effective_auth(req.id);
                     match req.kind {
                         RequestKind::WebSocket => {
-                            println!("- {:<7} {:<40} omitida (WebSocket)", "WS", name);
+                            println!("- {:<7} {:<40} {}", "WS", name, t!("skipped (WebSocket)"));
                             continue;
                         }
                         RequestKind::Sse => {
-                            println!("- {:<7} {:<40} omitida (eventos del servidor)", "SSE", name);
+                            println!("- {:<7} {:<40} {}", "SSE", name, t!("skipped (server-sent events)"));
                             continue;
                         }
                         RequestKind::Grpc => {
@@ -691,28 +693,30 @@ async fn run(cli: Cli) -> Result<bool> {
                 }
             }
             let tests = if passed + failed > 0 {
-                format!(" · {passed} pruebas bien, {failed} mal")
+                format!(" · {}", t!("{passed} tests passed, {failed} failed", passed = passed, failed = failed))
             } else {
                 String::new()
             };
             println!(
-                "\n{ok} correctas, {fail} con error{tests} · {total_ms:.0} ms en total{}",
-                if stopped { " (se detuvo en el primer error)" } else { "" }
+                "\n{}{tests} · {}{}",
+                t!("{ok} passed, {fail} with errors", ok = ok, fail = fail),
+                t!("{ms} ms in total", ms = format!("{total_ms:.0}")),
+                if stopped { format!(" {}", t!("(stopped at the first error)")) } else { String::new() }
             );
             if let Some(p) = export_env {
                 let name = if snap.environment_name.is_empty() { "Reqster".to_string() } else { snap.environment_name.clone() };
                 let mut e = reqster_core::Environment::new(name);
                 e.variables = snap.environment.clone().unwrap_or_default();
-                std::fs::write(&p, intercambio::export_environment(&e)).with_context(|| format!("no se pudo escribir {p}"))?;
-                eprintln!("Entorno guardado en {p}");
+                std::fs::write(&p, interchange::export_environment(&e)).with_context(|| t!("could not write {p}", p = p))?;
+                eprintln!("{}", t!("Environment saved to {p}", p = p));
             }
             Ok(fail == 0)
         }
     }
 }
 
-/// Variables para los scripts: el entorno pedido (o uno vacío), las de la
-/// colección y las sueltas de `--var`, que pisan a todas.
+/// Variables for the scripts: the requested environment (or an empty one), the
+/// collection's, and the `--var` ones, which override all of them.
 fn snapshot(env: &Option<String>, vars: &[String], collection: Vec<KeyValue>) -> Result<script::VarSnapshot> {
     let (name, variables) = load_env_named(env)?;
     Ok(script::VarSnapshot {
@@ -741,7 +745,7 @@ fn print_logs(ex: &script::Exchange, indent: usize) {
 fn print_tests(ex: &script::Exchange, indent: usize) {
     for t in ex.test_results() {
         if t.skipped {
-            println!("{:indent$}○ {} (omitida)", "", t.name);
+            println!("{:indent$}○ {} ({})", "", t.name, t!("skipped"));
         } else if t.passed {
             println!("{:indent$}✓ {}", "", t.name);
         } else {
@@ -749,13 +753,14 @@ fn print_tests(ex: &script::Exchange, indent: usize) {
         }
     }
     for (src, e) in ex.script_errors() {
-        println!("{:indent$}✗ error en el script de la {src}: {e}", "");
+        println!("{:indent$}✗ {}", "", t!("script error in the {src}: {e}", src = src, e = e));
     }
 }
 
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
+    reqster_core::i18n::set_language(reqster_core::i18n::resolve(&reqster_core::spaces::load_index().language));
     match run(cli).await {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::from(1),

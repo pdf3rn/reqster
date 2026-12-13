@@ -1,5 +1,5 @@
-//! Firmas que dependen de la petición: Digest (RFC 7616) y AWS Signature
-//! Version 4.
+//! Signatures that depend on the request: Digest (RFC 7616) and AWS
+//! Signature Version 4.
 
 use hmac::{Hmac, Mac};
 use md5::Md5;
@@ -14,14 +14,14 @@ pub fn sha256_hex(data: &[u8]) -> String {
 }
 
 fn hmac256(key: &[u8], data: &[u8]) -> Vec<u8> {
-    let mut m = <Hmac<Sha256> as Mac>::new_from_slice(key).expect("hmac acepta cualquier clave");
+    let mut m = <Hmac<Sha256> as Mac>::new_from_slice(key).expect("hmac accepts any key");
     m.update(data);
     m.finalize().into_bytes().to_vec()
 }
 
 // --- Digest --------------------------------------------------------------
 
-/// Lo que pide el servidor en `WWW-Authenticate: Digest ...`.
+/// What the server asks for in `WWW-Authenticate: Digest ...`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DigestChallenge {
     pub realm: String,
@@ -31,7 +31,7 @@ pub struct DigestChallenge {
     pub algorithm: String,
 }
 
-/// Lee el desafío Digest de un encabezado `WWW-Authenticate`.
+/// Reads the Digest challenge from a `WWW-Authenticate` header.
 pub fn parse_digest_challenge(header: &str) -> Option<DigestChallenge> {
     let rest = header.trim();
     let rest = rest.get(..6).filter(|p| p.eq_ignore_ascii_case("digest")).map(|_| &rest[6..])?;
@@ -83,7 +83,7 @@ pub fn parse_digest_challenge(header: &str) -> Option<DigestChallenge> {
     Some(c)
 }
 
-/// Arma el encabezado `Authorization: Digest ...` para responder al desafío.
+/// Builds the `Authorization: Digest ...` header that answers the challenge.
 pub fn digest_authorization(
     c: &DigestChallenge,
     user: &str,
@@ -107,7 +107,7 @@ pub fn digest_authorization(
         ha1 = h(&format!("{ha1}:{}:{cnonce}", c.nonce));
     }
     let ha2 = h(&format!("{method}:{uri}"));
-    // Solo "auth": "auth-int" necesita el cuerpo y casi nadie lo usa.
+    // Only "auth": "auth-int" needs the body and almost nobody uses it.
     let qop = c
         .qop
         .as_deref()
@@ -138,7 +138,7 @@ pub fn digest_authorization(
 
 // --- AWS Signature Version 4 ---------------------------------------------
 
-/// Datos de la firma ya con las variables reemplazadas.
+/// Signature data with variables already replaced.
 #[derive(Clone, Debug, Default)]
 pub struct AwsCredentials {
     pub access_key: String,
@@ -148,7 +148,7 @@ pub struct AwsCredentials {
     pub session_token: String,
 }
 
-/// Codificación que pide AWS: todo menos A-Z a-z 0-9 - _ . ~
+/// Encoding AWS asks for: everything except A-Z a-z 0-9 - _ . ~
 fn aws_encode(s: &str, keep_slash: bool) -> String {
     let mut out = String::new();
     for b in s.bytes() {
@@ -180,10 +180,10 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Firma una petición. `headers` son los encabezados que ya lleva (se firman
-/// `host`, `content-type` si está y los `x-amz-*`); `payload_hash` es el
-/// SHA-256 del cuerpo en hexadecimal (o `UNSIGNED-PAYLOAD`). Devuelve los
-/// encabezados a agregar, `Authorization` incluido.
+/// Signs a request. `headers` are the headers it already carries (`host`,
+/// `content-type` if present and `x-amz-*` are signed); `payload_hash` is the
+/// hex SHA-256 of the body (or `UNSIGNED-PAYLOAD`). Returns the headers to
+/// add, `Authorization` included.
 pub fn aws_sigv4(
     creds: &AwsCredentials,
     method: &str,
@@ -222,7 +222,7 @@ pub fn aws_sigv4(
     let canonical_headers: String = signed.iter().map(|(k, v)| format!("{k}:{v}\n")).collect();
     let signed_headers = signed.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(";");
 
-    // Ruta: S3 la usa tal cual; el resto de los servicios la codifica dos veces.
+    // Path: S3 uses it as is; every other service encodes it twice.
     let path = if url.path().is_empty() { "/" } else { url.path() };
     let canonical_uri = if s3 {
         aws_encode(&percent_decode(path), true)
@@ -298,7 +298,7 @@ mod tests {
             auth,
             "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=host;x-amz-date, Signature=5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31"
         );
-        // query ordenada: get-vanilla-query-order-key-case
+        // sorted query: get-vanilla-query-order-key-case
         let url = url::Url::parse("https://example.amazonaws.com/?Param2=value2&Param1=value1").unwrap();
         let out = aws_sigv4(&creds, "GET", &url, &[], &sha256_hex(b""), now);
         let auth = &out.iter().find(|(k, _)| k == "authorization").unwrap().1;

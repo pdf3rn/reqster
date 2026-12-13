@@ -1,0 +1,2752 @@
+# Spanish translations. Each entry: the English source line, the Spanish
+# line, then a blank line. Write a line break inside a message as \n.
+
+Could not read the command: {e}
+No se pudo leer el comando: {e}
+
+The command has no URL
+El comando no tiene URL
+
+Imported from cURL
+Importada de cURL
+
+1 field
+1 campo
+
+{n} fields
+{n} campos
+
+1 item
+1 elemento
+
+{n} items
+{n} elementos
+
+<username>
+<usuario>
+
+<password>
+<contraseña>
+
+<value>
+<valor>
+
+No authentication
+Sin autenticación
+
+Bearer token in the Authorization header
+Bearer Token en el encabezado Authorization
+
+Basic Auth (username and password)
+Basic Auth (usuario y contraseña)
+
+Digest Auth (username and password)
+Digest Auth (usuario y contraseña)
+
+API key in the {key} header
+API Key en el encabezado {key}
+
+API key in the {key} URL parameter
+API Key en el parámetro {key} de la URL
+
+AWS Signature v4 (service {service})
+AWS Signature v4 (servicio {service})
+
+Name
+Nombre
+
+Value
+Valor
+
+Description
+Descripción
+
+disabled
+desactivado
+
+Authorization
+Autorización
+
+Path variables
+Variables de ruta
+
+Parameters
+Parámetros
+
+Headers
+Encabezados
+
+Body
+Cuerpo
+
+GraphQL query
+Consulta GraphQL
+
+Body (form)
+Cuerpo (formulario)
+
+Body (multipart)
+Cuerpo (multipart)
+
+file {path}
+archivo {path}
+
+Example
+Ejemplo
+
+Example response
+Respuesta de ejemplo
+
+Disabled
+Desactivado
+
+Example responses
+Respuestas de ejemplo
+
+{n} requests · Generated with Reqster on {date}
+{n} peticiones · Generado con Reqster el {date}
+
+A value has no variable name.
+Hay un valor sin nombre de variable.
+
+"{key}": write only the name, without braces.
+«{key}»: escribí solo el nombre, sin llaves.
+
+"{key}" has spaces at the start or the end.
+«{key}» tiene espacios al principio o al final.
+
+"{name}" appears {n} times; the last one is used.
+«{name}» está {n} veces; se usa la última.
+
+The server asks for a client certificate
+El servidor pide un certificado de cliente
+
+Add one for this domain in Settings, under Client certificates.
+Agregalo en Ajustes, en Certificados de cliente, para este dominio.
+
+The client certificate could not be used
+No se pudo usar el certificado de cliente
+
+Check it in Settings, under Client certificates.
+Revisalo en Ajustes, en Certificados de cliente.
+
+The server certificate belongs to another domain
+El certificado del servidor es de otro dominio
+
+Check that the address is right. If it is a test server, you can turn off "Verify TLS certificates" in Settings.
+Revisá que la dirección sea la correcta. Si es un servidor de prueba, podés desactivar «Verificar certificados TLS» en Ajustes.
+
+The server certificate has expired
+El certificado del servidor está vencido
+
+Let whoever runs the server know. If it is a test server, you can turn off "Verify TLS certificates" in Settings.
+Avisale a quien administra el servidor. Si es de prueba, podés desactivar «Verificar certificados TLS» en Ajustes.
+
+The server certificate is not trusted
+El certificado del servidor no es de confianza
+
+If it is a test server with its own certificate, you can turn off "Verify TLS certificates" in Settings.
+Si es un servidor de prueba con certificado propio, podés desactivar «Verificar certificados TLS» en Ajustes.
+
+The server does not speak HTTPS at that address
+El servidor no habla HTTPS en esa dirección
+
+Try http:// instead of https://, or check the port.
+Probá con http:// en lugar de https://, o revisá el puerto.
+
+The proxy asks for a username and password
+El proxy pide usuario y contraseña
+
+Write them in the proxy address in Settings: http://user:password@proxy:port.
+Escribilos en la dirección del proxy en Ajustes: http://usuario:clave@proxy:puerto.
+
+Some variables have no value
+Hay variables sin valor
+
+Pick an environment that has them, or define them in the collection.
+Elegí un entorno que las tenga o definilas en la colección.
+
+The domain was not found
+No se encontró el dominio
+
+Check that the address is spelled right and that you are online. If it uses a variable, make sure the selected environment has it.
+Revisá que la dirección esté bien escrita y que tengas internet. Si usa una variable, fijate que el entorno elegido la tenga.
+
+The server refused the connection
+El servidor rechazó la conexión
+
+Check that the server is running and that the port is right.
+Revisá que el servidor esté encendido y que el puerto sea el correcto.
+
+The server took too long to respond
+El servidor tardó demasiado en responder
+
+You can raise the timeout in Settings, or try again later.
+Podés subir el tiempo máximo de espera en Ajustes, o probar más tarde.
+
+The server closed the connection
+El servidor cortó la conexión
+
+It may be restarting or rejecting the request. Try again and check the address and the port.
+Puede estar reiniciándose o rechazar la petición. Probá de nuevo y revisá la dirección y el puerto.
+
+There is no way to reach that server
+No hay forma de llegar a ese servidor
+
+Check your internet connection or the VPN.
+Revisá tu conexión a internet o la VPN.
+
+Too many redirects
+Demasiadas redirecciones
+
+The server redirects in a loop. You can turn off "Follow redirects" in Settings to see the first response.
+El servidor redirige en círculo. Podés desactivar «Seguir redirecciones» en Ajustes para ver la primera respuesta.
+
+The proxy could not be used
+No se pudo usar el proxy
+
+Check the proxy address in Settings, or leave it empty to use the system one.
+Revisá la dirección del proxy en Ajustes, o dejala vacía para usar la del sistema.
+
+The address is not valid
+La dirección no es válida
+
+Write it in full, starting with http:// or https://.
+Escribila completa, con http:// o https:// adelante.
+
+The file was not found
+No se encontró el archivo
+
+Check the path. The file may have been moved or deleted.
+Revisá la ruta. Puede que el archivo se haya movido o borrado.
+
+There is no permission to read the file
+No hay permiso para leer el archivo
+
+Check the file permissions or pick another one.
+Revisá los permisos del archivo o elegí otro.
+
+does not exist
+no existe
+
+no permission to read it
+no hay permiso para leerlo
+
+it is a folder, not a file
+es una carpeta, no un archivo
+
+The body is empty.
+El cuerpo está vacío.
+
+there is an extra comma before the closing bracket
+sobra una coma antes de cerrar
+
+Not valid JSON (line {line}, column {column}): {why}
+No es JSON válido (línea {line}, columna {column}): {why}
+
+there is an extra comma
+sobra una coma
+
+a comma or a closing brace is missing
+falta una coma o una llave de cierre
+
+a comma or a closing bracket is missing
+falta una coma o un corchete de cierre
+
+the colon after the key is missing
+faltan los dos puntos después de la clave
+
+keys go in double quotes
+las claves van entre comillas dobles
+
+the text ends before everything is closed
+el texto termina antes de cerrar todo
+
+there is extra text at the end
+hay texto de más al final
+
+a value was expected
+se esperaba un valor
+
+there is a line break inside a string
+hay un salto de línea dentro de un texto
+
+The tag <{open}> is not closed before </{name}>.
+La etiqueta <{open}> no está cerrada antes de </{name}>.
+
+Extra </{name}>: there is no open tag with that name.
+Sobra </{name}>: no hay una etiqueta abierta con ese nombre.
+
+The tag <{open}> is not closed.
+Falta cerrar la etiqueta <{open}>.
+
+git was not found on this computer. Install it to sync.
+No se encontró git en este equipo. Instalalo para sincronizar.
+
+Your changes conflict with the repo's in {what}.
+Tus cambios chocan con los del repo en {what}.
+
+Could not run git: {e}
+No se pudo ejecutar git: {e}
+
+The repo asked for credentials and none are saved. Set up an SSH key or the git credential manager.
+El repo pidió credenciales y no hay ninguna guardada. Configurá una clave SSH o el gestor de credenciales de git.
+
+The repo was not found. Check the address and that you have access.
+No se encontró el repo. Revisá la dirección y que tengas acceso.
+
+Could not connect to the repo: {error}
+No se pudo conectar con el repo: {error}
+
+Could not write to the local copy of the repo: {e}
+No se pudo escribir en la copia local del repo: {e}
+
+The repo file {file} is not valid: {e}
+El archivo {file} del repo no es válido: {e}
+
+globals.json is not valid: {e}
+globals.json no es válido: {e}
+
+the collection
+la colección
+
+the environment
+el entorno
+
+the same files
+los mismos archivos
+
+The repo address is missing.
+Falta la dirección del repo.
+
+The branch {branch} does not exist in the repo yet.
+La rama {branch} todavía no existe en el repo.
+
+The response is not JSON.
+La respuesta no es JSON.
+
+The server did not return the schema: {m}
+El servidor no devolvió el esquema: {m}
+
+The server did not return the schema (is introspection turned off?).
+El servidor no devolvió el esquema (¿tiene la introspección desactivada?).
+
+(Deprecated) {text}
+(Obsoleto) {text}
+
+fragment
+fragmento
+
+the server address is empty
+la dirección del servidor está vacía
+
+scheme not valid for gRPC in "{raw}" (use grpc:// or grpcs://)
+esquema no válido para gRPC en «{raw}» (usá grpc:// o grpcs://)
+
+invalid address "{raw}": {e}
+dirección inválida «{raw}»: {e}
+
+the server is missing in "{raw}"
+falta el servidor en «{raw}»
+
+invalid address: {e}
+dirección inválida: {e}
+
+. The certificate is not trusted; if it is a test server, turn off TLS verification in Settings (or use -k in the terminal)
+. El certificado no es de confianza; si es un servidor de prueba, desactivá la verificación TLS en Ajustes (o usá -k en la terminal)
+
+. The server may use TLS: try grpcs://
+. Puede que el servidor use TLS: probá con grpcs://
+
+Could not connect to {target}: {detail}{hint}
+No se pudo conectar a {target}: {detail}{hint}
+
+unary
+unario
+
+server stream
+stream del servidor
+
+client stream
+stream del cliente
+
+bidirectional
+bidireccional
+
+There are no .proto files. Add one or turn on server reflection.
+No hay archivos .proto. Agregá uno o activá la reflexión del servidor.
+
+The file {file} does not exist
+No existe el archivo {file}
+
+Error compiling the .proto files: {e}
+Error al compilar los .proto: {e}
+
+Invalid schema: {e}
+Esquema inválido: {e}
+
+server reflection
+reflexión del servidor
+
+The server does not have reflection turned on. Load the service's .proto files.
+El servidor no tiene reflexión activada. Cargá los archivos .proto del servicio.
+
+Could not read the schema through reflection: {e}
+No se pudo leer el esquema por reflexión: {e}
+
+Missing dependency {name}: {e}
+Falta la dependencia {name}: {e}
+
+The server did not send the dependency {name}
+El servidor no envió la dependencia {name}
+
+Invalid schema in {name}: {e}
+Esquema inválido en {name}: {e}
+
+empty response
+respuesta vacía
+
+the server closed the reflection stream
+el servidor cerró la reflexión
+
+invalid descriptor: {e}
+descriptor inválido: {e}
+
+channel closed
+canal cerrado
+
+unexpected response to the service list
+respuesta inesperada a la lista de servicios
+
+The metadata "{key}" ends in -bin and must be base64
+El metadato «{key}» termina en -bin y tiene que ir en base64
+
+Invalid metadata "{key}"
+Metadato inválido «{key}»
+
+Invalid value in the metadata "{key}"
+Valor inválido en el metadato «{key}»
+
+The message is not valid JSON: {e}
+El mensaje no es JSON válido: {e}
+
+The message{n} does not match {name}: {e}
+El mensaje{n} no coincide con {name}: {e}
+
+(could not show the message: {e})
+(no se pudo mostrar el mensaje: {e})
+
+invalid path: {e}
+ruta inválida: {e}
+
+The server is not available: {e}
+El servidor no está disponible: {e}
+
+The method "{method}" does not exist in the schema
+No existe el método «{method}» en el esquema
+
+the call ended without a status
+la llamada terminó sin estado
+
+could not encode: {e}
+no se pudo codificar: {e}
+
+invalid response: {e}
+respuesta inválida: {e}
+
+
+# http
+Invalid URL: {e}
+URL inválida: {e}
+
+Invalid header '{e}'
+Header inválido «{e}»
+
+Could not read the file {path}: {e}
+No se pudo leer el archivo {path}: {e}
+
+Invalid GraphQL variables JSON: {e}
+JSON de variables GraphQL inválido: {e}
+
+Could not create the HTTP client: {e}
+No se pudo crear el cliente HTTP: {e}
+
+Timed out
+Se agotó el tiempo de espera
+
+Could not connect
+No se pudo conectar
+
+Request error
+Error de la petición
+
+Client certificate for {host}: {e}
+Certificado de cliente para {host}: {e}
+
+Could not open the browser: {e}. Open it by hand: {u}
+No se pudo abrir el navegador: {e}. Abrilo a mano: {u}
+
+GitHub answered {status}
+GitHub respondió {status}
+
+There is no saved refresh token.
+No hay token de renovación guardado.
+
+invalid method
+método inválido
+
+the URL is empty
+la URL está vacía
+
+# interchange
+This does not look like a collection, an environment or an OpenAPI spec
+No parece una colección, un entorno ni una especificación OpenAPI
+
+# model
+Authorization code
+Código de autorización
+
+Client credentials
+Credenciales del cliente
+
+Username and password
+Usuario y contraseña
+
+Token
+Token
+
+Username
+Usuario
+
+Password
+Contraseña
+
+Authorization URL
+URL de autorización
+
+Token URL
+URL del token
+
+Client ID
+Id del cliente
+
+Client secret
+Secreto del cliente
+
+Scope
+Alcance (scope)
+
+Redirect URL
+URL de retorno
+
+Header prefix
+Prefijo del encabezado
+
+Access token
+Token de acceso
+
+Refresh token
+Token de renovación
+
+Access key
+Access key
+
+Secret key
+Secret key
+
+Region
+Región
+
+Service
+Servicio
+
+Session token
+Session token
+
+Inherit from parent
+Heredar del padre
+
+No auth
+Sin autenticación
+
+New request
+Nueva petición
+
+folder '{name}'
+carpeta «{name}»
+
+collection
+colección
+
+# net
+timed out
+se agotó el tiempo de espera
+
+could not connect to the proxy {host}:{port}: {e}
+no se pudo conectar al proxy {host}:{port}: {e}
+
+the proxy closed the connection
+el proxy cerró la conexión
+
+the proxy refused the tunnel: {status}
+el proxy rechazó el túnel: {status}
+
+# oauth2
+The OAuth 2.0 token is missing: in Authorization, press 'Get token'.
+Falta el token de OAuth 2.0: en Autorización tocá «Obtener token».
+
+The authorization code is requested from the browser.
+El código de autorización se pide desde el navegador.
+
+The token URL is missing.
+Falta la URL del token.
+
+Could not request the token: {e}
+No se pudo pedir el token: {e}
+
+Could not read the token: {e}
+No se pudo leer el token: {e}
+
+The server rejected the token request ({err}{desc}).
+El servidor rechazó el pedido del token ({err}{desc}).
+
+The token server answered {status}: {snippet}
+El servidor del token respondió {status}: {snippet}
+
+The response has no access_token.
+La respuesta no trae access_token.
+
+The authorization URL is not valid.
+La URL de autorización no es válida.
+
+Done
+Listo
+
+You can close this tab and go back to Reqster.
+Ya podés cerrar esta pestaña y volver a Reqster.
+
+The authorization URL is missing.
+Falta la URL de autorización.
+
+The redirect URL is not valid.
+La URL de retorno no es válida.
+
+The redirect URL has to be local, for example {url}. Register it with the provider too.
+La URL de retorno tiene que ser local, por ejemplo {url}. Registrala también en el proveedor.
+
+Could not listen on {bind} for the browser return: {e}
+No se pudo escuchar en {bind} para la vuelta del navegador: {e}
+
+5 minutes passed without coming back from the browser.
+Pasaron 5 minutos sin volver del navegador.
+
+The sign in was not completed ({err}{desc}).
+El inicio de sesión no se completó ({err}{desc}).
+
+The browser response does not match the request (different state).
+La respuesta del navegador no coincide con el pedido (state distinto).
+
+The browser return has no code.
+La vuelta del navegador no trae el código.
+
+# openapi
+Invalid JSON: {e}
+JSON inválido: {e}
+
+Not valid JSON or YAML: {e}
+No es JSON ni YAML válido: {e}
+
+Imported API
+API importada
+
+# script
+pm.sendRequest is not available here
+pm.sendRequest no está disponible acá
+
+a script can use pm.sendRequest up to {n} times
+un script puede usar pm.sendRequest hasta {n} veces
+
+invalid request: {e}
+petición inválida: {e}
+
+the URL is missing
+falta la URL
+
+globals
+globales
+
+environment
+entorno
+
+locals
+locales
+
+There is no active environment, so '{key}' was not saved in the environment.
+No hay un entorno activo, así que «{key}» no se guardó en el entorno.
+
+Internal script error: {e}
+Error interno de scripts: {e}
+
+no result
+sin resultado
+
+request
+petición
+
+Not sent: the pre-request script of the {source} failed ({e})
+No se envió: el script previo de la {source} falló ({e})
+
+The pre-request script asked to skip this request
+El script previo pidió saltear esta petición
+
+an array of objects was expected
+se esperaba un arreglo de objetos
+
+every element has to be an object
+cada elemento tiene que ser un objeto
+
+the file is empty
+el archivo está vacío
+
+# sse
+The server answered {code} {reason}{body}
+El servidor respondió {code} {reason}{body}
+
+[warning] The response is not text/event-stream ({ct}); reading it anyway.
+[aviso] La respuesta no es text/event-stream ({ct}); se lee igual.
+
+no type
+sin tipo
+
+The stream was cut: {e}
+Se cortó el flujo: {e}
+
+# store
+Could not read {path}: {e}. Changes in this session will not be saved.
+No se pudo leer {path}: {e}. Los cambios de esta sesión no se van a guardar.
+
+The damaged file was kept as {name}.
+El archivo dañado quedó como {name}.
+
+Could not move the damaged file aside, so changes in this session will not be saved.
+No se pudo apartar el archivo dañado, así que los cambios de esta sesión no se van a guardar.
+
+The data file was damaged ({err}). Backup {name} was restored. {kept}
+El archivo de datos estaba dañado ({err}). Se recuperó el respaldo {name}. {kept}
+
+The data file was damaged ({err}) and there were no backups. {kept}
+El archivo de datos estaba dañado ({err}) y no había respaldos. {kept}
+
+# timing
+DNS lookup
+Búsqueda DNS
+
+TCP and TLS connection
+Conexión TCP y TLS
+
+TCP connection
+Conexión TCP
+
+Server wait
+Espera del servidor
+
+Download
+Descarga
+
+# tls
+Could not read {what} {e}
+No se pudo leer {what} {e}
+
+the PFX file
+el archivo PFX
+
+Could not open the PFX (is the password right?): {e}
+No se pudo abrir el PFX (¿la contraseña es correcta?): {e}
+
+The PFX has no private key.
+El PFX no trae una clave privada.
+
+The PFX has no certificate.
+El PFX no trae el certificado.
+
+The certificate file is missing.
+Falta el archivo del certificado.
+
+the certificate
+el certificado
+
+The certificate could not be read: {e}
+El certificado no se pudo leer: {e}
+
+The certificate file has no PEM certificate.
+El archivo del certificado no tiene ningún certificado PEM.
+
+The certificate is X.509 version 1, which TLS does not accept. A version 3 one (with extensions) is needed.
+El certificado es X.509 versión 1 y no se acepta en TLS. Hace falta uno versión 3 (con extensiones).
+
+the key
+la clave
+
+The key is encrypted with a password. Use a PFX file or an unencrypted key.
+La clave está cifrada con contraseña. Usá un archivo PFX o una clave sin cifrar.
+
+The private key (PEM) was not found.
+No se encontró la clave privada (PEM).
+
+The client certificate does not work: {e}
+El certificado de cliente no sirve: {e}
+
+# ws
+scheme '{scheme}' is not valid for WebSocket (use ws:// or wss://)
+esquema «{scheme}» no válido para WebSocket (usá ws:// o wss://)
+
+[binary, {n} bytes] {hex}
+[binario, {n} bytes] {hex}
+
+Could not connect: {e}
+No se pudo conectar: {e}
+
+Could not connect: timed out
+No se pudo conectar: se agotó el tiempo de espera
+
+the connection ended
+la conexión terminó
+
+{s}. The certificate is not trusted; if it is a test server, turn off TLS verification in Settings (or use -k in the terminal)
+{s}. El certificado no es de confianza; si es un servidor de prueba, desactivá la verificación TLS en Ajustes (o usá -k en la terminal)
+
+The server refused the connection: HTTP {code} {reason}
+El servidor rechazó la conexión: HTTP {code} {reason}
+
+TLS error: {e}
+Error de TLS: {e}
+
+The connection was already closed
+La conexión ya estaba cerrada
+
+# docs_ui
+{requests}, {folders}, {described} with a description and {examples}.
+{requests}, {folders}, {described} con descripción y {examples}.
+
+1 request
+1 petición
+
+{n} requests
+{n} peticiones
+
+1 folder
+1 carpeta
+
+{n} folders
+{n} carpetas
+
+1 response example
+1 ejemplo de respuesta
+
+{n} response examples
+{n} ejemplos de respuesta
+
+Documentation for '{name}'
+Documentación de «{name}»
+
+Built from the description of the collection, of each folder and of each request (Docs tab), their parameters, headers, body and examples. Secrets are not included.
+Se arma con la descripción de la colección, de cada carpeta y de cada petición (pestaña Docs), sus parámetros, encabezados, cuerpo y ejemplos. Los secretos no se incluyen.
+
+Collection description (Markdown)
+Descripción de la colección (Markdown)
+
+Open in the browser
+Abrir en el navegador
+
+Export HTML…
+Exportar HTML…
+
+Export Markdown…
+Exportar Markdown…
+
+Save
+Guardar
+
+Could not create the page: {e}
+No se pudo crear la página: {e}
+
+Documentation saved to {path}
+Documentación guardada en {path}
+
+Could not save: {e}
+No se pudo guardar: {e}
+
+# examples_ui
+Example '{name}' saved.
+Ejemplo «{name}» guardado.
+
+Example '{name}' added. Save the request in a collection to keep it.
+Ejemplo «{name}» agregado. Guardá la petición en una colección para conservarlo.
+
+Example '{name}' deleted.
+Ejemplo «{name}» borrado.
+
+In Markdown. It goes into the collection documentation.
+En Markdown. Sale en la documentación de la colección.
+
+Response examples ({n})
+Ejemplos de respuesta ({n})
+
+Response examples
+Ejemplos de respuesta
+
+No examples yet
+Todavía no hay ejemplos
+
+Send the request and press Save as example above the response. Examples document what the API returns and are exported with the collection.
+Enviá la petición y tocá Guardar como ejemplo arriba de la respuesta. Los ejemplos documentan qué devuelve la API y se exportan con la colección.
+
+Rename
+Renombrar
+
+Delete
+Borrar
+
+Press an example to view it in the response panel.
+Tocá un ejemplo para verlo en el panel de respuesta.
+
+# graphql_ui
+Type the GraphQL server URL.
+Escribí la URL del servidor GraphQL.
+
+The server answered {status} {text}.
+El servidor respondió {status} {text}.
+
+The schema read was cancelled.
+Se canceló la lectura del esquema.
+
+Schema loaded: {n} types. Type or press Ctrl+Space to see suggestions.
+Esquema cargado: {n} tipos. Escribí o tocá Ctrl+Espacio para ver sugerencias.
+
+Schema: {n} types. Ctrl+Space shows suggestions.
+Esquema: {n} tipos. Ctrl+Espacio muestra sugerencias.
+
+No schema: load it to autocomplete fields and arguments.
+Sin esquema: cargalo para autocompletar campos y argumentos.
+
+Reload schema
+Recargar esquema
+
+Load schema
+Cargar esquema
+
+# certs_ui
+api.example.com, *.example.com or localhost:8443
+api.ejemplo.com, *.ejemplo.com o localhost:8443
+
+client.crt or client.pem
+cliente.crt o cliente.pem
+
+client.key (if it is not inside the certificate)
+cliente.key (si no está dentro del certificado)
+
+client.pfx or client.p12
+cliente.pfx o cliente.p12
+
+PFX password
+Contraseña del PFX
+
+Client certificates
+Certificados de cliente
+
+Could not apply: {e}
+No se pudo aplicar: {e}
+
+Certificate
+Certificado
+
+Private key
+Clave privada
+
+PFX file
+Archivo PFX
+
+All
+Todos
+
+Type the domain where the certificate is used.
+Escribí el dominio donde se usa el certificado.
+
+Choose a certificate (CRT or PEM) or a PFX file.
+Elegí un certificado (CRT o PEM) o un archivo PFX.
+
+Certificate added.
+Certificado agregado.
+
+No certificates yet.
+Todavía no hay certificados.
+
+Remove
+Quitar
+
+Choose…
+Elegir…
+
+Add certificate
+Agregar certificado
+
+Domain
+Dominio
+
+Certificate (CRT or PEM)
+Certificado (CRT o PEM)
+
+Private key (KEY)
+Clave privada (KEY)
+
+Or a single PFX/P12 file with its password:
+O un solo archivo PFX/P12 con su contraseña:
+
+Add
+Agregar
+
+They are presented to the server when it asks for one (mutual TLS), in HTTPS, secure WebSocket and gRPC with TLS. Without a port, the domain applies to any port. Keys with a password have to come in a PFX.
+Se presentan al servidor cuando pide uno (TLS mutuo), en HTTPS, WebSocket seguro y gRPC con TLS. Sin puerto, el dominio vale para cualquier puerto. Las claves con contraseña tienen que venir en un PFX.
+
+# quick_search_ui
+There are no saved requests in this space yet.
+Todavía no hay peticiones guardadas en este espacio.
+
+No requests match.
+No hay peticiones que coincidan.
+
+Recently used
+Usadas hace poco
+
+All requests
+Todas las peticiones
+
+move
+moverse
+
+open
+abrir
+
+close
+cerrar
+
+Name, URL, method or folder
+Nombre, URL, método o carpeta
+
+# # app.rs
+https://api.example.com/resource or {{base_url}}/path
+https://api.ejemplo.com/recurso o {{base_url}}/ruta
+
+Key
+Clave
+
+Variable
+Variable
+
+Header
+Encabezado
+
+Field
+Campo
+
+Value (@path for a file)
+Valor (@ruta para archivo)
+
+Path of the file to send
+Ruta del archivo a enviar
+
+CSV or JSON file (optional)
+Archivo CSV o JSON (opcional)
+
+/path/to/service.proto (one per line)
+/ruta/al/servicio.proto (uno por línea)
+
+Folders for imports (one per line, optional)
+Carpetas para los import (una por línea, opcional)
+
+Search requests
+Buscar peticiones
+
+Filter by key or value
+Filtrar por clave o valor
+
+Search requests by name, URL or collection
+Buscar peticiones por nombre, dirección o colección
+
+Paste the JSON of a collection or an environment here, or a cURL command
+Pegá aquí el JSON de una colección o un entorno, o un comando cURL
+
+… (response cut to display it; save it to a file to see all of it)
+… (respuesta recortada para mostrarla; guardala en un archivo para verla entera)
+
+There are no closed tabs to reopen.
+No hay pestañas cerradas para volver a abrir.
+
+{name} (copy)
+{name} (copia)
+
+Type a URL before sending.
+Escribí una URL antes de enviar.
+
+New folder
+Nueva carpeta
+
+cURL command copied.
+Comando cURL copiado.
+
+{lang} code copied.
+Código en {lang} copiado.
+
+Code saved to {path}
+Código guardado en {path}
+
+Response copied.
+Respuesta copiada.
+
+Saved to {path}
+Guardada en {path}
+
+Request saved.
+Petición guardada.
+
+My collection
+Mi colección
+
+New collection
+Nueva colección
+
+Collection '{name}' deleted.
+Colección «{name}» eliminada.
+
+Request '{name}' deleted.
+Petición «{name}» eliminada.
+
+Folder '{name}' deleted.
+Carpeta «{name}» eliminada.
+
+Folder '{name}' deleted, with 1 request.
+Carpeta «{name}» eliminada, con 1 petición.
+
+Folder '{name}' deleted, with {n} requests.
+Carpeta «{name}» eliminada, con {n} peticiones.
+
+Undo
+Deshacer
+
+Collection '{name}' is back.
+Volvió la colección «{name}».
+
+Folder '{name}' is back.
+Volvió la carpeta «{name}».
+
+'{name}' is back.
+Volvió «{name}».
+
+The collection no longer exists; it could not be undone.
+La colección ya no existe; no se pudo deshacer.
+
+A folder cannot go inside itself.
+Una carpeta no puede ir dentro de sí misma.
+
+'{name}' moved to '{dest}'.
+«{name}» movida a «{dest}».
+
+The {lang} is already formatted.
+El {lang} ya tiene formato.
+
+Exported to {path}
+Exportada a {path}
+
+Could not export: {e}
+No se pudo exportar: {e}
+
+1 header
+1 encabezado
+
+{n} headers
+{n} encabezados
+
+the body
+el cuerpo
+
+the authorization
+la autorización
+
+cURL converted: {method} {url}.
+cURL convertido: {method} {url}.
+
+cURL converted: {method} with {part}.
+cURL convertido: {method} con {part}.
+
+cURL converted: {method} with {parts} and {last}.
+cURL convertido: {method} con {parts} y {last}.
+
+There is nothing to import.
+No hay nada para importar.
+
+cURL imported into a new tab.
+cURL importado en una pestaña nueva.
+
+Collection '{name}' imported with {n} requests.
+Colección «{name}» importada con {n} peticiones.
+
+Environment '{name}' imported.
+Entorno «{name}» importado.
+
+Collection, environment or OpenAPI
+Colección, entorno u OpenAPI
+
+All files
+Todos los archivos
+
+Could not import: {e}
+No se pudo importar: {e}
+
+Could not read the file: {e}
+No se pudo leer el archivo: {e}
+
+Global variables
+Variables globales
+
+New environment
+Nuevo entorno
+
+Environment exported to {path}
+Entorno exportado a {path}
+
+Reqster {new} is available. You have {current}.
+Reqster {new} ya está disponible. Tenés la {current}.
+
+You have the latest version ({current}).
+Tenés la última versión ({current}).
+
+Could not check for a new version: {e}
+No se pudo consultar si hay una versión nueva: {e}
+
+Settings saved.
+Ajustes guardados.
+
+Invalid settings: {e}
+Ajustes inválidos: {e}
+
+script error in the {src}: {e}
+error en el script de la {src}: {e}
+
+# # json_view_ui.rs, kv.rs
+Value copied.
+Valor copiado.
+
+Path copied: {path}
+Ruta copiada: {path}
+
+Nothing matches
+Nada coincide
+
+1 match
+1 coincidencia
+
+{n} matches
+{n} coincidencias
+
+Expand all
+Expandir todo
+
+Collapse all
+Contraer todo
+
+No key or value matches the filter.
+Ninguna clave ni valor coincide con el filtro.
+
+The JSON is empty.
+El JSON está vacío.
+
+Showing the first 100,000 rows. Use the filter to find the rest.
+Se muestran las primeras 100.000 filas. Usá el filtro para encontrar el resto.
+
+Copy value
+Copiar valor
+
+Copy path
+Copiar ruta
+
+Search by name or value
+Buscar por nombre o valor
+
+key: value
+clave: valor
+
+key: disabled value
+clave: valor desactivado
+
+Show table
+Ver tabla
+
+Bulk edit
+Edición en bloque
+
+Back to the table
+Volver a la tabla
+
+Edit everything as text, one key: value line per pair
+Editar todo como texto, una línea clave: valor por par
+
+1 variable
+1 variable
+
+{n} variables
+{n} variables
+
+1 disabled
+1 desactivada
+
+{n} disabled
+{n} desactivadas
+
+1 secret
+1 secreta
+
+{n} secret
+{n} secretas
+
+One per line, as key: value. Start the line with // to disable it.
+Una por línea, como clave: valor. Empezá la línea con // para desactivarla.
+
+Secret: the value is hidden. Click to make it normal
+Secreta: el valor se oculta. Tocá para volverla normal
+
+Mark as secret to hide the value
+Marcar como secreta para ocultar el valor
+
+No variable matches '{query}'.
+Ninguna variable coincide con «{query}».
+
+# # ui_help.rs
+Requests
+Peticiones
+
+Send the request (or connect)
+Enviar la petición (o conectar)
+
+Send from the URL bar
+Enviar desde la dirección
+
+Save the request
+Guardar la petición
+
+Go to the URL bar
+Ir a la dirección
+
+Format the body (JSON, XML or HTML)
+Dar formato al cuerpo (JSON, XML o HTML)
+
+Generate code for the request
+Generar código de la petición
+
+Ctrl+Space
+Ctrl+Espacio
+
+Suggestions in a GraphQL query
+Sugerencias en una consulta GraphQL
+
+Search in the response
+Buscar en la respuesta
+
+Tabs
+Pestañas
+
+New tab
+Nueva pestaña
+
+Close the tab
+Cerrar la pestaña
+
+Reopen the last closed tab
+Volver a abrir la última cerrada
+
+Next tab
+Pestaña siguiente
+
+Previous tab
+Pestaña anterior
+
+Middle click
+Clic del medio
+
+Close a tab
+Cerrar una pestaña
+
+Collections
+Colecciones
+
+Search and open any request
+Buscar y abrir cualquier petición
+
+Filter the sidebar
+Filtrar la barra lateral
+
+Open the first result
+Abrir el primer resultado
+
+Double click
+Doble clic
+
+Right click
+Clic derecho
+
+Move, duplicate or copy cURL
+Mover, duplicar o copiar cURL
+
+General
+General
+
+Settings
+Ajustes
+
+This help
+Esta ayuda
+
+Cancel
+Cancelar
+
+Save the changes to '{name}'?
+¿Guardar los cambios de «{name}»?
+
+If you close it without saving, you lose what you changed since you last saved it.
+Si la cerrás sin guardar, se pierde lo que cambiaste desde la última vez que la guardaste.
+
+This request is not in any collection. If you close it without saving, you can get it back with Ctrl+Shift+T while the app stays open.
+Esta petición no está en ninguna colección. Si la cerrás sin guardar, la podés recuperar con Ctrl+Shift+T mientras la app siga abierta.
+
+Save and close
+Guardar y cerrar
+
+Save…
+Guardar…
+
+Close without saving
+Cerrar sin guardar
+
+1 tab has unsaved changes
+1 pestaña tiene cambios sin guardar
+
+{n} tabs have unsaved changes
+{n} pestañas tienen cambios sin guardar
+
+If you close them now, those changes are lost. With Ctrl+Shift+T you can reopen them while the app stays open.
+Si las cerrás ahora, se pierden esos cambios. Con Ctrl+Shift+T podés volver a abrirlas mientras la app siga abierta.
+
+Close anyway
+Cerrar igual
+
+The collection is empty.
+La colección está vacía.
+
+It is deleted with 1 request and all its folders.
+Se borra con 1 petición y todas sus carpetas.
+
+It is deleted with {n} requests and all its folders.
+Se borra con {n} peticiones y todas sus carpetas.
+
+Delete the collection '{name}'?
+¿Eliminar la colección «{name}»?
+
+{desc} You can undo it afterwards with the Undo button in the notice.
+{desc} Después podés deshacerlo con el botón Deshacer del aviso.
+
+The folder is empty.
+La carpeta está vacía.
+
+It is deleted with 1 request inside.
+Se borra con 1 petición adentro.
+
+It is deleted with {n} requests inside.
+Se borra con {n} peticiones adentro.
+
+Delete the folder '{name}'?
+¿Eliminar la carpeta «{name}»?
+
+Delete the request '{name}'?
+¿Eliminar la petición «{name}»?
+
+If it is open, the tab stays as a detached request. You can undo it afterwards with the Undo button in the notice.
+Si está abierta, la pestaña queda como petición suelta. Después podés deshacerlo con el botón Deshacer del aviso.
+
+Delete the environment '{name}'?
+¿Eliminar el entorno «{name}»?
+
+Its {n} variables are deleted. If you want to keep them, export it first.
+Se borran sus {n} variables. Si querés guardarlas, exportalo antes.
+
+•••••• (secret)
+•••••• (secreta)
+
+Environment '{name}'
+Entorno «{name}»
+
+Collection '{name}'
+Colección «{name}»
+
+Globals
+Globales
+
+(empty)
+(vacía)
+
+no value
+sin valor
+
+In this request
+En esta petición
+
+It uses no variables. Type {{name}} in the URL, the headers or the body.
+No usa variables. Escribí {{nombre}} en la dirección, los encabezados o el cuerpo.
+
+Define it in an environment
+Definila en un entorno
+
+It has no variables yet.
+Todavía no tiene variables.
+
+Environment
+Entorno
+
+No environment is active. Pick one at the top right.
+No hay un entorno activo. Elegí uno arriba a la derecha.
+
+Variables in use
+Variables en uso
+
+Edit environment
+Editar entorno
+
+Collection variables
+Variables de la colección
+
+Close
+Cerrar
+
+Keyboard shortcuts
+Atajos de teclado
+
+turned off
+desactivada
+
+# # ui_rt.rs
+Send
+Enviar
+
+Send message
+Enviar mensaje
+
+Send (Ctrl+Enter)
+Enviar (Ctrl+Enter)
+
+Save message
+Guardar mensaje
+
+Connect to be able to send.
+Conectate para poder enviar.
+
+Saved messages (click one to edit it)
+Mensajes guardados (tocá uno para editarlo)
+
+Message
+Mensaje
+
+Params
+Params
+
+Not connected
+Sin conectar
+
+Connecting
+Conectando
+
+Listening
+Escuchando
+
+Connected
+Conectado
+
+code {c}
+código {c}
+
+Ended by the server
+Terminado por el servidor
+
+Stopped
+Detenido
+
+Closed by the server
+Cerrada por el servidor
+
+Disconnected
+Desconectado
+
+No connection
+Sin conexión
+
+{n} events
+{n} eventos
+
+{n} sent
+{n} enviados
+
+{n} received
+{n} recibidos
+
+Copy
+Copiar
+
+Clear
+Limpiar
+
+Connecting…
+Conectando…
+
+You are not listening yet
+Todavía no estás escuchando
+
+Click Listen. The events the server sends show up here, in order.
+Tocá Escuchar. Los eventos que mande el servidor aparecen acá, en orden.
+
+No open connection
+Sin conexión abierta
+
+Click Connect. The messages you send and receive show up here.
+Tocá Conectar. Los mensajes que mandes y recibas aparecen acá.
+
+No events yet
+Todavía no llegaron eventos
+
+Every event the server sends shows up here.
+Cada evento que mande el servidor aparece acá.
+
+No messages yet
+Todavía no hay mensajes
+
+The messages you send and receive show up here.
+Los mensajes que mandes y recibas aparecen acá.
+
+No headers yet
+Sin encabezados todavía
+
+They show up when the server accepts the connection.
+Se muestran cuando el servidor acepta la conexión.
+
+Events ({n})
+Eventos ({n})
+
+Headers ({n})
+Encabezados ({n})
+
+Messages ({n})
+Mensajes ({n})
+
+Handshake headers ({n})
+Encabezados de conexión ({n})
+
+{kind} · input {input} · output {output}
+{kind} · entrada {input} · salida {output}
+
+The methods are not loaded yet.
+Los métodos todavía no se cargaron.
+
+Loading methods…
+Cargando métodos…
+
+{n} methods, from {source}.
+{n} métodos, según {source}.
+
+Build example
+Armar ejemplo
+
+Fills the message with every field of the method
+Completa el mensaje con todos los campos del método
+
+This method takes several messages: write a JSON array, each element is sent separately.
+Este método recibe varios mensajes: escribí un arreglo JSON, cada elemento se manda por separado.
+
+Metadata sent with the call (keys ending in -bin go in base64)
+Metadatos que se envían con la llamada (las claves terminadas en -bin van en base64)
+
+Ask the server for the schema (reflection)
+Pedir el esquema al servidor (reflexión)
+
+.proto files
+Archivos .proto
+
+Add .proto…
+Agregar .proto…
+
+Import folders
+Carpetas de importación
+
+Load methods
+Cargar métodos
+
+Metadata ({n})
+Metadatos ({n})
+
+Metadata
+Metadatos
+
+Definition
+Definición
+
+No response yet
+Todavía no hay respuesta
+
+Type the URL, pick a method and click Invoke.
+Escribí la dirección, elegí un método y tocá Invocar.
+
+The call could not be made
+No se pudo hacer la llamada
+
+Call cancelled
+Llamada cancelada
+
+Click Invoke to try again.
+Tocá Invocar para probar de nuevo.
+
+Calling
+Llamando
+
+No status
+Sin estado
+
+1 message
+1 mensaje
+
+{n} messages
+{n} mensajes
+
+Waiting for the response…
+Esperando la respuesta…
+
+No messages
+Sin mensajes
+
+The call ended without returning messages.
+La llamada terminó sin devolver mensajes.
+
+No metadata.
+Sin metadatos.
+
+No trailers.
+Sin trailers.
+
+Response ({n})
+Respuesta ({n})
+
+Trailers ({n})
+Trailers ({n})
+
+# # realtime.rs
+Type the WebSocket URL (ws:// or wss://).
+Escribí la URL del WebSocket (ws:// o wss://).
+
+Type the URL that sends the events.
+Escribí la URL que envía los eventos.
+
+Connect to the server first.
+Primero conectate al servidor.
+
+The connection is still opening.
+La conexión todavía se está abriendo.
+
+The message is empty.
+El mensaje está vacío.
+
+Messages copied.
+Mensajes copiados.
+
+Type the server address (for example localhost:50051).
+Escribí la dirección del servidor (por ejemplo localhost:50051).
+
+Load the methods to build the example.
+Cargá los métodos para armar el ejemplo.
+
+Pick a method first.
+Elegí un método primero.
+
+Pick a method.
+Elegí un método.
+
+Pick a method from the list.
+Elegí un método de la lista.
+
+The method '{name}' does not exist in the schema.
+No existe el método «{name}» en el esquema.
+
+# # tree_ui.rs
+More options
+Más opciones
+
+New folder…
+Nueva carpeta…
+
+Run collection…
+Ejecutar colección…
+
+Collection authorization…
+Autorización de la colección…
+
+Collection scripts…
+Scripts de la colección…
+
+Documentation…
+Documentación…
+
+Collection variables…
+Variables de la colección…
+
+Rename…
+Renombrar…
+
+Export collection…
+Exportar colección…
+
+Delete collection…
+Eliminar colección…
+
+Folder authorization…
+Autorización de la carpeta…
+
+Folder scripts…
+Scripts de la carpeta…
+
+Move to
+Mover a
+
+Delete folder…
+Eliminar carpeta…
+
+Open
+Abrir
+
+Duplicate
+Duplicar
+
+Copy as cURL
+Copiar como cURL
+
+Delete…
+Eliminar…
+
+Empty
+Vacía
+
+# # spaces_ui.rs
+This space is not connected to a repo.
+Este espacio no está conectado a un repo.
+
+The sync was interrupted.
+La sincronización se interrumpió.
+
+Done: I uploaded your changes and pulled the repo's.
+Listo: subí tus cambios y traje los del repo.
+
+Done: your changes are in the repo.
+Listo: tus cambios ya están en el repo.
+
+Done: I pulled the repo's changes.
+Listo: traje los cambios del repo.
+
+All up to date: there was nothing new.
+Todo al día: no había nada nuevo.
+
+Could not sync. {text}
+No se pudo sincronizar. {text}
+
+Wait for the sync to finish before switching spaces.
+Esperá a que termine la sincronización para cambiar de espacio.
+
+New workspace
+Nuevo espacio de trabajo
+
+Rename space
+Renombrar espacio
+
+Type a name.
+Escribí un nombre.
+
+It starts empty, with its own collections, environments and history.
+Empieza vacío, con sus propias colecciones, entornos e historial.
+
+OK
+Aceptar
+
+Delete the space '{name}'?
+¿Eliminar el espacio «{name}»?
+
+Its collections, environments and history are deleted from this computer. If it is connected to a repo, what was already uploaded stays there.
+Se borran sus colecciones, entornos e historial de este equipo. Si está conectado a un repo, lo que ya se subió sigue ahí.
+
+Wait for the sync to finish.
+Esperá a que termine la sincronización.
+
+Space deleted.
+Espacio eliminado.
+
+Could not delete the space's folder: {e}
+No se pudo borrar la carpeta del espacio: {e}
+
+Syncing…
+Sincronizando…
+
+Last sync: {when}
+Última sincronización: {when}
+
+Saves the collections, environments and global variables of '{name}' in a repo, and pulls what others upload.
+Guarda las colecciones, entornos y variables globales de «{name}» en un repo, y trae lo que suban otros.
+
+Repo address (https, ssh or a folder)
+Dirección del repo (https, ssh o una carpeta)
+
+Branch
+Rama
+
+Sync on its own, when saving changes and every two minutes
+Sincronizar solo, al guardar cambios y cada dos minutos
+
+It uses this computer's git credentials (SSH key or credential manager). Secret variable values are not uploaded.
+Usa las credenciales de git de este equipo (clave SSH o gestor de credenciales). Los valores de las variables secretas no se suben.
+
+Keep mine
+Quedarme con lo mío
+
+Take the repo's
+Traer lo del repo
+
+Take the repo's version?
+¿Traer lo del repo?
+
+This space's changes that were not uploaded yet are discarded.
+Se descartan los cambios de este espacio que todavía no se subieron.
+
+Take
+Traer
+
+Disconnect
+Desconectar
+
+Save and sync
+Guardar y sincronizar
+
+Sync with Git
+Sincronizar con Git
+
+Type the repo address.
+Escribí la dirección del repo.
+
+That branch name is not valid.
+Ese nombre de rama no es válido.
+
+The space no longer syncs. What is in the repo was not touched.
+El espacio ya no se sincroniza. Lo que está en el repo no se tocó.
+
+Workspace
+Espacio de trabajo
+
+Workspaces
+Espacios de trabajo
+
+New space…
+Nuevo espacio…
+
+Sync with Git…
+Sincronizar con Git…
+
+Delete space…
+Eliminar espacio…
+
+Your changes conflict with the repo's. Click to resolve it.
+Tus cambios chocan con los del repo. Tocá para resolverlo.
+
+Could not sync: {err}
+No se pudo sincronizar: {err}
+
+Automatic sync is off.
+Sincronización automática apagada.
+
+Synced at {time}. Click to sync now.{auto}
+Sincronizado a las {time}. Tocá para sincronizar ahora.{auto}
+
+Not synced yet. Click to sync now.
+Todavía no se sincronizó. Tocá para sincronizar ahora.
+
+# # auth_ui.rs
+Name (e.g. X-API-Key)
+Nombre (ej. X-API-Key)
+
+Client id
+Id del cliente
+
+E.g. read write (optional)
+Ej. read write (opcional)
+
+Filled in when the token is obtained
+Se completa al obtener el token
+
+Optional
+Opcional
+
+E.g. execute-api, s3, lambda
+Ej. execute-api, s3, lambda
+
+Optional (temporary credentials)
+Opcional (credenciales temporales)
+
+no expiry given
+sin vencimiento informado
+
+{n} days
+{n} días
+
+expires in {time}
+vence en {time}
+
+expired {time} ago
+venció hace {time}
+
+The browser opened to sign in.
+Se abrió el navegador para iniciar sesión.
+
+Token obtained. Click Save to keep it.
+Token obtenido. Tocá Guardar para conservarlo.
+
+Token obtained (valid while the app is open).
+Token obtenido (vale mientras la app está abierta).
+
+Token obtained. Save the request to keep it.
+Token obtenido. Guardá la petición para conservarlo.
+
+Token obtained for the inherited authorization (valid while the app is open).
+Token obtenido para la autorización heredada (vale mientras la app está abierta).
+
+Editing the authorization of a collection or folder.
+Editando la autorización de una colección o carpeta.
+
+Uses the one from '{name}': {kind}.
+Se usa la de «{name}»: {kind}.
+
+Uses the parent's: {kind}.
+Se usa la del padre: {kind}.
+
+Edit
+Editar
+
+The token stays in memory while the app is open.
+El token queda en memoria mientras la app está abierta.
+
+The collection's requests send no authentication, except those that define their own.
+Las peticiones de la colección no envían autenticación, salvo las que definan la suya.
+
+This folder's requests send no authentication, except those that define their own.
+Las peticiones de esta carpeta no envían autenticación, salvo las que definan la suya.
+
+This request sends no authentication.
+Esta petición no envía autenticación.
+
+Sent as Authorization: Bearer <token>.
+Se envía como Authorization: Bearer <token>.
+
+The first send gets the server's challenge and the request is repeated signed (MD5 or SHA-256).
+El primer envío recibe el desafío del servidor y la petición se repite firmada (MD5 o SHA-256).
+
+Send in
+Enviar en
+
+Query params
+Query params
+
+Signs with AWS Signature Version 4 when sending, including the body.
+Firma con AWS Signature Version 4 al enviar, con el cuerpo incluido.
+
+Type
+Tipo
+
+Waiting…
+Esperando…
+
+Get token
+Obtener token
+
+Grant type
+Tipo de concesión
+
+Use PKCE
+Usar PKCE
+
+Register this callback URL with the provider; Reqster listens on it on your computer.
+Registrá esta URL de retorno en el proveedor; Reqster la escucha en tu equipo.
+
+Send id and secret
+Enviar id y secreto
+
+In the header
+En el encabezado
+
+In the body
+En el cuerpo
+
+No token: it is requested automatically when sending.
+Sin token: se pide solo al enviar.
+
+No token yet.
+Sin token todavía.
+
+Token ready, {expiry}.
+Token listo, {expiry}.
+
+The token {expiry}; it is renewed when sending if possible.
+El token {expiry}; se renueva al enviar si se puede.
+
+Renew
+Renovar
+
+Clear token
+Borrar token
+
+Applies to every request in the collection set to 'Inherit from parent', except those in a folder with its own authorization.
+Vale para todas las peticiones de la colección que tengan «Heredar del padre», salvo las que estén en una carpeta con su propia autorización.
+
+Applies to the requests in this folder (and its subfolders) set to 'Inherit from parent'.
+Vale para las peticiones de esta carpeta (y sus subcarpetas) que tengan «Heredar del padre».
+
+Authorization of the collection '{name}'
+Autorización de la colección «{name}»
+
+Authorization of the folder '{name}'
+Autorización de la carpeta «{name}»
+
+Authorization saved: {label}.
+Autorización guardada: {label}.
+
+# ui.rs
+Technical details
+Detalle técnico
+
+Copy details
+Copiar detalle
+
+Details copied.
+Detalle copiado.
+
+See how long each part took
+Ver cuánto tardó cada parte
+
+Request timing
+Tiempo de la petición
+
+No environment
+Sin entorno
+
+Import
+Importar
+
+Open the download page
+Abrir la página de descarga
+
+Active environment
+Entorno activo
+
+New environment…
+Nuevo entorno…
+
+See variables in use
+Ver variables en uso
+
+Keyboard shortcuts (Ctrl+/)
+Atajos de teclado (Ctrl+/)
+
+Switch theme
+Cambiar tema
+
+Environments
+Entornos
+
+History
+Historial
+
+No collections yet.
+Todavía no hay colecciones.
+
+Create one or import a JSON file or a cURL command.
+Creá una o importá un archivo JSON o un comando cURL.
+
+Searches by name, address and method.
+Se busca por nombre, dirección y método.
+
+Clear search
+Limpiar búsqueda
+
+Environments keep variables like {{base_url}} or {{token}} to use in your requests.
+Los entornos guardan variables como {{base_url}} o {{token}} para usar en las peticiones.
+
+Edit…
+Editar…
+
+Turn off
+Desactivar
+
+Use this environment
+Usar este entorno
+
+Export…
+Exportar…
+
+Requests you send show up here.
+Las peticiones que envíes aparecen acá.
+
+Clear history
+Borrar historial
+
+just now
+recién
+
+Close others
+Cerrar las demás
+
+Close to the right
+Cerrar las de la derecha
+
+Close all
+Cerrar todas
+
+Duplicate tab
+Duplicar pestaña
+
+Reopen last closed
+Volver a abrir la última cerrada
+
+New tab (Ctrl+T)
+Nueva pestaña (Ctrl+T)
+
+Show the response below
+Ver la respuesta abajo
+
+Show the response beside
+Ver la respuesta al costado
+
+Server-sent events (SSE)
+Eventos del servidor (SSE)
+
+Connect
+Conectar
+
+Stop
+Detener
+
+Listen
+Escuchar
+
+Listen for events (Ctrl+Enter)
+Escuchar eventos (Ctrl+Enter)
+
+Invoke
+Invocar
+
+Pick a method
+Elegí un método
+
+Click to load the methods
+Tocá para cargar los métodos
+
+No methods loaded yet
+Todavía no hay métodos cargados
+
+Reload methods
+Volver a cargar métodos
+
+Code
+Código
+
+Generate code for your language (Ctrl+Shift+C)
+Generar código para tu lenguaje (Ctrl+Shift+C)
+
+Save (Ctrl+S)
+Guardar (Ctrl+S)
+
+Save to a collection
+Guardar en una colección
+
+Generate code…
+Generar código…
+
+Save as…
+Guardar como…
+
+Example: ws://localhost:8080/chat or wss://server/path
+Ejemplo: ws://localhost:8080/chat o wss://servidor/ruta
+
+Example: https://server/events. Any method works; the server answers with text/event-stream.
+Ejemplo: https://servidor/eventos. Se puede usar cualquier método; el servidor responde con text/event-stream.
+
+Example: localhost:50051 (plain) or grpcs://server:443 (TLS)
+Ejemplo: localhost:50051 (sin cifrar) o grpcs://servidor:443 (con TLS)
+
+Query parameters
+Parámetros de la query
+
+They come from the URL: each /:name is replaced by its value when sending.
+Salen de la URL: cada /:nombre se reemplaza por su valor al enviar.
+
+Before sending
+Antes de enviar
+
+Tests
+Pruebas
+
+Runs before sending. It can change variables, the URL and the headers.
+Corre antes de enviar. Puede cambiar variables, la URL y los encabezados.
+
+Runs with the response. Use pm.test for tests and pm.environment.set to keep values.
+Corre con la respuesta. Usá pm.test para las pruebas y pm.environment.set para guardar valores.
+
+Snippets
+Fragmentos
+
+None
+Ninguno
+
+Content type
+Tipo de contenido
+
+Format
+Dar formato
+
+Tidy the variables JSON (Ctrl+Shift+F)
+Ordenar el JSON de las variables (Ctrl+Shift+F)
+
+Indent the JSON (Ctrl+Shift+F)
+Ordenar el JSON con sangría (Ctrl+Shift+F)
+
+One tag per line, indented (Ctrl+Shift+F)
+Poner una etiqueta por línea con sangría (Ctrl+Shift+F)
+
+This request has no body.
+Esta petición no tiene cuerpo.
+
+To attach a file, type @ and its path, for example @/home/me/photo.png
+Para adjuntar un archivo escribí @ y la ruta, por ejemplo @/home/yo/foto.png
+
+The file's content is sent as is
+Se envía el contenido del archivo tal cual
+
+Query
+Consulta
+
+Type a URL and press Send.
+Escribí una URL y tocá Enviar.
+
+Request cancelled
+Petición cancelada
+
+Press Send to try again.
+Tocá Enviar para probar de nuevo.
+
+The request could not be completed
+No se pudo completar la petición
+
+Body · JSON
+Cuerpo · JSON
+
+Body · HTML
+Cuerpo · HTML
+
+Body · XML
+Cuerpo · XML
+
+Body · JavaScript
+Cuerpo · JavaScript
+
+Body · CSS
+Cuerpo · CSS
+
+Body · YAML
+Cuerpo · YAML
+
+Filter the tree
+Filtrar el árbol
+
+Search the response (Ctrl+F)
+Buscar en la respuesta (Ctrl+F)
+
+Pretty
+Con formato
+
+Tidy and colored
+Ordenada y con colores
+
+Raw
+Tal cual
+
+The exact text the server sent
+El texto exacto que mandó el servidor
+
+Tree
+Árbol
+
+Fold and unfold the data, and copy values or paths
+Plegar y desplegar los datos, y copiar valores o rutas
+
+Save as example
+Guardar como ejemplo
+
+Keeps this response with the request
+Guarda esta respuesta con la petición
+
+Copy the response
+Copiar la respuesta
+
+Save the response to a file
+Guardar la respuesta en un archivo
+
+Use Save… to write it to a file.
+Usá Guardar… para escribirla en un archivo.
+
+The response has no cookies.
+La respuesta no trajo cookies.
+
+Method
+Método
+
+Final URL
+URL final
+
+Sent request
+Petición enviada
+
+This request has no tests
+Esta petición no tiene pruebas
+
+Write them in the Scripts tab with pm.test, or pick a snippet.
+Escribilas en la pestaña Scripts con pm.test, o elegí un fragmento.
+
+The scripts ran without recording any tests.
+Los scripts corrieron sin registrar pruebas.
+
+Saved variables
+Variables guardadas
+
+skipped
+omitida
+
+(deleted)
+(borrada)
+
+A collection or environment in JSON (v2.0 or v2.1), an OpenAPI 3 or Swagger 2 spec (JSON or YAML), or a cURL command.
+Colección o entorno en JSON (v2.0 o v2.1), especificación OpenAPI 3 o Swagger 2 (JSON o YAML), o un comando cURL.
+
+Choose file…
+Elegir archivo…
+
+Rename collection
+Renombrar colección
+
+Rename request
+Renombrar petición
+
+Rename folder
+Renombrar carpeta
+
+Rename example
+Renombrar ejemplo
+
+Generate code
+Generar código
+
+With the active environment's variables filled in and the authorization included.
+Con las variables del entorno activo ya reemplazadas y la autorización incluida.
+
+Save to file…
+Guardar en archivo…
+
+Save request
+Guardar petición
+
+Request name
+Nombre de la petición
+
+Save to
+Guardar en
+
+New collection name
+Nombre de la colección nueva
+
+Use them in the URL, headers or body as {{name}}. Secret ones are hidden on screen.
+Usalas en la URL, los encabezados o el cuerpo como {{nombre}}. Las secretas se ocultan en pantalla.
+
+Timeout (seconds)
+Tiempo máximo de espera (segundos)
+
+Proxy (empty uses the system one)
+Proxy (vacío usa el del sistema)
+
+Client certificates (mTLS)
+Certificados de cliente (mTLS)
+
+Verify TLS certificates
+Verificar certificados TLS
+
+Follow redirects
+Seguir redirecciones
+
+Tell me when there is a new version
+Avisar cuando haya una versión nueva
+
+Check now
+Buscar ahora
+
+Data is stored in:
+Los datos se guardan en:
+
+Iterations
+Vueltas
+
+Data for each iteration
+Datos para cada vuelta
+
+With a file, there is one iteration per row and each column becomes a variable.
+Con un archivo, se hace una vuelta por fila y cada columna queda como variable.
+
+Run
+Ejecutar
+
+The data file has no rows.
+El archivo de datos no tiene filas.
+
+Data
+Datos
+
+They run on every request in the collection, before its folders' scripts and the request's own.
+Corren en cada petición de la colección, antes que los de sus carpetas y los de la propia petición.
+
+They run on every request in this folder, after the collection's scripts and before the request's own.
+Corren en cada petición de esta carpeta, después de los de la colección y antes que los de la propia petición.
+
+Run collection
+Ejecutar colección
+
+Shortcut
+Atajo
+
+Add…
+Agregar…
+
+An open connection was reused, with no DNS lookup or new connection. First byte at {time}.
+Se usó una conexión ya abierta, sin buscar el dominio ni conectar de nuevo. Primer byte a los {time}.
+
+First byte arrived at {time}.
+El primer byte llegó a los {time}.
+
+Version {v}
+Versión {v}
+
+Nothing matches '{q}'.
+Nada coincide con «{q}».
+
+{n} min ago
+hace {n} min
+
+{n} h ago
+hace {n} h
+
+Variables without a value: {list}
+Variables sin valor: {list}
+
+Body · {mode}
+Cuerpo · {mode}
+
+The scripts of the {list} also run before these.
+Antes de estos también corren los scripts de la {list}.
+
+and of the
+y de la
+
+Example · {name}
+Ejemplo · {name}
+
+{n} of {n} tests passed
+{n} de {n} pruebas bien
+
+{failed} of {total} tests failed
+{failed} de {total} pruebas fallaron
+
+Binary response ({ctype}, {size}).
+Respuesta binaria ({ctype}, {size}).
+
+Tests ({passed}/{total})
+Pruebas ({passed}/{total})
+
+Error in the {src} script
+Error en el script de la {src}
+
+Manage ({n})
+Administrar ({n})
+
+Run '{name}'
+Ejecutar «{name}»
+
+Could not read the data file: {e}
+No se pudo leer el archivo de datos: {e}
+
+Scripts for '{name}'
+Scripts de «{name}»
+
+Tests: {passed} passed, {failed} failed.
+Pruebas: {passed} bien, {failed} mal.
+
+{n} not run
+{n} sin ejecutar
+
+Done: {ok} passed, {failed} with errors{extra}, out of {total}.{tests}
+Terminó: {ok} correctas, {failed} con error{extra}, de {total}.{tests}
+
+Running {n} of {total}…{tests}
+Ejecutando {n} de {total}…{tests}
+
+ITERATION {n} OF {total}
+VUELTA {n} DE {total}
+
+Save the current time in a variable
+Guardar la hora actual en una variable
+
+Add a header
+Agregar un encabezado
+
+Log the URL to the console
+Mostrar la URL en la consola
+
+Status is 200
+El estado es 200
+
+Responds in under 500 ms
+Responde en menos de 500 ms
+
+A JSON field has a value
+Un campo del JSON tiene un valor
+
+The body contains some text
+El cuerpo contiene un texto
+
+A header is present
+Hay un encabezado
+
+Save a field to the environment
+Guardar un campo en el entorno
+
+# settings
+Same as the system
+Igual que el sistema
+
+Language
+Idioma
+
+Some texts change after restarting the app.
+Algunos textos cambian al reiniciar la app.
+
+# cli
+no file or saved environment named '{p}'
+no encontré el archivo ni un entorno guardado llamado «{p}»
+
+could not read {p}
+no se pudo leer {p}
+
+{p} is not a JSON environment
+{p} no es un entorno en JSON
+
+(binary body of {n} bytes, not shown)
+(cuerpo binario de {n} bytes, no se muestra)
+
+headers go as 'Key: value'
+los headers van como «Clave: valor»
+
+listening to {url} (HTTP {status}, {ms} ms)
+escuchando {url} (HTTP {status}, {ms} ms)
+
+the server ended the stream ({n} events)
+el servidor terminó el flujo ({n} eventos)
+
+stopped listening ({n} events)
+dejé de escuchar ({n} eventos)
+
+connected to {url} (HTTP {status}, {ms} ms)
+conectado a {url} (HTTP {status}, {ms} ms)
+
+the connection ended before opening: {what}
+la conexión terminó antes de abrirse: {what}
+
+the server closed
+el servidor cerró
+
+connection closed
+conexión cerrada
+
+code
+código
+
+Methods on {target} (from {source}):
+Métodos en {target} (según {source}):
+
+there is no method '{name}'
+no existe el método «{name}»
+
+message(s)
+mensaje(s)
+
+the file is not a collection
+el archivo no es una colección
+
+no collection named '{name}'
+no encontré la colección «{name}»
+
+unknown language: {lang} (options: {list})
+lenguaje desconocido: {lang} (opciones: {list})
+
+unknown method: {method}
+método desconocido: {method}
+
+could not write {p}
+no se pudo escribir {p}
+
+Documentation for '{name}' saved to {p}
+Documentación de «{name}» guardada en {p}
+
+{n} iterations
+{n} vueltas
+
+Iteration {n} of {total}
+Vuelta {n} de {total}
+
+skipped (WebSocket)
+omitida (WebSocket)
+
+skipped (server-sent events)
+omitida (eventos del servidor)
+
+{passed} tests passed, {failed} failed
+{passed} pruebas bien, {failed} mal
+
+{ok} passed, {fail} with errors
+{ok} correctas, {fail} con error
+
+{ms} ms in total
+{ms} ms en total
+
+(stopped at the first error)
+(se detuvo en el primer error)
+
+Environment saved to {p}
+Entorno guardado en {p}
+
+iteration {n}
+vuelta {n}
+
+Connect (Ctrl+Enter)
+Conectar (Ctrl+Enter)
+
+Invoke (Ctrl+Enter)
+Invocar (Ctrl+Enter)

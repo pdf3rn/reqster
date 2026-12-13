@@ -1,5 +1,5 @@
-//! Autocompletado de GraphQL: se lee el esquema del servidor (introspección)
-//! y el editor de la consulta sugiere campos, argumentos y valores.
+//! GraphQL autocomplete: the server schema is read (introspection) and the
+//! query editor suggests fields, arguments and values.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -17,16 +17,16 @@ use gpui_kit::component::{
 use gpui_kit::*;
 use lsp_types::{CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse, Documentation};
 use reqster_core::graphql::{self, GqlSchema, SuggestionKind};
-use reqster_core::{BodyMode, Method};
+use reqster_core::{t, BodyMode, Method};
 
 use crate::app::Reqster;
 
 type Cx<'a> = Context<'a, Reqster>;
 
-/// Esquema activo para el editor de la consulta, compartido con el proveedor.
+/// Active schema for the query editor, shared with the provider.
 pub type SharedSchema = Rc<RefCell<Option<Arc<GqlSchema>>>>;
 
-/// Esquemas leídos, por URL, y el estado de la lectura.
+/// Schemas read, by URL, and the state of the read.
 #[derive(Default)]
 pub struct GqlState {
     pub schemas: HashMap<String, Arc<GqlSchema>>,
@@ -80,13 +80,13 @@ impl CompletionProvider for GqlCompletions {
 }
 
 impl Reqster {
-    /// URL de la pestaña con las variables resueltas: la clave del esquema.
+    /// Tab URL with the variables resolved: the schema key.
     fn gql_key(&self) -> String {
         let t = self.tab();
         self.scope(t.coll).resolve(t.req.url.trim())
     }
 
-    /// Deja como activo el esquema leído para la URL de la pestaña.
+    /// Makes the schema read for the tab URL the active one.
     pub fn sync_gql_schema(&self) -> Option<Arc<GqlSchema>> {
         let s = self.gql.schemas.get(&self.gql_key()).cloned();
         let mut active = self.gql.active.borrow_mut();
@@ -96,15 +96,15 @@ impl Reqster {
         s
     }
 
-    /// Pide el esquema al servidor con la URL, los encabezados y la
-    /// autorización de la pestaña. No queda en el historial.
+    /// Requests the schema from the server with the tab URL, headers and
+    /// authorization. It does not go into the history.
     pub fn load_gql_schema(&mut self, window: &mut Window, cx: &mut Cx) {
         if self.gql.loading.is_some() {
             return;
         }
         let key = self.gql_key();
         if key.is_empty() {
-            window.push_notification("Escribí la URL del servidor GraphQL.", cx);
+            window.push_notification(t!("Type the GraphQL server URL."), cx);
             return;
         }
         let (mut req, coll) = (self.tab().req.clone(), self.tab().coll);
@@ -129,17 +129,17 @@ impl Reqster {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.gql.loading = None;
                 let parsed = match res {
-                    Ok(Ok(r)) if r.status >= 400 => Err(format!("El servidor respondió {} {}.", r.status, r.status_text)),
+                    Ok(Ok(r)) if r.status >= 400 => Err(t!("The server answered {status} {text}.", status = r.status, text = r.status_text)),
                     Ok(Ok(r)) => graphql::parse_introspection(&r.body_text()),
                     Ok(Err(e)) => Err(e.to_string()),
-                    Err(_) => Err("Se canceló la lectura del esquema.".into()),
+                    Err(_) => Err(t!("The schema read was cancelled.").into()),
                 };
                 match parsed {
                     Ok(s) => {
                         let n = s.user_type_count();
                         this.gql.schemas.insert(key.clone(), Arc::new(s));
                         this.sync_gql_schema();
-                        window.push_notification(format!("Esquema cargado: {n} tipos. Escribí o tocá Ctrl+Espacio para ver sugerencias."), cx);
+                        window.push_notification(t!("Schema loaded: {n} types. Type or press Ctrl+Space to see suggestions.", n = n), cx);
                     }
                     Err(e) => this.gql.error = Some((key, e)),
                 }
@@ -149,7 +149,7 @@ impl Reqster {
         .detach();
     }
 
-    /// Fila arriba de la consulta: estado del esquema y botón para leerlo.
+    /// Row above the query: schema state and a button to read it.
     pub fn render_gql_schema_bar(&mut self, cx: &mut Cx) -> impl IntoElement {
         let key = self.gql_key();
         let schema = self.sync_gql_schema();
@@ -158,9 +158,9 @@ impl Reqster {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
         let (dot, text) = match (&schema, &error) {
-            (Some(s), _) => (crate::palette::green(), format!("Esquema: {} tipos. Ctrl+Espacio muestra sugerencias.", s.user_type_count())),
+            (Some(s), _) => (crate::palette::green(), t!("Schema: {n} types. Ctrl+Space shows suggestions.", n = s.user_type_count())),
             (None, Some(e)) => (theme.danger, e.clone()),
-            (None, None) => (muted, "Sin esquema: cargalo para autocompletar campos y argumentos.".to_string()),
+            (None, None) => (muted, t!("No schema: load it to autocomplete fields and arguments.").to_string()),
         };
         h_flex()
             .gap_2()
@@ -168,9 +168,9 @@ impl Reqster {
             .child(div().flex_none().size(px(7.)).rounded_full().bg(dot))
             .child(div().flex_1().min_w_0().text_xs().text_color(if error.is_some() && schema.is_none() { theme.danger } else { muted }).truncate().child(text))
             .child(
-                crate::ui::boton("gql-schema")
+                crate::ui::btn("gql-schema")
                     .icon(Lucide::RefreshCw)
-                    .label(if schema.is_some() { "Recargar esquema" } else { "Cargar esquema" })
+                    .label(if schema.is_some() { t!("Reload schema") } else { t!("Load schema") })
                     .xsmall()
                     .ghost()
                     .loading(loading)

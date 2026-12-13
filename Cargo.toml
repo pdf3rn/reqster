@@ -14,7 +14,7 @@ codegen-units = 1
 strip = true
 panic = "abort"
 
-# Copia de gpui-component 0.13.0 con dos cambios de cursor (ver
-# vendor/gpui-component/CAMBIOS-REQSTER.md).
+# Copy of gpui-component 0.13.0 with two cursor changes (see
+# vendor/gpui-component/REQSTER-CHANGES.md).
 [patch.crates-io]
 gpui-component = { path = "vendor/gpui-component" }

@@ -1,6 +1,6 @@
-//! Cliente WebSocket (tokio-tungstenite). La conexión corre en una tarea de
-//! tokio y se comunica con la interfaz por canales: comandos de entrada y
-//! eventos de salida.
+//! WebSocket client (tokio-tungstenite). The connection runs in a tokio
+//! task and talks to the UI through channels: incoming commands and
+//! outgoing events.
 
 use std::time::{Duration, Instant};
 
@@ -18,21 +18,21 @@ use crate::http::{header_pairs, HttpError};
 use crate::model::{Auth, Request, Settings};
 use crate::vars::VarScope;
 
-/// Destino ya resuelto (variables, auth y headers aplicados).
+/// Resolved target (variables, auth and headers applied).
 #[derive(Clone, Debug)]
 pub struct WsTarget {
     pub url: String,
     pub headers: Vec<(String, String)>,
     pub verify_tls: bool,
     pub connect_timeout: Duration,
-    /// Proxy de Ajustes (vacío = el del sistema).
+    /// Proxy from Settings (empty = the system one).
     pub proxy: String,
-    /// Certificado de cliente que corresponde al servidor.
+    /// Client certificate that applies to the server.
     pub client_cert: Option<crate::model::ClientCert>,
 }
 
-/// Arma el destino de una petición WebSocket. Acepta `ws://`, `wss://`,
-/// `http://` y `https://` (se convierten) o una URL sin esquema (`ws://`).
+/// Builds the target of a WebSocket request. Accepts `ws://`, `wss://`,
+/// `http://` and `https://` (converted) or a URL without a scheme (`ws://`).
 pub fn prepare(
     req: &Request,
     auth: Option<&Auth>,
@@ -41,7 +41,7 @@ pub fn prepare(
 ) -> Result<WsTarget, HttpError> {
     let raw = scope.resolve(req.url_with_path_vars().trim());
     if raw.is_empty() {
-        return Err(HttpError::InvalidUrl("la URL está vacía".into()));
+        return Err(HttpError::InvalidUrl(crate::t!("the URL is empty").into()));
     }
     let with_scheme = if let Some(rest) = raw.strip_prefix("https://") {
         format!("wss://{rest}")
@@ -55,9 +55,9 @@ pub fn prepare(
     let mut url = url::Url::parse(&with_scheme)
         .map_err(|e| HttpError::InvalidUrl(format!("{with_scheme} ({e})")))?;
     if !matches!(url.scheme(), "ws" | "wss") {
-        return Err(HttpError::InvalidUrl(format!(
-            "esquema «{}» no válido para WebSocket (usá ws:// o wss://)",
-            url.scheme()
+        return Err(HttpError::InvalidUrl(crate::t!(
+            "scheme '{scheme}' is not valid for WebSocket (use ws:// or wss://)",
+            scheme = url.scheme()
         )));
     }
     let (headers, query) = header_pairs(req, auth, scope)?;
@@ -107,7 +107,7 @@ impl WsMessage {
         Self { at: Utc::now(), dir, payload }
     }
 
-    /// Texto para mostrar. Lo binario se muestra en hexadecimal (recortado).
+    /// Text to show. Binary data is shown in hexadecimal (trimmed).
     pub fn display(&self) -> String {
         fn hex(b: &[u8]) -> String {
             let mut s: String = b.iter().take(256).map(|x| format!("{x:02x} ")).collect();
@@ -118,7 +118,7 @@ impl WsMessage {
         }
         match &self.payload {
             WsPayload::Text(t) => t.clone(),
-            WsPayload::Binary(b) => format!("[binario, {} bytes] {}", b.len(), hex(b)),
+            WsPayload::Binary(b) => crate::t!("[binary, {n} bytes] {hex}", n = b.len(), hex = hex(b)),
             WsPayload::Ping(b) => format!("[ping] {}", hex(b)),
             WsPayload::Pong(b) => format!("[pong] {}", hex(b)),
         }
@@ -160,19 +160,19 @@ pub enum WsCommand {
     Close,
 }
 
-/// Conecta y atiende la conexión hasta que se cierre. Los comandos llegan por
-/// `cmds`; si ese canal se cierra, la conexión se cierra también.
+/// Connects and serves the connection until it closes. Commands arrive
+/// through `cmds`; if that channel closes, the connection closes too.
 pub async fn run(target: WsTarget, mut cmds: UnboundedReceiver<WsCommand>, events: UnboundedSender<WsEvent>) {
     let mut request = match target.url.as_str().into_client_request() {
         Ok(r) => r,
         Err(e) => {
-            let _ = events.send(WsEvent::Error(format!("URL inválida: {e}")));
+            let _ = events.send(WsEvent::Error(crate::t!("Invalid URL: {e}", e = e)));
             return;
         }
     };
     for (k, v) in &target.headers {
         let (Ok(name), Ok(val)) = (HeaderName::from_bytes(k.as_bytes()), HeaderValue::from_str(v)) else {
-            let _ = events.send(WsEvent::Error(format!("Header inválido «{k}»")));
+            let _ = events.send(WsEvent::Error(crate::t!("Invalid header '{e}'", e = k)));
             return;
         };
         request.headers_mut().insert(name, val);
@@ -195,7 +195,7 @@ pub async fn run(target: WsTarget, mut cmds: UnboundedReceiver<WsCommand>, event
             u.port_or_known_default().unwrap_or(if secure { 443 } else { 80 }),
         ),
         Err(e) => {
-            let _ = events.send(WsEvent::Error(format!("URL inválida: {e}")));
+            let _ = events.send(WsEvent::Error(crate::t!("Invalid URL: {e}", e = e)));
             return;
         }
     };
@@ -204,14 +204,14 @@ pub async fn run(target: WsTarget, mut cmds: UnboundedReceiver<WsCommand>, event
     let tcp = match crate::net::open(&host, port, secure, &target.proxy, target.connect_timeout).await {
         Ok(s) => s,
         Err(e) => {
-            let _ = events.send(WsEvent::Error(format!("No se pudo conectar: {e}")));
+            let _ = events.send(WsEvent::Error(crate::t!("Could not connect: {e}", e = e)));
             return;
         }
     };
     let connect = tokio_tungstenite::client_async_tls_with_config(request, tcp, None, Some(connector));
     let (stream, resp) = match tokio::time::timeout(target.connect_timeout, connect).await {
         Err(_) => {
-            let _ = events.send(WsEvent::Error("No se pudo conectar: se agotó el tiempo de espera".into()));
+            let _ = events.send(WsEvent::Error(crate::t!("Could not connect: timed out").into()));
             return;
         }
         Ok(Err(e)) => {
@@ -232,7 +232,7 @@ pub async fn run(target: WsTarget, mut cmds: UnboundedReceiver<WsCommand>, event
 
     let (mut sink, mut source) = stream.split();
     let mut closing = false;
-    // tras pedir el cierre se espera la respuesta del servidor unos segundos
+    // after asking to close, wait a few seconds for the server reply
     let close_deadline = tokio::time::sleep(Duration::from_secs(3600 * 24 * 365));
     tokio::pin!(close_deadline);
     loop {
@@ -271,7 +271,7 @@ pub async fn run(target: WsTarget, mut cmds: UnboundedReceiver<WsCommand>, event
             next = source.next() => {
                 match next {
                     None => {
-                        let _ = events.send(WsEvent::Closed { code: None, reason: "la conexión terminó".into(), by_server: true });
+                        let _ = events.send(WsEvent::Closed { code: None, reason: crate::t!("the connection ended").into(), by_server: true });
                         return;
                     }
                     Some(Err(e)) => {
@@ -309,7 +309,7 @@ fn to_payload(msg: &Message) -> Option<WsPayload> {
 fn describe(e: &tokio_tungstenite::tungstenite::Error) -> String {
     let s = describe_inner(e);
     if s.contains("certificate") {
-        format!("{s}. El certificado no es de confianza; si es un servidor de prueba, desactivá la verificación TLS en Ajustes (o usá -k en la terminal)")
+        crate::t!("{s}. The certificate is not trusted; if it is a test server, turn off TLS verification in Settings (or use -k in the terminal)", s = s)
     } else {
         s
     }
@@ -324,19 +324,19 @@ fn describe_inner(e: &tokio_tungstenite::tungstenite::Error) -> String {
                 .as_ref()
                 .map(|b| String::from_utf8_lossy(b).into_owned())
                 .unwrap_or_default();
-            let mut s = format!(
-                "El servidor rechazó la conexión: HTTP {} {}",
-                resp.status().as_u16(),
-                resp.status().canonical_reason().unwrap_or("")
+            let mut s = crate::t!(
+                "The server refused the connection: HTTP {code} {reason}",
+                code = resp.status().as_u16(),
+                reason = resp.status().canonical_reason().unwrap_or("")
             );
             if !body.trim().is_empty() {
                 s.push_str(&format!(" ({})", body.trim().chars().take(300).collect::<String>()));
             }
             s
         }
-        E::Io(io) => format!("No se pudo conectar: {io}"),
-        E::Tls(t) => format!("Error de TLS: {t}"),
-        E::ConnectionClosed | E::AlreadyClosed => "La conexión ya estaba cerrada".into(),
+        E::Io(io) => crate::t!("Could not connect: {e}", e = io),
+        E::Tls(t) => crate::t!("TLS error: {e}", e = t),
+        E::ConnectionClosed | E::AlreadyClosed => crate::t!("The connection was already closed").into(),
         other => other.to_string(),
     }
 }

@@ -1,10 +1,10 @@
-//! Ejemplos de respuesta: guardar la respuesta actual, verlos, renombrarlos
-//! y borrarlos. Se guardan con la petición y viajan al exportar.
+//! Response examples: save the current response, view them, rename them and
+//! delete them. They are saved with the request and travel on export.
 
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{button::ButtonVariants as _, h_flex, input::Editor, v_flex, ActiveTheme as _, Sizable as _, WindowExt as _};
 use gpui_kit::*;
-use reqster_core::{Item, ResponseData};
+use reqster_core::{t, Item, ResponseData};
 use uuid::Uuid;
 
 use crate::app::{Reqster, RespState};
@@ -13,8 +13,8 @@ use crate::ui::{empty_state, human_size, status_pill, NameDialog};
 type Cx<'a> = Context<'a, Reqster>;
 
 impl Reqster {
-    /// Copia los ejemplos de la pestaña a la petición guardada, sin tocar
-    /// el resto de los cambios sin guardar.
+    /// Copies the tab's examples to the saved request, without touching the
+    /// rest of the unsaved changes.
     fn store_examples(&mut self) {
         let (coll, rid, examples) = (self.tab().coll, self.tab().req.id, self.tab().req.examples.clone());
         if let Some(c) = coll.and_then(|c| self.ws.collection_mut(c)) {
@@ -25,11 +25,11 @@ impl Reqster {
         self.persist();
     }
 
-    /// Nombre sugerido para guardar la respuesta actual.
+    /// Suggested name to save the current response.
     pub fn example_default_name(&self) -> String {
         match &self.tab().response {
             Some(RespState::Ok(r)) => format!("{} {}", r.status, r.status_text).trim().to_string(),
-            _ => "Ejemplo".into(),
+            _ => t!("Example").into(),
         }
     }
 
@@ -41,15 +41,15 @@ impl Reqster {
         self.tab_mut().req.examples.push(ex);
         self.store_examples();
         let msg = if saved {
-            format!("Ejemplo «{name}» guardado.")
+            t!("Example '{name}' saved.", name = name)
         } else {
-            format!("Ejemplo «{name}» agregado. Guardá la petición en una colección para conservarlo.")
+            t!("Example '{name}' added. Save the request in a collection to keep it.", name = name)
         };
         window.push_notification(msg, cx);
         cx.notify();
     }
 
-    /// Muestra un ejemplo en el panel de respuesta, como si hubiera llegado.
+    /// Shows an example in the response panel, as if it had arrived.
     pub fn view_example(&mut self, id: Uuid, window: &mut Window, cx: &mut Cx) {
         let req = self.tab().req.clone();
         let Some(ex) = req.examples.iter().find(|e| e.id == id) else { return };
@@ -83,11 +83,11 @@ impl Reqster {
         let Some(ix) = t.req.examples.iter().position(|e| e.id == id) else { return };
         let ex = t.req.examples.remove(ix);
         self.store_examples();
-        window.push_notification(format!("Ejemplo «{}» borrado.", ex.name), cx);
+        window.push_notification(t!("Example '{name}' deleted.", name = ex.name), cx);
         cx.notify();
     }
 
-    /// Pestaña Docs de la petición: la descripción y los ejemplos de respuesta.
+    /// Docs tab of the request: the description and the response examples.
     pub fn render_docs_tab(&mut self, cx: &mut Cx) -> AnyElement {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
@@ -98,8 +98,8 @@ impl Reqster {
                 h_flex()
                     .gap_2()
                     .items_baseline()
-                    .child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(muted).child("Descripción"))
-                    .child(div().text_xs().text_color(muted).child("En Markdown. Sale en la documentación de la colección.")),
+                    .child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(muted).child(t!("Description")))
+                    .child(div().text_xs().text_color(muted).child(t!("In Markdown. It goes into the collection documentation."))),
             )
             .child(
                 div()
@@ -116,7 +116,7 @@ impl Reqster {
                     .text_xs()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(muted)
-                    .child(if n > 0 { format!("Ejemplos de respuesta ({n})") } else { "Ejemplos de respuesta".to_string() }),
+                    .child(if n > 0 { t!("Response examples ({n})", n = n) } else { t!("Response examples").to_string() }),
             )
             .child(self.render_examples(cx))
             .into_any_element()
@@ -127,8 +127,8 @@ impl Reqster {
         if examples.is_empty() {
             return empty_state(
                 Lucide::Inbox,
-                "Todavía no hay ejemplos",
-                "Enviá la petición y tocá Guardar como ejemplo arriba de la respuesta. Los ejemplos documentan qué devuelve la API y se exportan con la colección.",
+                t!("No examples yet"),
+                t!("Send the request and press Save as example above the response. Examples document what the API returns and are exported with the collection."),
                 None,
                 cx,
             )
@@ -166,22 +166,22 @@ impl Reqster {
                             .child(div().text_xs().text_color(muted).truncate().child(detail)),
                     )
                     .child(
-                        crate::ui::boton(SharedString::from(format!("ex-ren-{id}")))
+                        crate::ui::btn(SharedString::from(format!("ex-ren-{id}")))
                             .icon(Lucide::Pencil)
                             .xsmall()
                             .ghost()
-                            .tooltip("Renombrar")
+                            .tooltip(t!("Rename"))
                             .on_click(cx.listener(move |this, _, w, cx| {
                                 cx.stop_propagation();
                                 this.open_name_dialog(NameDialog::RenameExample(id), w, cx)
                             })),
                     )
                     .child(
-                        crate::ui::boton(SharedString::from(format!("ex-del-{id}")))
+                        crate::ui::btn(SharedString::from(format!("ex-del-{id}")))
                             .icon(Lucide::Trash)
                             .xsmall()
                             .ghost()
-                            .tooltip("Borrar")
+                            .tooltip(t!("Delete"))
                             .on_click(cx.listener(move |this, _, w, cx| {
                                 cx.stop_propagation();
                                 this.delete_example(id, w, cx)
@@ -195,7 +195,7 @@ impl Reqster {
                 div()
                     .text_xs()
                     .text_color(muted)
-                    .child("Tocá un ejemplo para verlo en el panel de respuesta."),
+                    .child(t!("Press an example to view it in the response panel.")),
             )
             .child(list)
             .into_any_element()

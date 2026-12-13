@@ -1,6 +1,6 @@
-//! Búsqueda rápida de peticiones (Ctrl+K): busca en todas las colecciones
-//! por nombre, dirección, método, colección y carpeta, y ordena por lo que
-//! mejor coincide. Sin texto, muestra primero las usadas hace poco.
+//! Quick request search (Ctrl+K): searches every collection by name,
+//! address, method, collection and folder, and sorts by best match. With no
+//! text, recently used requests come first.
 
 use std::collections::HashMap;
 
@@ -16,35 +16,35 @@ pub struct Hit {
     pub method: Method,
     pub kind: RequestKind,
     pub url: String,
-    /// «Colección / Carpeta» donde está guardada.
+    /// "Collection / Folder" where it is saved.
     pub path: String,
-    /// Se usó hace poco (aparece en el historial).
+    /// Used recently (it is in the history).
     pub recent: bool,
 }
 
 struct Row {
     collection: Uuid,
-    /// Índice de la carpeta («Colección / Carpeta») en `SearchIndex::paths`.
+    /// Index of the folder ("Collection / Folder") in `SearchIndex::paths`.
     path_ix: usize,
     request: Uuid,
     name_raw: String,
     method: Method,
     kind: RequestKind,
     url_raw: String,
-    // Textos ya normalizados (sin acentos, en minúsculas) para comparar rápido.
+    // Texts already normalized (no accents, lowercase) for fast comparison.
     name: String,
     words: Vec<(usize, usize)>,
     url: String,
     method_lc: &'static str,
 }
 
-/// Índice para buscar muchas veces sin volver a recorrer el árbol. Se arma
-/// una vez (por ejemplo al abrir el buscador) y cada búsqueda solo compara
-/// textos ya preparados.
+/// Index to search many times without walking the tree again. It is built
+/// once (for example when the search opens) and each search only compares
+/// prepared texts.
 pub struct SearchIndex {
     rows: Vec<Row>,
     paths: Vec<(String, String)>,
-    /// Posición en el historial (0 = la más reciente) de las 5 usadas hace poco.
+    /// Position in the history (0 = most recent) of the 5 most recently used.
     recent: HashMap<Uuid, usize>,
 }
 
@@ -60,7 +60,7 @@ fn method_lc(m: Method) -> &'static str {
     }
 }
 
-/// Dónde empieza y termina cada palabra del nombre.
+/// Where each word of the name starts and ends.
 fn word_spans(s: &str) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut start = None;
@@ -116,7 +116,7 @@ impl SearchIndex {
             let p = ix.paths.len() - 1;
             walk(&c.items, c.id, p, &mut ix);
         }
-        // Las cinco peticiones guardadas usadas más recientemente.
+        // The five most recently used saved requests.
         let mut entries: Vec<_> = ws.history.iter().collect();
         entries.sort_by(|a, b| b.at.cmp(&a.at));
         let saved: std::collections::HashSet<Uuid> = ix.rows.iter().map(|r| r.request).collect();
@@ -133,7 +133,7 @@ impl SearchIndex {
         ix
     }
 
-    /// Cuántas peticiones tiene el índice.
+    /// How many requests the index holds.
     pub fn len(&self) -> usize {
         self.rows.len()
     }
@@ -155,7 +155,7 @@ impl SearchIndex {
         }
     }
 
-    /// Qué tan bien coincide, o None si alguna palabra no aparece.
+    /// How well it matches, or None if some word does not appear.
     fn score(&self, row: &Row, q: &str, words: &[&str]) -> Option<i32> {
         let mut s = 0;
         for w in words {
@@ -184,8 +184,8 @@ impl SearchIndex {
         Some(s)
     }
 
-    /// Busca peticiones. Con `query` vacío devuelve las recientes y después el
-    /// resto en el orden del árbol.
+    /// Searches requests. With an empty `query`, returns the recent ones and
+    /// then the rest in tree order.
     pub fn search(&self, query: &str, limit: usize) -> Vec<Hit> {
         if limit == 0 {
             return Vec::new();
@@ -204,13 +204,13 @@ impl SearchIndex {
             .iter()
             .enumerate()
             .filter_map(|(i, row)| {
-                // Un empujón pequeño a las usadas hace poco.
+                // A small boost for recently used ones.
                 let bonus = if self.recent.contains_key(&row.request) { 3 } else { 0 };
                 self.score(row, &q, &words).map(|s| (s + bonus, i))
             })
             .collect();
         let order = |a: &(i32, usize), b: &(i32, usize)| b.0.cmp(&a.0).then(a.1.cmp(&b.1));
-        // Solo hace falta ordenar los primeros `limit`.
+        // Only the first `limit` need sorting.
         if found.len() > limit {
             found.select_nth_unstable_by(limit - 1, order);
             found.truncate(limit);
@@ -220,8 +220,8 @@ impl SearchIndex {
     }
 }
 
-/// Busca una sola vez. Para buscar varias veces conviene armar un
-/// `SearchIndex` y reutilizarlo.
+/// Searches once. To search several times, build a `SearchIndex` and
+/// reuse it.
 pub fn quick_search(ws: &Workspace, query: &str, limit: usize) -> Vec<Hit> {
     SearchIndex::new(ws).search(query, limit)
 }
@@ -238,12 +238,12 @@ mod tests {
     }
 
     fn sample() -> Workspace {
-        let mut c = Collection::new("Tienda");
-        c.items.push(Item::Request(req("Listar usuarios", Method::Get, "{{base}}/usuarios")));
-        c.items.push(Item::Request(req("Crear usuario", Method::Post, "{{base}}/usuarios")));
-        let mut f = Folder::new("Pedidos");
-        f.items.push(Item::Request(req("Ver pedido", Method::Get, "{{base}}/pedidos/:id")));
-        f.items.push(Item::Request(req("Cancelar", Method::Delete, "{{base}}/pedidos/:id")));
+        let mut c = Collection::new("Shop");
+        c.items.push(Item::Request(req("List users", Method::Get, "{{base}}/users")));
+        c.items.push(Item::Request(req("Create user", Method::Post, "{{base}}/users")));
+        let mut f = Folder::new("Orders");
+        f.items.push(Item::Request(req("View order", Method::Get, "{{base}}/orders/:id")));
+        f.items.push(Item::Request(req("Cancel", Method::Delete, "{{base}}/orders/:id")));
         c.items.push(Item::Folder(f));
         Workspace { collections: vec![c], ..Default::default() }
     }
@@ -255,24 +255,25 @@ mod tests {
     #[test]
     fn ranks_name_matches_first_and_searches_everywhere() {
         let ws = sample();
-        // Nombre antes que dirección.
-        assert_eq!(names(&quick_search(&ws, "usu", 10)), ["Listar usuarios", "Crear usuario"]);
-        assert_eq!(names(&quick_search(&ws, "crear", 10)), ["Crear usuario"]);
-        // Por carpeta, por método y por dirección, sin importar acentos.
-        assert_eq!(names(&quick_search(&ws, "pedidos", 10)), ["Ver pedido", "Cancelar"]);
-        assert_eq!(names(&quick_search(&ws, "delete", 10)), ["Cancelar"]);
-        assert_eq!(names(&quick_search(&ws, "pedidos cancel", 10)), ["Cancelar"]);
-        assert_eq!(quick_search(&ws, "nada que ver", 10), Vec::new());
-        let h = &quick_search(&ws, "ver", 10)[0];
-        assert_eq!(h.path, "Tienda / Pedidos");
+        // Name before address.
+        assert_eq!(names(&quick_search(&ws, "use", 10)), ["List users", "Create user"]);
+        assert_eq!(names(&quick_search(&ws, "create", 10)), ["Create user"]);
+        // By folder, by method and by address, regardless of accents.
+        assert_eq!(names(&quick_search(&ws, "orders", 10)), ["View order", "Cancel"]);
+        assert_eq!(names(&quick_search(&ws, "delete", 10)), ["Cancel"]);
+        assert_eq!(names(&quick_search(&ws, "orders cancel", 10)), ["Cancel"]);
+        assert_eq!(names(&quick_search(&ws, "créate", 10)), ["Create user"]);
+        assert_eq!(quick_search(&ws, "nothing matches", 10), Vec::new());
+        let h = &quick_search(&ws, "view", 10)[0];
+        assert_eq!(h.path, "Shop / Orders");
     }
 
     #[test]
     fn empty_query_shows_recent_first() {
         let mut ws = sample();
-        let cancelar = ws.collections[0].requests()[3].1.clone();
-        let crear = ws.collections[0].requests()[1].1.clone();
-        for (r, mins) in [(crear, 10), (cancelar, 1)] {
+        let cancel_req = ws.collections[0].requests()[3].1.clone();
+        let create_req = ws.collections[0].requests()[1].1.clone();
+        for (r, mins) in [(create_req, 10), (cancel_req, 1)] {
             ws.history.push_back(HistoryEntry {
                 id: Uuid::new_v4(),
                 at: chrono::Utc::now() - chrono::Duration::minutes(mins),
@@ -282,28 +283,28 @@ mod tests {
             });
         }
         let all = quick_search(&ws, "", 10);
-        assert_eq!(names(&all), ["Cancelar", "Crear usuario", "Listar usuarios", "Ver pedido"]);
+        assert_eq!(names(&all), ["Cancel", "Create user", "List users", "View order"]);
         assert!(all[0].recent && all[1].recent && !all[2].recent);
         assert_eq!(quick_search(&ws, "", 2).len(), 2);
     }
 }
 
 #[cfg(test)]
-mod medir {
+mod bench {
     use super::*;
     use crate::model::{Collection, Folder, HistoryEntry, Request};
 
     #[test]
     #[ignore]
-    fn medir_con_muchas() {
+    fn bench_with_many() {
         let mut ws = Workspace::default();
         for c in 0..50 {
-            let mut col = Collection::new(format!("Colección {c}"));
+            let mut col = Collection::new(format!("Collection {c}"));
             for f in 0..10 {
-                let mut fo = Folder::new(format!("Carpeta {f}"));
+                let mut fo = Folder::new(format!("Folder {f}"));
                 for r in 0..40 {
-                    let mut q = Request::new(Method::Get, format!("{{{{base}}}}/recurso/{c}/{f}/{r}?filtro=algo&página=2"));
-                    q.name = format!("Petición número {r} de la carpeta {f} sobre usuarios y pedidos");
+                    let mut q = Request::new(Method::Get, format!("{{{{base}}}}/resource/{c}/{f}/{r}?filter=some&page=2"));
+                    q.name = format!("Request number {r} in folder {f} about users and orders");
                     fo.items.push(Item::Request(q));
                 }
                 col.items.push(Item::Folder(fo));
@@ -314,14 +315,14 @@ mod medir {
         for r in all.iter().take(500) {
             ws.history.push_back(HistoryEntry { id: Uuid::new_v4(), at: chrono::Utc::now(), request: r.clone(), status: Some(200), duration_ms: 1 });
         }
-        println!("peticiones: {}", all.len());
+        println!("requests: {}", all.len());
         let t = std::time::Instant::now();
         let ix = SearchIndex::new(&ws);
-        println!("armar el índice: {:?}", t.elapsed());
-        for q in ["", "u", "usuarios", "carpeta 3 número 12", "zzz"] {
+        println!("build the index: {:?}", t.elapsed());
+        for q in ["", "u", "users", "folder 3 number 12", "zzz"] {
             let t = std::time::Instant::now();
             let n = ix.search(q, 60).len();
-            println!("{q:?}: {n} resultados en {:?}", t.elapsed());
+            println!("{q:?}: {n} results in {:?}", t.elapsed());
         }
     }
 }

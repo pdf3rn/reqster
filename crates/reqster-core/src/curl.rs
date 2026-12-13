@@ -1,4 +1,4 @@
-//! Convertir peticiones desde y hacia comandos cURL.
+//! Converts requests to and from cURL commands.
 
 use crate::model::*;
 use crate::vars::VarScope;
@@ -7,7 +7,7 @@ fn quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
-/// Genera un comando cURL equivalente (con variables ya resueltas).
+/// Builds an equivalent cURL command (with variables already resolved).
 pub fn to_curl(req: &Request, auth: &Auth, scope: &VarScope) -> String {
     let mut parts = vec!["curl".to_string()];
     if req.method != Method::Get {
@@ -97,22 +97,22 @@ pub fn to_curl(req: &Request, auth: &Auth, scope: &VarScope) -> String {
 
 #[derive(Debug, thiserror::Error)]
 pub enum CurlError {
-    #[error("No se pudo leer el comando: {0}")]
+    #[error("{}", crate::t!("Could not read the command: {e}", e = .0))]
     Parse(String),
-    #[error("El comando no tiene URL")]
+    #[error("{}", crate::t!("The command has no URL"))]
     NoUrl,
 }
 
-/// Dice si un texto parece un comando cURL (empieza con `curl` y un espacio).
+/// Whether a text looks like a cURL command (starts with `curl` and a space).
 pub fn looks_like_curl(text: &str) -> bool {
     let t = text.trim_start();
     t.len() > 5 && t[..4].eq_ignore_ascii_case("curl") && t[4..].starts_with([' ', '\t', '\n', '\r'])
 }
 
-/// Une las líneas cortadas con `\` al final. También acepta el caso en que
-/// el comando se pegó en un campo de una sola línea y los saltos de línea
-/// desaparecieron, dejando `\` seguido de espacios antes de la opción
-/// siguiente. Dentro de comillas no toca nada.
+/// Joins lines split with a trailing `\`. Also handles a command pasted into
+/// a single-line field, where the line breaks disappeared and left `\`
+/// followed by spaces before the next option. Nothing inside quotes is
+/// touched.
 fn join_continuations(cmd: &str) -> String {
     let chars: Vec<char> = cmd.chars().collect();
     let mut out = String::with_capacity(cmd.len());
@@ -158,7 +158,7 @@ fn join_continuations(cmd: &str) -> String {
     out
 }
 
-/// Convierte un comando cURL (como el que copia el navegador) en una petición.
+/// Turns a cURL command (like the one a browser copies) into a request.
 pub fn from_curl(cmd: &str) -> Result<Request, CurlError> {
     let cleaned = join_continuations(cmd);
     let args = shell_words::split(&cleaned).map_err(|e| CurlError::Parse(e.to_string()))?;
@@ -167,7 +167,7 @@ pub fn from_curl(cmd: &str) -> Result<Request, CurlError> {
         it.next();
     }
     let mut req = Request {
-        name: "Importada de cURL".into(),
+        name: crate::t!("Imported from cURL").into(),
         auth: Auth::Inherit,
         ..Default::default()
     };
@@ -181,7 +181,7 @@ pub fn from_curl(cmd: &str) -> Result<Request, CurlError> {
     let mut aws: Option<String> = None;
 
     while let Some(a) = it.next() {
-        // soporta --opcion=valor
+        // supports --option=value
         let (flag, inline) = match a.split_once('=') {
             Some((f, v)) if f.starts_with("--") => (f.to_string(), Some(v.to_string())),
             _ => (a.clone(), None),
@@ -224,7 +224,7 @@ pub fn from_curl(cmd: &str) -> Result<Request, CurlError> {
             "-G" | "--get" => get_mode = true,
             "-I" | "--head" => method = Some(Method::Head),
             "--url" => url = Some(val(&mut it)),
-            // opciones sin efecto en la petición
+            // options that do not affect the request
             "-L" | "--location" | "-k" | "--insecure" | "-s" | "--silent" | "-v" | "--verbose" | "-i"
             | "--include" | "--compressed" | "-S" | "--show-error" | "-f" | "--fail" => {}
             "-o" | "--output" | "-m" | "--max-time" | "--connect-timeout" => {
@@ -238,7 +238,7 @@ pub fn from_curl(cmd: &str) -> Result<Request, CurlError> {
     req.url = url.ok_or(CurlError::NoUrl)?;
     if let Auth::Basic { username, password } = &req.auth {
         if let Some(spec) = &aws {
-            // aws:amz:<región>:<servicio>
+            // aws:amz:<region>:<service>
             let mut p = spec.split(':').skip(2);
             let region = p.next().unwrap_or_default().to_string();
             let service = p.next().unwrap_or_default().to_string();
@@ -311,8 +311,8 @@ mod tests {
 
     #[test]
     fn parse_pasted_in_single_line() {
-        // Así queda un comando de varias líneas pegado en la barra de dirección:
-        // los saltos de línea desaparecen y quedan las barras invertidas.
+        // This is how a multi-line command pasted into the address bar looks:
+        // the line breaks disappear and the backslashes remain.
         let r = from_curl(
             "curl 'https://api.x.io/v1/items?limit=5' \\  -H 'accept: application/json' \\  -H 'content-type: application/json' \\  --data-raw '{\"a\":\"b \\\\ c\"}'",
         )

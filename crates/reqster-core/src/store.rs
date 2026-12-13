@@ -1,12 +1,12 @@
-//! Guardado del espacio de trabajo en un archivo JSON local.
+//! Saves the workspace to a local JSON file.
 //!
-//! - Se escribe de forma atómica (archivo temporal, fsync y renombrar), así un
-//!   corte de luz no deja el archivo a medias.
-//! - Antes de pisar el archivo se guarda una copia de respaldo en `respaldos/`,
-//!   como mucho una cada [`BACKUP_EVERY`], y se conservan las [`BACKUPS_KEPT`]
-//!   más nuevas.
-//! - Si al abrir el archivo está dañado, no se pisa: se le cambia el nombre y se
-//!   usa el respaldo válido más nuevo.
+//! - Writes are atomic (temporary file, fsync and rename), so a power cut
+//!   does not leave a half written file.
+//! - Before overwriting the file a backup copy is saved in `backups/`, at
+//!   most one every [`BACKUP_EVERY`], and the newest [`BACKUPS_KEPT`] are
+//!   kept.
+//! - If the file is damaged when opening it, it is not overwritten: it is
+//!   renamed and the newest valid backup is used.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -14,13 +14,13 @@ use std::time::Duration;
 
 use crate::model::Workspace;
 
-/// Cada cuánto, como mucho, se guarda un respaldo nuevo.
+/// How often, at most, a new backup is saved.
 pub const BACKUP_EVERY: Duration = Duration::from_secs(10 * 60);
-/// Cuántos respaldos se conservan.
+/// How many backups are kept.
 pub const BACKUPS_KEPT: usize = 20;
 
-/// Carpeta de datos de la app (p. ej. ~/.local/share/reqster en Linux).
-/// Se puede cambiar con la variable de entorno REQSTER_DATA_DIR.
+/// App data folder (e.g. ~/.local/share/reqster on Linux).
+/// Can be changed with the REQSTER_DATA_DIR environment variable.
 pub fn data_dir() -> PathBuf {
     if let Ok(d) = std::env::var("REQSTER_DATA_DIR") {
         return PathBuf::from(d);
@@ -30,14 +30,21 @@ pub fn data_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(".reqster"))
 }
 
-/// Archivo del espacio de trabajo activo («Personal» si no hay otro).
+/// File of the active workspace ("Personal" if there is no other).
 pub fn workspace_path() -> PathBuf {
-    crate::espacios::load_index().active().workspace_file()
+    crate::spaces::load_index().active().workspace_file()
 }
 
-/// Carpeta de respaldos junto al archivo del espacio de trabajo.
+/// Backups folder next to the workspace file. Older versions used
+/// `respaldos/`; it is renamed to `backups/` the first time.
 pub fn backup_dir(path: &Path) -> PathBuf {
-    path.parent().unwrap_or(Path::new(".")).join("respaldos")
+    let parent = path.parent().unwrap_or(Path::new("."));
+    let dir = parent.join("backups");
+    let legacy = parent.join("respaldos");
+    if !dir.exists() && legacy.is_dir() && std::fs::rename(&legacy, &dir).is_err() {
+        return legacy;
+    }
+    dir
 }
 
 fn parse(s: &str) -> std::io::Result<Workspace> {
@@ -51,7 +58,7 @@ fn file_name(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-/// Lee el espacio de trabajo. Si no existe, devuelve uno vacío.
+/// Reads the workspace. If it does not exist, returns an empty one.
 pub fn load(path: &Path) -> std::io::Result<Workspace> {
     match std::fs::read_to_string(path) {
         Ok(s) => parse(&s),
@@ -60,19 +67,19 @@ pub fn load(path: &Path) -> std::io::Result<Workspace> {
     }
 }
 
-/// Resultado de abrir el espacio de trabajo con recuperación.
+/// Result of opening the workspace with recovery.
 #[derive(Debug)]
 pub struct Loaded {
     pub workspace: Workspace,
-    /// Aviso para mostrar al usuario si hubo que recuperar algo.
+    /// Notice to show the user if something had to be recovered.
     pub notice: Option<String>,
-    /// Si es falso, no conviene guardar encima (el archivo no se pudo leer ni
-    /// apartar); la app trabaja solo en memoria.
+    /// When false, it is better not to save over it (the file could not be
+    /// read or moved aside); the app works in memory only.
     pub writable: bool,
 }
 
-/// Lee el espacio de trabajo y, si el archivo está dañado, lo aparta con otro
-/// nombre y usa el respaldo válido más nuevo.
+/// Reads the workspace and, if the file is damaged, moves it aside under
+/// another name and uses the newest valid backup.
 pub fn load_or_recover(path: &Path) -> Loaded {
     let text = match std::fs::read_to_string(path) {
         Ok(s) => s,
@@ -80,12 +87,13 @@ pub fn load_or_recover(path: &Path) -> Loaded {
             return Loaded { workspace: Workspace::default(), notice: None, writable: true };
         }
         Err(e) => {
-            // No es un problema del contenido (permisos, disco): no tocar nada.
+            // Not a content problem (permissions, disk): touch nothing.
             return Loaded {
                 workspace: Workspace::default(),
-                notice: Some(format!(
-                    "No se pudo leer {}: {e}. Los cambios de esta sesión no se van a guardar.",
-                    path.display()
+                notice: Some(crate::t!(
+                    "Could not read {path}: {e}. Changes in this session will not be saved.",
+                    path = path.display(),
+                    e = e
                 )),
                 writable: false,
             };
@@ -96,14 +104,14 @@ pub fn load_or_recover(path: &Path) -> Loaded {
         Err(e) => e,
     };
 
-    // Archivo dañado: se aparta para no perderlo.
+    // Damaged file: move it aside so it is not lost.
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
-    let aside = path.with_file_name(format!("workspace.danado-{stamp}.json"));
+    let aside = path.with_file_name(format!("workspace.damaged-{stamp}.json"));
     let moved = std::fs::rename(path, &aside).is_ok();
     let kept = if moved {
-        format!("El archivo dañado quedó como {}.", file_name(&aside))
+        crate::t!("The damaged file was kept as {name}.", name = file_name(&aside))
     } else {
-        "No se pudo apartar el archivo dañado, así que los cambios de esta sesión no se van a guardar."
+        crate::t!("Could not move the damaged file aside, so changes in this session will not be saved.")
             .to_string()
     };
 
@@ -111,9 +119,11 @@ pub fn load_or_recover(path: &Path) -> Loaded {
         if let Ok(ws) = std::fs::read_to_string(&b).and_then(|s| parse(&s)) {
             return Loaded {
                 workspace: ws,
-                notice: Some(format!(
-                    "El archivo de datos estaba dañado ({err}). Se recuperó el respaldo {}. {kept}",
-                    file_name(&b)
+                notice: Some(crate::t!(
+                    "The data file was damaged ({err}). Backup {name} was restored. {kept}",
+                    err = err,
+                    name = file_name(&b),
+                    kept = kept
                 )),
                 writable: moved,
             };
@@ -121,12 +131,12 @@ pub fn load_or_recover(path: &Path) -> Loaded {
     }
     Loaded {
         workspace: Workspace::default(),
-        notice: Some(format!("El archivo de datos estaba dañado ({err}) y no había respaldos. {kept}")),
+        notice: Some(crate::t!("The data file was damaged ({err}) and there were no backups. {kept}", err = err, kept = kept)),
         writable: moved,
     }
 }
 
-/// Respaldos existentes, del más nuevo al más viejo.
+/// Existing backups, newest first.
 pub fn list_backups(path: &Path) -> Vec<PathBuf> {
     let dir = backup_dir(path);
     let mut v: Vec<PathBuf> = std::fs::read_dir(&dir)
@@ -141,14 +151,14 @@ pub fn list_backups(path: &Path) -> Vec<PathBuf> {
                 .collect()
         })
         .unwrap_or_default();
-    // Los nombres llevan la fecha en orden año-mes-día-hora, así que ordenan solos.
+    // Names carry the date in year-month-day-hour order, so they sort by themselves.
     v.sort();
     v.reverse();
     v
 }
 
-/// Copia el archivo actual a la carpeta de respaldos si el último respaldo es
-/// más viejo que [`BACKUP_EVERY`], y borra los que sobran.
+/// Copies the current file to the backups folder if the last backup is
+/// older than [`BACKUP_EVERY`], and removes the extra ones.
 fn rotate_backup(path: &Path) -> std::io::Result<()> {
     if !path.exists() {
         return Ok(());
@@ -173,18 +183,18 @@ fn rotate_backup(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Escritura atómica: primero a un .tmp (con fsync) y después se renombra.
+/// Atomic write: first to a .tmp (with fsync) and then renamed.
 pub fn save(path: &Path, ws: &Workspace) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let data = serde_json::to_vec_pretty(ws).map_err(std::io::Error::other)?;
-    // Si el contenido no cambió, no hace falta escribir.
+    // If the content did not change, there is no need to write.
     if std::fs::read(path).is_ok_and(|old| old == data) {
         return Ok(());
     }
     if let Err(e) = rotate_backup(path) {
-        eprintln!("no se pudo guardar el respaldo: {e}");
+        eprintln!("could not save the backup: {e}");
     }
     let tmp = path.with_extension("json.tmp");
     {
@@ -221,23 +231,23 @@ mod tests {
         save(&path, &ws).unwrap();
         ws.settings.timeout_secs = 22;
         save(&path, &ws).unwrap();
-        // El primer guardado no tenía archivo previo; el segundo deja un respaldo.
+        // The first save had no previous file; the second one leaves a backup.
         assert_eq!(list_backups(&path).len(), 1);
-        // Un tercero dentro de los 10 minutos no agrega otro.
+        // A third one within 10 minutes does not add another.
         ws.settings.timeout_secs = 33;
         save(&path, &ws).unwrap();
         assert_eq!(list_backups(&path).len(), 1);
 
-        std::fs::write(&path, b"{ roto").unwrap();
+        std::fs::write(&path, b"{ broken").unwrap();
         let l = load_or_recover(&path);
         assert!(l.writable);
-        assert!(l.notice.unwrap().contains("respaldo"));
+        assert!(l.notice.unwrap().contains("Backup"));
         assert_eq!(l.workspace.settings.timeout_secs, 11);
-        // El dañado se apartó, no se borró.
+        // The damaged one was moved aside, not deleted.
         let aside = std::fs::read_dir(&dir)
             .unwrap()
             .filter_map(|e| e.ok())
-            .any(|e| e.file_name().to_string_lossy().starts_with("workspace.danado-"));
+            .any(|e| e.file_name().to_string_lossy().starts_with("workspace.damaged-"));
         assert!(aside);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -246,7 +256,7 @@ mod tests {
     fn corrupt_without_backup_starts_empty_but_keeps_file() {
         let dir = tmpdir("nobk");
         let path = dir.join("workspace.json");
-        std::fs::write(&path, b"no es json").unwrap();
+        std::fs::write(&path, b"not json").unwrap();
         let l = load_or_recover(&path);
         assert!(l.notice.is_some());
         assert!(l.writable);

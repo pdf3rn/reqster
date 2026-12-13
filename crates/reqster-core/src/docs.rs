@@ -1,23 +1,24 @@
-//! Documentación legible de una colección: una página HTML que se abre
-//! sola en el navegador, o Markdown.
+//! Readable documentation of a collection: a self-contained HTML page that
+//! opens in the browser, or Markdown.
 
 use crate::model::*;
+use crate::t;
 use crate::vars::VarScope;
 
-// ---------------------------------------------------------------- modelo
+// ---------------------------------------------------------------- model
 
-/// Una petición dentro del documento, con su ubicación.
+/// A request inside the document, with its location.
 #[derive(Clone, Debug)]
 pub struct DocEntry<'a> {
-    /// Carpetas que la contienen, de afuera hacia adentro.
+    /// Folders that contain it, from outermost to innermost.
     pub path: Vec<&'a str>,
     pub request: &'a Request,
-    /// Autorización que se usa al enviarla (la propia o la heredada).
+    /// Authorization used when sending it (its own or the inherited one).
     pub auth: Auth,
     pub anchor: String,
 }
 
-/// Peticiones de la colección en orden, con su autorización efectiva.
+/// The collection's requests in order, with their effective authorization.
 pub fn entries(c: &Collection) -> Vec<DocEntry<'_>> {
     fn walk<'a>(c: &'a Collection, items: &'a [Item], path: &mut Vec<&'a str>, out: &mut Vec<DocEntry<'a>>) {
         for it in items {
@@ -39,21 +40,21 @@ pub fn entries(c: &Collection) -> Vec<DocEntry<'_>> {
     out
 }
 
-/// Autorización con los valores reemplazados por marcadores, para mostrar
-/// cómo se envía sin publicar secretos. Las variables `{{x}}` se dejan.
+/// Authorization with values replaced by placeholders, to show how it is
+/// sent without publishing secrets. `{{x}}` variables are kept.
 pub fn redacted_auth(a: &Auth) -> Auth {
     let keep = |v: &str, ph: &str| if v.trim().starts_with("{{") && v.trim().ends_with("}}") { v.to_string() } else { ph.to_string() };
     match a {
         Auth::Bearer { token } => Auth::Bearer { token: keep(token, "<token>") },
-        Auth::Basic { username, password } => Auth::Basic { username: keep(username, "<usuario>"), password: keep(password, "<contraseña>") },
-        Auth::Digest { username, password } => Auth::Digest { username: keep(username, "<usuario>"), password: keep(password, "<contraseña>") },
-        Auth::ApiKey { key, value, location } => Auth::ApiKey { key: key.clone(), value: keep(value, "<valor>"), location: *location },
+        Auth::Basic { username, password } => Auth::Basic { username: keep(username, t!("<username>")), password: keep(password, t!("<password>")) },
+        Auth::Digest { username, password } => Auth::Digest { username: keep(username, t!("<username>")), password: keep(password, t!("<password>")) },
+        Auth::ApiKey { key, value, location } => Auth::ApiKey { key: key.clone(), value: keep(value, t!("<value>")), location: *location },
         Auth::OAuth2(_) => Auth::Bearer { token: "<token>".into() },
         other => other.clone(),
     }
 }
 
-/// Petición sin los valores marcados como secretos.
+/// Request without the values marked as secret.
 fn redacted_request(r: &Request) -> Request {
     let mut r = r.clone();
     for kv in r.headers.iter_mut().chain(r.params.iter_mut()).chain(r.body.urlencoded.iter_mut()) {
@@ -64,22 +65,22 @@ fn redacted_request(r: &Request) -> Request {
     r
 }
 
-/// Comando cURL de ejemplo, sin secretos y con las variables sin resolver.
+/// Example cURL command, without secrets and with variables unresolved.
 pub fn curl_example(e: &DocEntry) -> String {
     crate::curl::to_curl(&redacted_request(e.request), &redacted_auth(&e.auth), &VarScope::new())
 }
 
-/// Frase corta que describe la autorización.
+/// Short phrase that describes the authorization.
 pub fn auth_summary(a: &Auth) -> String {
     match a {
-        Auth::Inherit | Auth::None => "Sin autenticación".into(),
-        Auth::Bearer { .. } => "Bearer Token en el encabezado Authorization".into(),
-        Auth::Basic { .. } => "Basic Auth (usuario y contraseña)".into(),
-        Auth::Digest { .. } => "Digest Auth (usuario y contraseña)".into(),
-        Auth::ApiKey { key, location: ApiKeyLocation::Header, .. } => format!("API Key en el encabezado {key}"),
-        Auth::ApiKey { key, location: ApiKeyLocation::Query, .. } => format!("API Key en el parámetro {key} de la URL"),
+        Auth::Inherit | Auth::None => t!("No authentication").into(),
+        Auth::Bearer { .. } => t!("Bearer token in the Authorization header").into(),
+        Auth::Basic { .. } => t!("Basic Auth (username and password)").into(),
+        Auth::Digest { .. } => t!("Digest Auth (username and password)").into(),
+        Auth::ApiKey { key, location: ApiKeyLocation::Header, .. } => t!("API key in the {key} header", key = key),
+        Auth::ApiKey { key, location: ApiKeyLocation::Query, .. } => t!("API key in the {key} URL parameter", key = key),
         Auth::OAuth2(o) => format!("OAuth 2.0 ({})", o.grant.label().to_lowercase()),
-        Auth::AwsSigV4 { service, .. } if !service.is_empty() => format!("AWS Signature v4 (servicio {service})"),
+        Auth::AwsSigV4 { service, .. } if !service.is_empty() => t!("AWS Signature v4 (service {service})", service = service),
         Auth::AwsSigV4 { .. } => "AWS Signature v4".into(),
     }
 }
@@ -110,7 +111,7 @@ fn example_body(ex: &Example) -> (String, &'static str) {
     let ct = ex.content_type().to_ascii_lowercase();
     let looks_json = ct.contains("json") || matches!(ex.body.trim_start().chars().next(), Some('{') | Some('['));
     if looks_json {
-        if let Ok(p) = crate::formato::pretty_json(&ex.body) {
+        if let Ok(p) = crate::formatting::pretty_json(&ex.body) {
             return (p, "json");
         }
     }
@@ -121,9 +122,9 @@ fn example_body(ex: &Example) -> (String, &'static str) {
 
 fn md_table(rows: &[&KeyValue]) -> String {
     let cell = |s: &str| s.replace('|', "\\|").replace('\n', " ");
-    let mut s = String::from("| Nombre | Valor | Descripción |\n| --- | --- | --- |\n");
+    let mut s = format!("| {} | {} | {} |\n| --- | --- | --- |\n", t!("Name"), t!("Value"), t!("Description"));
     for kv in rows {
-        let name = if kv.enabled { format!("`{}`", cell(&kv.key)) } else { format!("`{}` (desactivado)", cell(&kv.key)) };
+        let name = if kv.enabled { format!("`{}`", cell(&kv.key)) } else { format!("`{}` ({})", cell(&kv.key), t!("disabled")) };
         s.push_str(&format!("| {name} | {} | {} |\n", cell(shown_value(kv)), cell(&kv.description)));
     }
     s
@@ -134,7 +135,7 @@ fn fence(text: &str, lang: &str) -> String {
     format!("{ticks}{lang}\n{}\n{ticks}\n", text.trim_end())
 }
 
-/// Documento en Markdown.
+/// Markdown document.
 pub fn collection_markdown(c: &Collection) -> String {
     let mut s = format!("# {}\n\n", c.name);
     if !c.description.trim().is_empty() {
@@ -142,7 +143,7 @@ pub fn collection_markdown(c: &Collection) -> String {
         s.push_str("\n\n");
     }
     if !matches!(c.auth, Auth::Inherit | Auth::None) {
-        s.push_str(&format!("**Autorización:** {}\n\n", auth_summary(&c.auth)));
+        s.push_str(&format!("**{}:** {}\n\n", t!("Authorization"), auth_summary(&c.auth)));
     }
     let vars: Vec<&KeyValue> = c.variables.iter().filter(|v| !v.key.is_empty()).collect();
     if !vars.is_empty() {
@@ -173,12 +174,12 @@ pub fn collection_markdown(c: &Collection) -> String {
             s.push_str("\n\n");
         }
         if !matches!(e.auth, Auth::None) {
-            s.push_str(&format!("**Autorización:** {}\n\n", auth_summary(&e.auth)));
+            s.push_str(&format!("**{}:** {}\n\n", t!("Authorization"), auth_summary(&e.auth)));
         }
         let sections: [(&str, Vec<&KeyValue>); 3] = [
-            ("Variables de ruta", r.path_vars.iter().collect()),
-            ("Parámetros", r.params.iter().filter(|p| !p.key.is_empty()).collect()),
-            ("Encabezados", r.headers.iter().filter(|p| !p.key.is_empty()).collect()),
+            (t!("Path variables"), r.path_vars.iter().collect()),
+            (t!("Parameters"), r.params.iter().filter(|p| !p.key.is_empty()).collect()),
+            (t!("Headers"), r.headers.iter().filter(|p| !p.key.is_empty()).collect()),
         ];
         for (title, rows) in sections {
             if !rows.is_empty() {
@@ -187,22 +188,22 @@ pub fn collection_markdown(c: &Collection) -> String {
         }
         match r.body.mode {
             BodyMode::Raw if !r.body.raw.trim().is_empty() => {
-                s.push_str(&format!("**Cuerpo**\n\n{}\n", fence(&r.body.raw, body_lang(r))));
+                s.push_str(&format!("**{}**\n\n{}\n", t!("Body"), fence(&r.body.raw, body_lang(r))));
             }
             BodyMode::GraphQl => {
-                s.push_str(&format!("**Consulta GraphQL**\n\n{}\n", fence(&r.body.graphql_query, "graphql")));
+                s.push_str(&format!("**{}**\n\n{}\n", t!("GraphQL query"), fence(&r.body.graphql_query, "graphql")));
                 if !r.body.graphql_variables.trim().is_empty() {
                     s.push_str(&format!("**Variables**\n\n{}\n", fence(&r.body.graphql_variables, "json")));
                 }
             }
             BodyMode::UrlEncoded => {
                 let rows: Vec<&KeyValue> = r.body.urlencoded.iter().filter(|p| !p.key.is_empty()).collect();
-                s.push_str(&format!("**Cuerpo (formulario)**\n\n{}\n", md_table(&rows)));
+                s.push_str(&format!("**{}**\n\n{}\n", t!("Body (form)"), md_table(&rows)));
             }
             BodyMode::FormData => {
-                s.push_str("**Cuerpo (multipart)**\n\n| Nombre | Valor |\n| --- | --- |\n");
+                s.push_str(&format!("**{}**\n\n| {} | {} |\n| --- | --- |\n", t!("Body (multipart)"), t!("Name"), t!("Value")));
                 for f in r.body.form_data.iter().filter(|f| !f.key.is_empty()) {
-                    let v = if f.kind == FormFieldKind::File { format!("archivo {}", f.value) } else { f.value.clone() };
+                    let v = if f.kind == FormFieldKind::File { t!("file {path}", path = f.value) } else { f.value.clone() };
                     s.push_str(&format!("| `{}` | {} |\n", f.key, v.replace('|', "\\|")));
                 }
                 s.push('\n');
@@ -210,11 +211,11 @@ pub fn collection_markdown(c: &Collection) -> String {
             _ => {}
         }
         if r.kind.is_http() {
-            s.push_str(&format!("**Ejemplo**\n\n{}\n", fence(&curl_example(e), "bash")));
+            s.push_str(&format!("**{}**\n\n{}\n", t!("Example"), fence(&curl_example(e), "bash")));
         }
         for ex in &r.examples {
             let (body, lang) = example_body(ex);
-            s.push_str(&format!("**Respuesta de ejemplo: {}** ({} {})\n\n", ex.name, ex.status, ex.status_text));
+            s.push_str(&format!("**{}: {}** ({} {})\n\n", t!("Example response"), ex.name, ex.status, ex.status_text));
             if !body.trim().is_empty() {
                 s.push_str(&fence(&body, lang));
             }
@@ -263,14 +264,14 @@ fn esc(s: &str) -> String {
     o
 }
 
-/// Texto con formato básico de Markdown (párrafos, títulos, listas, código,
-/// negrita, cursiva y enlaces http) pasado a HTML seguro.
+/// Text with basic Markdown formatting (paragraphs, headings, lists, code,
+/// bold, italics and http links) turned into safe HTML.
 pub fn markdown_to_html(src: &str) -> String {
     fn inline(s: &str) -> String {
         let e = esc(s);
         let mut out = String::new();
         let mut rest = e.as_str();
-        // `código`
+        // `code`
         while let Some(a) = rest.find('`') {
             match rest[a + 1..].find('`') {
                 Some(b) => {
@@ -287,7 +288,7 @@ pub fn markdown_to_html(src: &str) -> String {
     fn emph(s: &str) -> String {
         let mut out = String::new();
         let mut rest = s;
-        // [texto](https://...)
+        // [text](https://...)
         while let Some(a) = rest.find('[') {
             let Some(b) = rest[a..].find("](") else { break };
             let Some(c) = rest[a + b..].find(')') else { break };
@@ -389,11 +390,12 @@ pub fn markdown_to_html(src: &str) -> String {
 }
 
 fn html_table(rows: &[&KeyValue]) -> String {
-    let mut s = String::from("<table><thead><tr><th>Nombre</th><th>Valor</th><th>Descripción</th></tr></thead><tbody>");
+    let mut s = format!("<table><thead><tr><th>{}</th><th>{}</th><th>{}</th></tr></thead><tbody>", t!("Name"), t!("Value"), t!("Description"));
     for kv in rows {
+        let off = format!(" class=\"off\" title=\"{}\"", t!("Disabled"));
         s.push_str(&format!(
             "<tr{}><td><code>{}</code></td><td>{}</td><td>{}</td></tr>",
-            if kv.enabled { "" } else { " class=\"off\" title=\"Desactivado\"" },
+            if kv.enabled { "" } else { off.as_str() },
             esc(&kv.key),
             esc(shown_value(kv)),
             esc(&kv.description)
@@ -459,7 +461,7 @@ footer{margin-top:80px;color:var(--muted);font-size:13px}
 @media (max-width:900px){nav{position:static;width:auto;border-right:0;border-bottom:1px solid var(--line)}main{margin:0;padding:24px}}
 "#;
 
-/// Página HTML completa, con estilos propios y sin depender de nada externo.
+/// Full HTML page, with its own styles and no external dependencies.
 pub fn collection_html(c: &Collection) -> String {
     let list = entries(c);
     let mut nav = format!("<p class=\"title\">{}</p>", esc(&c.name));
@@ -468,7 +470,7 @@ pub fn collection_html(c: &Collection) -> String {
         body.push_str(&format!("<div class=\"desc\">{}</div>", markdown_to_html(&c.description)));
     }
     if !matches!(c.auth, Auth::Inherit | Auth::None) {
-        body.push_str(&format!("<p class=\"auth\">Autorización: {}</p>", esc(&auth_summary(&c.auth))));
+        body.push_str(&format!("<p class=\"auth\">{}: {}</p>", t!("Authorization"), esc(&auth_summary(&c.auth))));
     }
     let vars: Vec<&KeyValue> = c.variables.iter().filter(|v| !v.key.is_empty()).collect();
     if !vars.is_empty() {
@@ -507,12 +509,12 @@ pub fn collection_html(c: &Collection) -> String {
             body.push_str(&format!("<div class=\"desc\">{}</div>", markdown_to_html(&r.description)));
         }
         if !matches!(e.auth, Auth::None) {
-            body.push_str(&format!("<p class=\"auth\">Autorización: {}</p>", esc(&auth_summary(&e.auth))));
+            body.push_str(&format!("<p class=\"auth\">{}: {}</p>", t!("Authorization"), esc(&auth_summary(&e.auth))));
         }
         let sections: [(&str, Vec<&KeyValue>); 3] = [
-            ("Variables de ruta", r.path_vars.iter().collect()),
-            ("Parámetros", r.params.iter().filter(|p| !p.key.is_empty()).collect()),
-            ("Encabezados", r.headers.iter().filter(|p| !p.key.is_empty()).collect()),
+            (t!("Path variables"), r.path_vars.iter().collect()),
+            (t!("Parameters"), r.params.iter().filter(|p| !p.key.is_empty()).collect()),
+            (t!("Headers"), r.headers.iter().filter(|p| !p.key.is_empty()).collect()),
         ];
         for (title, rows) in sections {
             if !rows.is_empty() {
@@ -521,17 +523,17 @@ pub fn collection_html(c: &Collection) -> String {
         }
         match r.body.mode {
             BodyMode::Raw if !r.body.raw.trim().is_empty() => {
-                body.push_str(&format!("<div class=\"label\">Cuerpo</div><pre><code>{}</code></pre>", esc(&r.body.raw)));
+                body.push_str(&format!("<div class=\"label\">{}</div><pre><code>{}</code></pre>", t!("Body"), esc(&r.body.raw)));
             }
             BodyMode::GraphQl => {
-                body.push_str(&format!("<div class=\"label\">Consulta GraphQL</div><pre><code>{}</code></pre>", esc(&r.body.graphql_query)));
+                body.push_str(&format!("<div class=\"label\">{}</div><pre><code>{}</code></pre>", t!("GraphQL query"), esc(&r.body.graphql_query)));
                 if !r.body.graphql_variables.trim().is_empty() {
                     body.push_str(&format!("<div class=\"label\">Variables</div><pre><code>{}</code></pre>", esc(&r.body.graphql_variables)));
                 }
             }
             BodyMode::UrlEncoded => {
                 let rows: Vec<&KeyValue> = r.body.urlencoded.iter().filter(|p| !p.key.is_empty()).collect();
-                body.push_str(&format!("<div class=\"label\">Cuerpo (formulario)</div>{}", html_table(&rows)));
+                body.push_str(&format!("<div class=\"label\">{}</div>{}", t!("Body (form)"), html_table(&rows)));
             }
             BodyMode::FormData => {
                 let rows: Vec<KeyValue> = r
@@ -542,21 +544,21 @@ pub fn collection_html(c: &Collection) -> String {
                     .map(|f| KeyValue {
                         enabled: f.enabled,
                         key: f.key.clone(),
-                        value: if f.kind == FormFieldKind::File { format!("archivo {}", f.value) } else { f.value.clone() },
+                        value: if f.kind == FormFieldKind::File { t!("file {path}", path = f.value) } else { f.value.clone() },
                         description: String::new(),
                         secret: false,
                     })
                     .collect();
                 let refs: Vec<&KeyValue> = rows.iter().collect();
-                body.push_str(&format!("<div class=\"label\">Cuerpo (multipart)</div>{}", html_table(&refs)));
+                body.push_str(&format!("<div class=\"label\">{}</div>{}", t!("Body (multipart)"), html_table(&refs)));
             }
             _ => {}
         }
         if r.kind.is_http() {
-            body.push_str(&format!("<div class=\"label\">Ejemplo</div><pre><code>{}</code></pre>", esc(&curl_example(e))));
+            body.push_str(&format!("<div class=\"label\">{}</div><pre><code>{}</code></pre>", t!("Example"), esc(&curl_example(e))));
         }
         if !r.examples.is_empty() {
-            body.push_str("<div class=\"label\">Respuestas de ejemplo</div>");
+            body.push_str(&format!("<div class=\"label\">{}</div>", t!("Example responses")));
             for (i, ex) in r.examples.iter().enumerate() {
                 let (text, _) = example_body(ex);
                 body.push_str(&format!(
@@ -571,12 +573,12 @@ pub fn collection_html(c: &Collection) -> String {
         body.push_str("</section>");
     }
     body.push_str(&format!(
-        "<footer>{} peticiones · Generado con Reqster el {}</footer>",
-        list.len(),
-        chrono::Local::now().format("%d/%m/%Y")
+        "<footer>{}</footer>",
+        t!("{n} requests · Generated with Reqster on {date}", n = list.len(), date = chrono::Local::now().format("%Y-%m-%d"))
     ));
     format!(
-        "<!DOCTYPE html>\n<html lang=\"es\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{}</title><style>{CSS}</style></head><body><nav>{nav}</nav><main>{body}</main></body></html>\n",
+        "<!DOCTYPE html>\n<html lang=\"{}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{}</title><style>{CSS}</style></head><body><nav>{nav}</nav><main>{body}</main></body></html>\n",
+        crate::i18n::language().code(),
         esc(&c.name)
     )
 }
@@ -586,50 +588,50 @@ mod tests {
     use super::*;
 
     fn coll() -> Collection {
-        let mut c = Collection::new("Tienda <API>");
-        c.description = "Todo sobre **pedidos**. Ver [guía](https://ejemplo.com) y `x`.".into();
-        c.auth = Auth::Bearer { token: "secretísimo".into() };
-        let mut r = Request::new(Method::Post, "{{base}}/pedidos");
-        r.name = "Crear pedido".into();
-        r.description = "- uno\n- dos".into();
+        let mut c = Collection::new("Shop <API>");
+        c.description = "All about **orders**. See the [guide](https://example.com) and `x`.".into();
+        c.auth = Auth::Bearer { token: "top-secret".into() };
+        let mut r = Request::new(Method::Post, "{{base}}/orders");
+        r.name = "Create order".into();
+        r.description = "- one\n- two".into();
         r.headers.push(KeyValue { secret: true, ..KeyValue::new("X-Key", "abc123") });
         r.body.mode = BodyMode::Raw;
         r.body.raw = "{\"a\":1}".into();
-        let mut ex = Example::new("Creado", 201);
+        let mut ex = Example::new("Created", 201);
         ex.body = "{\"id\":7}".into();
         r.examples.push(ex);
-        let mut f = Folder::new("Pedidos");
+        let mut f = Folder::new("Orders");
         f.items.push(Item::Request(r));
         c.items.push(Item::Folder(f));
         c
     }
 
     #[test]
-    fn html_sin_secretos_y_escapado() {
+    fn html_without_secrets_and_escaped() {
         let h = collection_html(&coll());
-        assert!(h.contains("Tienda &lt;API&gt;"));
-        assert!(!h.contains("secretísimo"));
+        assert!(h.contains("Shop &lt;API&gt;"));
+        assert!(!h.contains("top-secret"));
         assert!(!h.contains("abc123"));
         assert!(h.contains("Authorization: Bearer &lt;token&gt;"));
-        assert!(h.contains("<strong>pedidos</strong>"));
-        assert!(h.contains("<a href=\"https://ejemplo.com\">guía</a>"));
-        assert!(h.contains("<li>uno</li>"));
+        assert!(h.contains("<strong>orders</strong>"));
+        assert!(h.contains("<a href=\"https://example.com\">guide</a>"));
+        assert!(h.contains("<li>one</li>"));
         assert!(h.contains("&quot;id&quot;: 7"));
-        assert!(h.contains("<h2>Pedidos</h2>"));
+        assert!(h.contains("<h2>Orders</h2>"));
     }
 
     #[test]
-    fn markdown_con_ejemplos() {
+    fn markdown_with_examples() {
         let m = collection_markdown(&coll());
-        assert!(m.contains("### Crear pedido"));
-        assert!(m.contains("`POST {{base}}/pedidos`"));
-        assert!(m.contains("Respuesta de ejemplo: Creado** (201 Created)"));
+        assert!(m.contains("### Create order"));
+        assert!(m.contains("`POST {{base}}/orders`"));
+        assert!(m.contains("Example response: Created** (201 Created)"));
         assert!(!m.contains("abc123"));
-        assert!(m.contains("**Autorización:** Bearer Token"));
+        assert!(m.contains("**Authorization:** Bearer token"));
     }
 
     #[test]
-    fn enlaces_peligrosos_no_pasan() {
+    fn dangerous_links_are_dropped() {
         let h = markdown_to_html("[x](javascript:alert(1)) <script>");
         assert!(!h.contains("href=\"javascript"));
         assert!(h.contains("&lt;script&gt;"));

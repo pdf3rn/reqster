@@ -1,7 +1,8 @@
-//! Pestaña Autorización: tipos, campos y el pedido de tokens de OAuth 2.0.
+//! Authorization tab: kinds, fields and requesting OAuth 2.0 tokens.
 
+use reqster_core::i18n::tr;
 use reqster_core::{
-    AUTH_FIELD_LABELS, ApiKeyLocation, Auth, OAuth2, OAuth2ClientAuth, OAuth2Grant, VarScope, oauth2,
+    AUTH_FIELD_LABELS, ApiKeyLocation, Auth, OAuth2, OAuth2ClientAuth, OAuth2Grant, VarScope, oauth2, t, tk,
 };
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Sizable as _,
@@ -21,18 +22,18 @@ use crate::ui::{act, field_label};
 
 type Cx<'a> = Context<'a, Reqster>;
 
-/// Autorización de una colección o carpeta que se está editando en su
-/// diálogo. Mientras existe, el panel y sus campos trabajan sobre ella.
+/// Authorization of a collection or folder being edited in its dialog.
+/// While it exists, the panel and its fields work on it.
 pub struct AuthTarget {
     pub cid: uuid::Uuid,
     pub folder: Option<uuid::Uuid>,
     pub auth: Auth,
 }
 
-/// Nombres del menú de tipos, en el orden de `auth_index`.
+/// Names in the kinds menu, in `auth_index` order. They are translation keys.
 const AUTH_LABELS: [&str; 8] = [
-    "Heredar del padre",
-    "Sin autenticación",
+    tk!("Inherit from parent"),
+    tk!("No auth"),
     "Bearer Token",
     "Basic Auth",
     "API Key",
@@ -57,24 +58,24 @@ fn auth_index(a: &Auth) -> usize {
 fn placeholder(id: &str) -> &'static str {
     match id {
         "token" => "Token",
-        "username" => "Usuario",
-        "password" => "Contraseña",
-        "key" => "Nombre (ej. X-API-Key)",
-        "value" => "Valor",
-        "auth_url" => "https://proveedor.com/oauth/authorize",
-        "token_url" => "https://proveedor.com/oauth/token",
-        "client_id" => "Id del cliente",
-        "client_secret" => "Secreto del cliente",
-        "scope" => "Ej. read write (opcional)",
+        "username" => t!("Username"),
+        "password" => t!("Password"),
+        "key" => t!("Name (e.g. X-API-Key)"),
+        "value" => t!("Value"),
+        "auth_url" => "https://provider.com/oauth/authorize",
+        "token_url" => "https://provider.com/oauth/token",
+        "client_id" => t!("Client id"),
+        "client_secret" => t!("Client secret"),
+        "scope" => t!("E.g. read write (optional)"),
         "redirect_uri" => OAuth2::DEFAULT_REDIRECT,
         "header_prefix" => "Bearer",
-        "access_token" => "Se completa al obtener el token",
-        "refresh_token" => "Opcional",
+        "access_token" => t!("Filled in when the token is obtained"),
+        "refresh_token" => t!("Optional"),
         "access_key" => "AKIA…",
         "secret_key" => "Secret access key",
         "region" => "us-east-1",
-        "service" => "Ej. execute-api, s3, lambda",
-        "session_token" => "Opcional (credenciales temporales)",
+        "service" => t!("E.g. execute-api, s3, lambda"),
+        "session_token" => t!("Optional (temporary credentials)"),
         _ => "",
     }
 }
@@ -83,7 +84,7 @@ fn masked(id: &str) -> bool {
     matches!(id, "password" | "client_secret" | "secret_key" | "session_token" | "access_token" | "refresh_token")
 }
 
-/// Crea un campo de texto por cada dato de autorización.
+/// Creates a text field for each authorization value.
 pub fn auth_inputs(window: &mut Window, cx: &mut App) -> Vec<(&'static str, Entity<InputState>)> {
     AUTH_FIELD_LABELS
         .iter()
@@ -96,19 +97,19 @@ pub fn auth_inputs(window: &mut Window, cx: &mut App) -> Vec<(&'static str, Enti
 }
 
 fn label_of(id: &str) -> &'static str {
-    AUTH_FIELD_LABELS.iter().find(|(i, _)| *i == id).map(|(_, l)| *l).unwrap_or("")
+    AUTH_FIELD_LABELS.iter().find(|(i, _)| *i == id).map(|(_, l)| tr(*l)).unwrap_or("")
 }
 
-fn ahora() -> i64 {
+fn now_secs() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
-/// "vence en 58 min", "venció hace 3 h"...
-fn vencimiento(exp: Option<i64>) -> String {
-    let Some(t) = exp else {
-        return "sin vencimiento informado".into();
+/// "expires in 58 min", "expired 3 h ago"...
+fn expiry_text(exp: Option<i64>) -> String {
+    let Some(at) = exp else {
+        return t!("no expiry given").into();
     };
-    let d = t - ahora();
+    let d = at - now_secs();
     let txt = |s: i64| {
         if s < 90 {
             format!("{s} s")
@@ -117,18 +118,18 @@ fn vencimiento(exp: Option<i64>) -> String {
         } else if s < 48 * 3600 {
             format!("{} h", s / 3600)
         } else {
-            format!("{} días", s / 86400)
+            t!("{n} days", n = s / 86400)
         }
     };
     if d >= 0 {
-        format!("vence en {}", txt(d))
+        t!("expires in {time}", time = txt(d))
     } else {
-        format!("venció hace {}", txt(-d))
+        t!("expired {time} ago", time = txt(-d))
     }
 }
 
 impl Reqster {
-    /// Autorización que muestran los campos: la del diálogo abierto o la de la pestaña.
+    /// Authorization shown by the fields: the open dialog's or the tab's.
     pub(crate) fn cur_auth(&self) -> &Auth {
         match &self.auth_target {
             Some(t) => &t.auth,
@@ -136,8 +137,8 @@ impl Reqster {
         }
     }
 
-    /// Cambia la autorización que muestran los campos. `f` devuelve si
-    /// hubo un cambio, para marcar la pestaña como modificada.
+    /// Changes the authorization shown by the fields. `f` returns whether
+    /// something changed, to mark the tab as modified.
     pub(crate) fn with_auth(&mut self, f: impl FnOnce(&mut Auth) -> bool) {
         match &mut self.auth_target {
             Some(t) => {
@@ -153,10 +154,10 @@ impl Reqster {
     }
 
     fn auth_input(&self, id: &str) -> Entity<InputState> {
-        self.auth_inputs.iter().find(|(i, _)| *i == id).map(|(_, e)| e.clone()).expect("campo de autorización")
+        self.auth_inputs.iter().find(|(i, _)| *i == id).map(|(_, e)| e.clone()).expect("authorization field")
     }
 
-    /// Copia los datos de la autorización de la pestaña a los campos.
+    /// Copies the tab's authorization values into the fields.
     pub fn load_auth_editors(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let auth = self.cur_auth().clone();
         let fields = auth.text_fields();
@@ -168,8 +169,8 @@ impl Reqster {
         }
     }
 
-    /// Cambia el tipo; los datos que coinciden (usuario, contraseña...) pasan
-    /// al tipo nuevo.
+    /// Changes the kind; matching values (username, password...) carry over
+    /// to the new kind.
     pub fn set_auth_kind(&mut self, kind: usize, window: &mut Window, cx: &mut Context<Self>) {
         let mut auth = match kind {
             0 => Auth::Inherit,
@@ -236,8 +237,8 @@ impl Reqster {
         self.edit_oauth(|o| o.client_auth = if ix == 0 { OAuth2ClientAuth::Header } else { OAuth2ClientAuth::Body }, cx);
     }
 
-    /// Configuración de OAuth 2.0 que vale para esta pestaña: la propia o la
-    /// heredada, con su alcance de variables.
+    /// OAuth 2.0 settings that apply to this tab: its own or the inherited
+    /// ones, with their variable scope.
     fn oauth_config(&self) -> Option<(OAuth2, bool, VarScope)> {
         if let Some(t) = &self.auth_target {
             let auth = match &t.auth {
@@ -258,8 +259,8 @@ impl Reqster {
         }
     }
 
-    /// Pide un token nuevo (abre el navegador si hace falta). Si la
-    /// autorización es de la petición, el token queda guardado en ella.
+    /// Requests a new token (opens the browser if needed). If the
+    /// authorization belongs to the request, the token is stored in it.
     pub fn get_oauth_token(&mut self, refresh: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.oauth_busy {
             return;
@@ -268,7 +269,7 @@ impl Reqster {
             return;
         };
         let uid = self.tab().uid;
-        // Diálogo de colección o carpeta: el token va a su autorización.
+        // Collection or folder dialog: the token goes to its authorization.
         let target = self.auth_target.as_ref().map(|t| (t.cid, t.folder));
         let client = self.client.clone();
         let (tx, rx) = tokio::sync::oneshot::channel();
@@ -283,7 +284,7 @@ impl Reqster {
         });
         self.oauth_busy = true;
         if interactive {
-            window.push_notification("Se abrió el navegador para iniciar sesión.", cx);
+            window.push_notification(t!("The browser opened to sign in."), cx);
         }
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
@@ -299,9 +300,9 @@ impl Reqster {
                                         oauth2::store(o, &tok);
                                     }
                                     this.load_auth_editors(window, cx);
-                                    window.push_notification("Token obtenido. Tocá Guardar para conservarlo.", cx);
+                                    window.push_notification(t!("Token obtained. Click Save to keep it."), cx);
                                 }
-                                _ => window.push_notification("Token obtenido (vale mientras la app está abierta).", cx),
+                                _ => window.push_notification(t!("Token obtained (valid while the app is open)."), cx),
                             }
                             cx.notify();
                             return;
@@ -318,9 +319,9 @@ impl Reqster {
                             }
                         }
                         let msg = if own {
-                            "Token obtenido. Guardá la petición para conservarlo."
+                            t!("Token obtained. Save the request to keep it.")
                         } else {
-                            "Token obtenido para la autorización heredada (vale mientras la app está abierta)."
+                            t!("Token obtained for the inherited authorization (valid while the app is open).")
                         };
                         window.push_notification(msg, cx);
                     }
@@ -365,20 +366,20 @@ impl Reqster {
         h_flex().gap_3().items_start().child(self.field(a, cx)).child(self.field(b, cx))
     }
 
-    /// Autorización que hereda la carpeta del diálogo (None para la colección).
+    /// Authorization the dialog's folder inherits (None for the collection).
     fn parent_auth_of_target(&self, t: &AuthTarget) -> Option<Auth> {
         let fid = t.folder?;
         self.ws.collection(t.cid).map(|c| c.parent_auth(fid))
     }
 
-    /// Pestaña Autorización de la petición. Mientras el diálogo de una
-    /// colección o carpeta está abierto, los campos son de ese diálogo.
+    /// The request's Authorization tab. While a collection or folder dialog
+    /// is open, the fields belong to that dialog.
     pub(crate) fn render_request_auth(&mut self, cx: &mut Cx) -> AnyElement {
         if self.auth_target.is_some() {
             return div()
                 .text_sm()
                 .text_color(cx.theme().muted_foreground)
-                .child("Editando la autorización de una colección o carpeta.")
+                .child(t!("Editing the authorization of a collection or folder."))
                 .into_any_element();
         }
         self.render_auth_panel(cx).into_any_element()
@@ -397,12 +398,12 @@ impl Reqster {
                 (parent, coll.and_then(|c| self.auth_source(c, rid)))
             }
         };
-        // La colección no tiene de quién heredar.
+        // The collection has nothing to inherit from.
         let is_collection = matches!(editing, Some((_, None)));
         let current = auth_index(&auth);
         let muted = cx.theme().muted_foreground;
-        let picker = crate::ui::boton("auth-kind")
-            .label(AUTH_LABELS[current])
+        let picker = crate::ui::btn("auth-kind")
+            .label(tr(AUTH_LABELS[current]))
             .outline()
             .small()
             .dropdown_caret(true)
@@ -415,7 +416,7 @@ impl Reqster {
                         menu = menu.separator();
                     }
                     menu = menu.item(
-                        PopupMenuItem::new(*l)
+                        PopupMenuItem::new(tr(*l))
                             .checked(i == current)
                             .on_click(act(&view, move |this, w, cx| this.set_auth_kind(i, w, cx))),
                     );
@@ -426,14 +427,14 @@ impl Reqster {
         let body = match &auth {
             Auth::Inherit => {
                 let text = match &parent_from {
-                    Some((name, _)) => format!("Se usa la de «{name}»: {}.", parent.label()),
-                    None => format!("Se usa la del padre: {}.", parent.label()),
+                    Some((name, _)) => t!("Uses the one from '{name}': {kind}.", name = name, kind = parent.label()),
+                    None => t!("Uses the parent's: {kind}.", kind = parent.label()),
                 };
                 let mut row = h_flex().gap_3().child(note(text));
                 if let Some((_, (cid, fid))) = parent_from.clone() {
                     row = row.child(
-                        crate::ui::boton("auth-edit-parent")
-                            .label("Editar")
+                        crate::ui::btn("auth-edit-parent")
+                            .label(t!("Edit"))
                             .icon(Lucide::Pencil)
                             .xsmall()
                             .outline()
@@ -445,7 +446,7 @@ impl Reqster {
                     if !o.grant.is_automatic() {
                         col = col.child(
                             h_flex().gap_2().child(self.token_button(cx)).child(note(
-                                "El token queda en memoria mientras la app está abierta.".into(),
+                                t!("The token stays in memory while the app is open.").into(),
                             )),
                         );
                     }
@@ -454,9 +455,9 @@ impl Reqster {
             }
             Auth::None => note(
                 match editing {
-                    Some((_, None)) => "Las peticiones de la colección no envían autenticación, salvo las que definan la suya.",
-                    Some(_) => "Las peticiones de esta carpeta no envían autenticación, salvo las que definan la suya.",
-                    None => "Esta petición no envía autenticación.",
+                    Some((_, None)) => t!("The collection's requests send no authentication, except those that define their own."),
+                    Some(_) => t!("This folder's requests send no authentication, except those that define their own."),
+                    None => t!("This request sends no authentication."),
                 }
                 .into(),
             )
@@ -464,14 +465,14 @@ impl Reqster {
             Auth::Bearer { .. } => v_flex()
                 .gap_3()
                 .child(self.field("token", cx))
-                .child(note("Se envía como Authorization: Bearer <token>.".into()))
+                .child(note(t!("Sent as Authorization: Bearer <token>.").into()))
                 .into_any_element(),
             Auth::Basic { .. } => self.pair("username", "password", cx).into_any_element(),
             Auth::Digest { .. } => v_flex()
                 .gap_3()
                 .child(self.pair("username", "password", cx))
                 .child(note(
-                    "El primer envío recibe el desafío del servidor y la petición se repite firmada (MD5 o SHA-256).".into(),
+                    t!("The first send gets the server's challenge and the request is repeated signed (MD5 or SHA-256).").into(),
                 ))
                 .into_any_element(),
             Auth::ApiKey { location, .. } => {
@@ -482,10 +483,10 @@ impl Reqster {
                     .child(
                         h_flex()
                             .gap_2()
-                            .child(field_label("Enviar en", cx))
+                            .child(field_label(t!("Send in"), cx))
                             .child(crate::ui::seg_text(
                                 "ak-loc",
-                                &["Encabezado", "Query params"],
+                                &[t!("Header"), t!("Query params")],
                                 if location == ApiKeyLocation::Query { 1 } else { 0 },
                                 |this, ix, _, cx| {
                                     this.set_apikey_location(if ix == 1 { ApiKeyLocation::Query } else { ApiKeyLocation::Header }, cx)
@@ -500,21 +501,21 @@ impl Reqster {
                 .child(self.pair("access_key", "secret_key", cx))
                 .child(self.pair("region", "service", cx))
                 .child(self.field("session_token", cx))
-                .child(note("Firma con AWS Signature Version 4 al enviar, con el cuerpo incluido.".into()))
+                .child(note(t!("Signs with AWS Signature Version 4 when sending, including the body.").into()))
                 .into_any_element(),
             Auth::OAuth2(o) => self.render_oauth(o.clone(), cx).into_any_element(),
         };
         v_flex()
             .gap_4()
             .max_w(px(640.))
-            .child(h_flex().gap_2().child(field_label("Tipo", cx)).child(picker))
+            .child(h_flex().gap_2().child(field_label(t!("Type"), cx)).child(picker))
             .child(body)
     }
 
     fn token_button(&self, cx: &mut Cx) -> impl IntoElement {
         let busy = self.oauth_busy;
-        crate::ui::boton("oauth-get")
-            .label(if busy { "Esperando…" } else { "Obtener token" })
+        crate::ui::btn("oauth-get")
+            .label(if busy { t!("Waiting…") } else { t!("Get token") })
             .icon(Lucide::KeyRound)
             .primary()
             .small()
@@ -532,7 +533,7 @@ impl Reqster {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(field_label("Tipo de concesión", cx))
+                    .child(field_label(t!("Grant type"), cx))
                     .child(crate::ui::seg_text("oauth-grant", &grant_labels, grant_ix, Self::set_oauth_grant, cx)),
             );
         col = if o.grant == OAuth2Grant::AuthorizationCode {
@@ -552,7 +553,7 @@ impl Reqster {
                     .gap_3()
                     .child(
                         Checkbox::new("oauth-pkce")
-                            .label("Usar PKCE")
+                            .label(t!("Use PKCE"))
                             .checked(pkce)
                             .on_click(cx.listener(|this, v: &bool, _, cx| {
                                 let v = *v;
@@ -563,39 +564,39 @@ impl Reqster {
                         div()
                             .text_xs()
                             .text_color(muted)
-                            .child("Registrá esta URL de retorno en el proveedor; Reqster la escucha en tu equipo."),
+                            .child(t!("Register this callback URL with the provider; Reqster listens on it on your computer.")),
                     ),
             );
         }
         col = col.child(
             h_flex()
                 .gap_2()
-                .child(field_label("Enviar id y secreto", cx))
+                .child(field_label(t!("Send id and secret"), cx))
                 .child(crate::ui::seg_text(
                     "oauth-client-auth",
-                    &["En el encabezado", "En el cuerpo"],
+                    &[t!("In the header"), t!("In the body")],
                     if o.client_auth == OAuth2ClientAuth::Body { 1 } else { 0 },
                     Self::set_oauth_client_auth,
                     cx,
                 )),
         );
 
-        // Estado del token
+        // Token status
         let has_token = !o.access_token.trim().is_empty();
-        let valid = o.token_valid(ahora());
+        let valid = o.token_valid(now_secs());
         let (dot, status) = if !has_token {
             (
                 muted,
                 if o.grant.is_automatic() {
-                    "Sin token: se pide solo al enviar.".to_string()
+                    t!("No token: it is requested automatically when sending.").to_string()
                 } else {
-                    "Sin token todavía.".to_string()
+                    t!("No token yet.").to_string()
                 },
             )
         } else if valid {
-            (crate::palette::green(), format!("Token listo, {}.", vencimiento(o.expires_at)))
+            (crate::palette::green(), t!("Token ready, {expiry}.", expiry = expiry_text(o.expires_at)))
         } else {
-            (crate::palette::amber(), format!("El token {}; se renueva al enviar si se puede.", vencimiento(o.expires_at)))
+            (crate::palette::amber(), t!("The token {expiry}; it is renewed when sending if possible.", expiry = expiry_text(o.expires_at)))
         };
         let has_refresh = !o.refresh_token.trim().is_empty();
         let busy = self.oauth_busy;
@@ -619,8 +620,8 @@ impl Reqster {
                     .child(self.token_button(cx))
                     .when(has_refresh, |d| {
                         d.child(
-                            crate::ui::boton("oauth-refresh")
-                                .label("Renovar")
+                            crate::ui::btn("oauth-refresh")
+                                .label(t!("Renew"))
                                 .icon(Lucide::RefreshCw)
                                 .outline()
                                 .small()
@@ -630,8 +631,8 @@ impl Reqster {
                     })
                     .when(has_token, |d| {
                         d.child(
-                            crate::ui::boton("oauth-clear")
-                                .label("Borrar token")
+                            crate::ui::btn("oauth-clear")
+                                .label(t!("Clear token"))
                                 .ghost()
                                 .small()
                                 .on_click(cx.listener(|this, _, w, cx| this.clear_oauth_token(w, cx))),
@@ -643,8 +644,8 @@ impl Reqster {
 }
 
 impl Reqster {
-    /// Colección o carpeta de donde sale la autorización heredada de una
-    /// petición: su nombre y (colección, carpeta).
+    /// Collection or folder a request's inherited authorization comes from:
+    /// its name and (collection, folder).
     fn auth_source(&self, cid: uuid::Uuid, rid: uuid::Uuid) -> Option<(String, (uuid::Uuid, Option<uuid::Uuid>))> {
         let c = self.ws.collection(cid)?;
         fn walk<'a>(items: &'a [reqster_core::Item], id: uuid::Uuid, chain: &mut Vec<&'a reqster_core::Folder>) -> bool {
@@ -674,8 +675,8 @@ impl Reqster {
         Some((c.name.clone(), (cid, None)))
     }
 
-    /// Diálogo para la autorización de una colección (`folder` None) o de
-    /// una de sus carpetas. Las peticiones con «Heredar del padre» la usan.
+    /// Dialog for the authorization of a collection (`folder` None) or one
+    /// of its folders. Requests set to "Inherit from parent" use it.
     pub fn open_auth_dialog(&mut self, cid: uuid::Uuid, folder: Option<uuid::Uuid>, window: &mut Window, cx: &mut Cx) {
         let Some(c) = self.ws.collection(cid) else { return };
         let (name, auth) = match folder {
@@ -685,17 +686,21 @@ impl Reqster {
                 _ => return,
             },
         };
-        // Una colección no hereda: si quedó así de antes, se trata como sin autenticación.
+        // A collection does not inherit: if it was left that way, treat it as no auth.
         let auth = if folder.is_none() && matches!(auth, Auth::Inherit) { Auth::None } else { auth };
         self.auth_target = Some(AuthTarget { cid, folder, auth });
         self.load_auth_editors(window, cx);
         let view = cx.entity().downgrade();
         let hint = if folder.is_none() {
-            "Vale para todas las peticiones de la colección que tengan «Heredar del padre», salvo las que estén en una carpeta con su propia autorización."
+            t!("Applies to every request in the collection set to 'Inherit from parent', except those in a folder with its own authorization.")
         } else {
-            "Vale para las peticiones de esta carpeta (y sus subcarpetas) que tengan «Heredar del padre»."
+            t!("Applies to the requests in this folder (and its subfolders) set to 'Inherit from parent'.")
         };
-        let title = if folder.is_none() { format!("Autorización de la colección «{name}»") } else { format!("Autorización de la carpeta «{name}»") };
+        let title = if folder.is_none() {
+            t!("Authorization of the collection '{name}'", name = name)
+        } else {
+            t!("Authorization of the folder '{name}'", name = name)
+        };
         window.open_dialog(cx, move |d, _, cx| {
             let Some(this) = view.upgrade() else { return d };
             let back = view.clone();
@@ -720,11 +725,11 @@ impl Reqster {
                         .gap_2()
                         .justify_end()
                         .w_full()
-                        .child(crate::ui::boton("dlg-cancel").label("Cancelar").on_click(move |_, w, cx| {
+                        .child(crate::ui::btn("dlg-cancel").label(t!("Cancel")).on_click(move |_, w, cx| {
                             let _ = cancel.update(cx, |this, cx| this.end_auth_edit(w, cx));
                             w.close_dialog(cx);
                         }))
-                        .child(crate::ui::boton("dlg-ok").label("Guardar").primary().on_click(move |_, w, cx| {
+                        .child(crate::ui::btn("dlg-ok").label(t!("Save")).primary().on_click(move |_, w, cx| {
                             let _ = done.update(cx, |this, cx| {
                                 this.save_auth_target(w, cx);
                                 this.end_auth_edit(w, cx);
@@ -748,11 +753,11 @@ impl Reqster {
             },
         }
         self.persist();
-        window.push_notification(format!("Autorización guardada: {label}."), cx);
+        window.push_notification(t!("Authorization saved: {label}.", label = label), cx);
     }
 
-    /// Cierra la edición de la colección o carpeta y los campos vuelven a
-    /// mostrar la petición.
+    /// Ends editing the collection or folder; the fields show the request
+    /// again.
     pub fn end_auth_edit(&mut self, window: &mut Window, cx: &mut Cx) {
         if self.auth_target.take().is_some() {
             self.load_auth_editors(window, cx);

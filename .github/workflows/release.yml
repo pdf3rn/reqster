@@ -1,9 +1,9 @@
-# Compila Reqster para Windows y Linux y publica un release en GitHub.
+# Builds Reqster for Windows and Linux and publishes a GitHub release.
 #
-# - Al subir una etiqueta que empiece con "v" (por ejemplo v0.2.0) compila
-#   todo y crea el release con los archivos adjuntos.
-# - Desde la pestaña Actions ("Run workflow") compila lo mismo sin publicar
-#   nada: los archivos quedan como artefactos de esa ejecución.
+# - Pushing a tag that starts with "v" (for example v0.2.0) builds
+#   everything and creates the release with the files attached.
+# - From the Actions tab ("Run workflow") it builds the same without
+#   publishing anything: the files stay as artifacts of that run.
 name: Release
 
 on:
@@ -24,7 +24,7 @@ env:
 
 jobs:
   version:
-    name: Versión
+    name: Version
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
@@ -40,17 +40,17 @@ jobs:
             v="${base}~dev.$(git rev-parse --short HEAD)"
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "Versión: $v"
+          echo "Version: $v"
 
   linux:
-    name: Linux (deb y AppImage)
+    name: Linux (deb and AppImage)
     needs: version
-    # 22.04 para que el binario funcione también en distros más viejas.
+    # 22.04 so the binary also works on older distros.
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Bibliotecas del sistema
+      - name: System libraries
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -63,22 +63,22 @@ jobs:
         with:
           key: linux
 
-      - name: Compilar
+      - name: Build
         run: cargo build --release --locked -p reqster-gpui -p reqster-cli
 
-      - name: Probar
+      - name: Test
         run: cargo test --release --locked -p reqster-core
 
-      - name: Descargar appimagetool
+      - name: Download appimagetool
         run: |
           sudo curl -fsSL -o /usr/local/bin/appimagetool \
             https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           sudo chmod +x /usr/local/bin/appimagetool
 
-      - name: Armar .deb y AppImage
+      - name: Build .deb and AppImage
         run: |
           desktop-file-validate packaging/linux/dev.reqster.Reqster.desktop
-          sh packaging/linux/empaquetar.sh target/release "${{ needs.version.outputs.version }}" dist
+          sh packaging/linux/package.sh target/release "${{ needs.version.outputs.version }}" dist
           ls -la dist
 
       - uses: actions/upload-artifact@v4
@@ -92,7 +92,7 @@ jobs:
     needs: version
     runs-on: windows-latest
     env:
-      # aws-lc-sys usa sus objetos ya ensamblados en vez de pedir NASM.
+      # aws-lc-sys uses its prebuilt objects instead of needing NASM.
       AWS_LC_SYS_PREBUILT_NASM: "1"
     steps:
       - uses: actions/checkout@v4
@@ -101,10 +101,10 @@ jobs:
         with:
           key: windows
 
-      - name: Compilar
+      - name: Build
         run: cargo build --release --locked -p reqster-gpui -p reqster-cli
 
-      - name: Armar el .zip
+      - name: Build the .zip
         shell: pwsh
         run: |
           $v = "${{ needs.version.outputs.version }}" -replace '~', '-'
@@ -125,7 +125,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Publicar release
+    name: Publish release
     needs: [version, linux, windows]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
@@ -135,7 +135,7 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Sumas SHA-256
+      - name: SHA-256 sums
         working-directory: dist
         run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
 

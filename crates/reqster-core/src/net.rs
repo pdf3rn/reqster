@@ -1,6 +1,6 @@
-//! Conexiones TCP para WebSocket y gRPC, pasando por un proxy HTTP (CONNECT)
-//! si hay uno configurado en Ajustes o en las variables de entorno
-//! `HTTPS_PROXY` / `HTTP_PROXY` (respetando `NO_PROXY`).
+//! TCP connections for WebSocket and gRPC, going through an HTTP proxy
+//! (CONNECT) when one is set in Settings or in the `HTTPS_PROXY` /
+//! `HTTP_PROXY` environment variables (honoring `NO_PROXY`).
 
 use std::io;
 use std::net::IpAddr;
@@ -9,8 +9,8 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-/// Proxy que corresponde a un destino, o `None` para ir directo.
-/// `explicit` es el proxy de Ajustes (vacío = usar el del sistema).
+/// Proxy for a target, or `None` to go direct.
+/// `explicit` is the proxy from Settings (empty = use the system one).
 pub fn proxy_for(host: &str, tls: bool, explicit: &str) -> Option<url::Url> {
     if is_local(host) {
         return None;
@@ -57,7 +57,7 @@ fn no_proxy_matches(host: &str) -> bool {
     })
 }
 
-/// Abre la conexión TCP al destino, directa o con un túnel CONNECT.
+/// Opens the TCP connection to the target, direct or through a CONNECT tunnel.
 pub async fn open(host: &str, port: u16, tls: bool, proxy: &str, timeout: Duration) -> io::Result<TcpStream> {
     let fut = async {
         match proxy_for(host, tls, proxy) {
@@ -71,7 +71,7 @@ pub async fn open(host: &str, port: u16, tls: bool, proxy: &str, timeout: Durati
     };
     tokio::time::timeout(timeout, fut)
         .await
-        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "se agotó el tiempo de espera"))?
+        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, crate::t!("timed out")))?
 }
 
 async fn tunnel(proxy: &url::Url, host: &str, port: u16) -> io::Result<TcpStream> {
@@ -80,7 +80,7 @@ async fn tunnel(proxy: &url::Url, host: &str, port: u16) -> io::Result<TcpStream
     let pport = proxy.port_or_known_default().unwrap_or(8080);
     let mut s = TcpStream::connect((phost.as_str(), pport))
         .await
-        .map_err(|e| io::Error::new(e.kind(), format!("no se pudo conectar al proxy {phost}:{pport}: {e}")))?;
+        .map_err(|e| io::Error::new(e.kind(), crate::t!("could not connect to the proxy {host}:{port}: {e}", host = phost, port = pport, e = e)))?;
     s.set_nodelay(true)?;
     let authority = if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
     let mut req = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n");
@@ -92,19 +92,19 @@ async fn tunnel(proxy: &url::Url, host: &str, port: u16) -> io::Result<TcpStream
     }
     req.push_str("\r\n");
     s.write_all(req.as_bytes()).await?;
-    // leer la respuesta del proxy hasta el final de los headers
+    // read the proxy response up to the end of the headers
     let mut buf = Vec::with_capacity(512);
     let mut byte = [0u8; 1];
     while !buf.ends_with(b"\r\n\r\n") {
         if s.read(&mut byte).await? == 0 || buf.len() > 16 * 1024 {
-            return Err(io::Error::other("el proxy cerró la conexión"));
+            return Err(io::Error::other(crate::t!("the proxy closed the connection")));
         }
         buf.push(byte[0]);
     }
     let head = String::from_utf8_lossy(&buf);
     let status = head.lines().next().unwrap_or("");
     if status.split_whitespace().nth(1) != Some("200") {
-        return Err(io::Error::other(format!("el proxy rechazó el túnel: {}", status.trim())));
+        return Err(io::Error::other(crate::t!("the proxy refused the tunnel: {status}", status = status.trim())));
     }
     Ok(s)
 }

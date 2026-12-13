@@ -1,9 +1,10 @@
-//! Dibujo de la interfaz con GPUI + gpui-component.
+//! Drawing the interface with GPUI + gpui-component.
 
 use std::rc::Rc;
 
+use reqster_core::i18n::tr;
 use reqster_core::{
-    BodyMode, Item, Method, RawLang, Request, RequestKind, fold_text,
+    BodyMode, Item, Method, RawLang, Request, RequestKind, fold_text, t, tk,
 };
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, WindowExt as _,
@@ -29,7 +30,7 @@ use gpui_kit::assets::IconName as Lucide;
 
 type Cx<'a> = Context<'a, Reqster>;
 
-/// Logo de la app (el mismo ícono que usa la ventana), para el encabezado.
+/// App logo (the same icon the window uses), for the header.
 fn app_logo() -> std::sync::Arc<Image> {
     static LOGO: std::sync::LazyLock<std::sync::Arc<Image>> = std::sync::LazyLock::new(|| {
         std::sync::Arc::new(Image::from_bytes(ImageFormat::Png, include_bytes!("../assets/icon/reqster-56.png").to_vec()))
@@ -37,8 +38,8 @@ fn app_logo() -> std::sync::Arc<Image> {
     LOGO.clone()
 }
 
-/// Control segmentado con ícono y texto en cada opción. Cada opción toma el
-/// ancho de su texto y reparte el sobrante, así "Colecciones" no se corta.
+/// Segmented control with an icon and text on each option. Each option takes
+/// the width of its text and shares what is left, so "Collections" is not cut.
 pub(crate) fn seg_control(
     id: &'static str,
     items: &[(Lucide, &'static str)],
@@ -74,8 +75,8 @@ pub(crate) fn seg_control(
     row
 }
 
-/// Control segmentado solo con texto, del ancho de sus opciones. Se usa para
-/// elegir entre modos dentro de una pestaña (por ejemplo, el tipo de cuerpo).
+/// Text-only segmented control, as wide as its options. Used to pick
+/// between modes inside a tab (for example, the body type).
 pub(crate) fn seg_text(
     id: &'static str,
     labels: &[&'static str],
@@ -108,14 +109,14 @@ pub(crate) fn seg_text(
     row
 }
 
-/// Botón con la mano como cursor, igual que en una página web. Los
-/// deshabilitados vuelven a la flecha con `.cursor_default()` después de
+/// Button with the hand cursor, like on a web page. Disabled ones go
+/// back to the arrow with `.cursor_default()` after
 /// `.disabled(..)`.
-pub(crate) fn boton(id: impl Into<ElementId>) -> Button {
+pub(crate) fn btn(id: impl Into<ElementId>) -> Button {
     Button::new(id).cursor_pointer()
 }
 
-/// Pestaña con ícono a la izquierda del texto.
+/// Tab with an icon to the left of the text.
 pub(crate) fn itab(icon: Lucide, label: impl Into<SharedString>) -> Tab {
     Tab::new()
         .cursor_pointer()
@@ -123,8 +124,8 @@ pub(crate) fn itab(icon: Lucide, label: impl Into<SharedString>) -> Tab {
         .prefix(div().pl(px(8.)).flex().items_center().child(Icon::new(icon).xsmall()))
 }
 
-/// Convierte una acción sobre la vista en un manejador de clic que sirve en
-/// menús y diálogos (donde no hay `cx.listener`).
+/// Turns an action on the view into a click handler that works in
+/// menus and dialogs (where there is no `cx.listener`).
 pub(crate) fn act(
     view: &WeakEntity<Reqster>,
     f: impl Fn(&mut Reqster, &mut Window, &mut Context<Reqster>) + 'static,
@@ -156,7 +157,7 @@ pub(crate) fn method_short(m: Method) -> &'static str {
     }
 }
 
-/// Etiqueta corta y color para una petición (método HTTP, WS o gRPC).
+/// Short label and color for a request (HTTP method, WS or gRPC).
 pub fn req_badge(r: &Request) -> (&'static str, Hsla) {
     match r.kind {
         RequestKind::WebSocket => ("WS", palette::cyan()),
@@ -193,7 +194,7 @@ pub(crate) fn field_label(text: &'static str, cx: &App) -> Div {
     div().text_xs().text_color(cx.theme().muted_foreground).child(text)
 }
 
-/// Panel vacío: ícono, título, una pista y, si corresponde, el atajo.
+/// Empty panel: icon, title, a hint and, when there is one, the shortcut.
 pub(crate) fn empty_state(
     icon: impl Into<Icon>,
     title: &'static str,
@@ -234,13 +235,13 @@ pub(crate) fn empty_state(
                     .gap_1p5()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child("Atajo")
+                    .child(t!("Shortcut"))
                     .child(Kbd::label(k)),
             )
         })
 }
 
-/// Panel de espera: indicador girando y qué se está esperando.
+/// Waiting panel: a spinner and what is being waited for.
 pub(crate) fn loading_state(text: &'static str, cx: &App) -> Div {
     let muted = cx.theme().muted_foreground;
     v_flex()
@@ -253,12 +254,12 @@ pub(crate) fn loading_state(text: &'static str, cx: &App) -> Div {
         .child(div().text_xs().text_color(muted).child(text))
 }
 
-/// Panel de error. Si el error es uno conocido, dice en palabras simples qué
-/// pasó y qué revisar, y deja el texto original como detalle técnico.
-/// `fallback` es el título cuando no se reconoce.
+/// Error panel. If the error is a known one, it says in plain words what
+/// happened and what to check, and keeps the original text as technical details.
+/// `fallback` is the title when it is not recognized.
 pub(crate) fn error_state(fallback: &'static str, raw: String, cx: &App) -> Div {
     let theme = cx.theme();
-    let e = reqster_core::errores::explain(&raw, fallback);
+    let e = reqster_core::errors::explain(&raw, fallback);
     let known = !e.hint.is_empty();
     let copy_text = e.detail.clone();
     v_flex()
@@ -278,7 +279,7 @@ pub(crate) fn error_state(fallback: &'static str, raw: String, cx: &App) -> Div 
             v_flex()
                 .pl_6()
                 .gap_1()
-                .when(known, |d| d.pt_1().child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(theme.muted_foreground).child("Detalle técnico")))
+                .when(known, |d| d.pt_1().child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(theme.muted_foreground).child(t!("Technical details"))))
                 .child(
                     div()
                         .text_xs()
@@ -288,27 +289,27 @@ pub(crate) fn error_state(fallback: &'static str, raw: String, cx: &App) -> Div 
                 )
                 .child(
                     h_flex().pt_1().child(
-                        boton("err-copy")
+                        btn("err-copy")
                             .icon(IconName::Copy)
-                            .label("Copiar detalle")
+                            .label(t!("Copy details"))
                             .xsmall()
                             .ghost()
                             .on_click(move |_, window, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(copy_text.clone()));
-                                window.push_notification("Detalle copiado.", cx);
+                                window.push_notification(t!("Details copied."), cx);
                             }),
                     ),
                 ),
         )
 }
 
-/// Duración legible: con un decimal si es menos de 10 ms.
+/// Readable duration: with one decimal under 10 ms.
 fn fmt_ms(ms: f64) -> String {
     if ms < 10.0 { format!("{ms:.1} ms") } else { format!("{ms:.0} ms") }
 }
 
-/// Tiempo total de la respuesta. Si se midió por partes, al tocarlo se ve
-/// cuánto tardó cada una.
+/// Total response time. If it was measured in parts, clicking it shows
+/// how long each one took.
 pub(crate) fn timing_button(r: &reqster_core::ResponseData, cx: &App) -> AnyElement {
     let total = r.total_ms;
     let Some(t) = r.timing.clone() else {
@@ -317,12 +318,12 @@ pub(crate) fn timing_button(r: &reqster_core::ResponseData, cx: &App) -> AnyElem
     let ttfb = r.ttfb_ms;
     gpui_kit::component::popover::Popover::new("timing-pop")
         .trigger(
-            boton("timing")
+            btn("timing")
                 .icon(Lucide::Timer)
                 .label(fmt_ms(total))
                 .xsmall()
                 .ghost()
-                .tooltip("Ver cuánto tardó cada parte"),
+                .tooltip(t!("See how long each part took")),
         )
         .content(move |_, _, cx| {
             let theme = cx.theme();
@@ -373,22 +374,22 @@ pub(crate) fn timing_button(r: &reqster_core::ResponseData, cx: &App) -> AnyElem
                 .gap_3()
                 .child(
                     h_flex()
-                        .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child("Tiempo de la petición"))
+                        .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(t!("Request timing")))
                         .child(div().font_weight(FontWeight::SEMIBOLD).child(fmt_ms(total))),
                 )
                 .child(list)
                 .child(
                     div().text_xs().text_color(muted).child(if t.reused {
-                        format!("Se usó una conexión ya abierta, sin buscar el dominio ni conectar de nuevo. Primer byte a los {}.", fmt_ms(ttfb))
+                        t!("An open connection was reused, with no DNS lookup or new connection. First byte at {time}.", time = fmt_ms(ttfb))
                     } else {
-                        format!("El primer byte llegó a los {}.", fmt_ms(ttfb))
+                        t!("First byte arrived at {time}.", time = fmt_ms(ttfb))
                     }),
                 )
         })
         .into_any_element()
 }
 
-/// Estado corto (200 OK, Conectado, 0 OK) en una pastilla de su color.
+/// Short status (200 OK, Connected, 0 OK) in a pill of its color.
 pub(crate) fn status_pill(text: impl Into<SharedString>, color: Hsla) -> Div {
     div()
         .flex_shrink_0()
@@ -402,7 +403,7 @@ pub(crate) fn status_pill(text: impl Into<SharedString>, color: Hsla) -> Div {
         .child(text.into())
 }
 
-/// Datos de la respuesta en una sola línea, separados por puntos.
+/// Response details on one line, separated by dots.
 pub(crate) fn meta_line(items: Vec<String>, cx: &App) -> Div {
     let theme = cx.theme();
     let mut row = h_flex().gap_2().text_xs().text_color(theme.muted_foreground);
@@ -415,8 +416,8 @@ pub(crate) fn meta_line(items: Vec<String>, cx: &App) -> Div {
     row
 }
 
-/// Fila de datos arriba de cada respuesta: misma altura y alineación en
-/// HTTP, WebSocket y gRPC.
+/// Details row above each response: same height and alignment in
+/// HTTP, WebSocket and gRPC.
 pub(crate) fn stats_row() -> Div {
     h_flex().min_h(px(28.)).gap_x_3().gap_y_1().flex_wrap().items_center()
 }
@@ -426,8 +427,8 @@ impl Render for Reqster {
         if let Some(n) = self.startup_notice.take() {
             window.push_notification(n, cx);
         }
-        // Si el diálogo de autorización se cerró por otro camino, los campos
-        // vuelven a la petición.
+        // If the authorization dialog was closed another way, the fields
+        // go back to the request.
         if self.auth_target.is_some() && !window.has_active_dialog(cx) {
             cx.defer_in(window, |this, w, cx| this.end_auth_edit(w, cx));
         }
@@ -488,7 +489,7 @@ impl Render for Reqster {
 }
 
 impl Reqster {
-    // ================= barra superior =================
+    // ================= top bar =================
 
     fn render_topbar(&mut self, _: &mut Window, cx: &mut Cx) -> impl IntoElement {
         let view = cx.entity().downgrade();
@@ -496,7 +497,7 @@ impl Reqster {
             .ws
             .active_env()
             .map(|e| e.name.clone())
-            .unwrap_or_else(|| "Sin entorno".into());
+            .unwrap_or_else(|| t!("No environment").into());
         let envs: Vec<(Uuid, String)> = self.ws.environments.iter().map(|e| (e.id, e.name.clone())).collect();
         let active_env = self.ws.active_environment;
         h_flex()
@@ -518,17 +519,17 @@ impl Reqster {
             .child(self.render_space_switcher(cx))
             .child(div().w(px(10.)))
             .child(
-                crate::ui::boton("top-import")
+                crate::ui::btn("top-import")
                     .icon(Lucide::Import)
-                    .label("Importar")
+                    .label(t!("Import"))
                     .small()
                     .ghost()
                     .on_click(cx.listener(|this, _, w, cx| this.open_import_dialog(w, cx))),
             )
             .child(
-                crate::ui::boton("top-newcoll")
+                crate::ui::btn("top-newcoll")
                     .icon(Lucide::FolderPlus)
-                    .label("Nueva colección")
+                    .label(t!("New collection"))
                     .small()
                     .ghost()
                     .on_click(cx.listener(|this, _, w, cx| this.open_name_dialog(NameDialog::NewCollection, w, cx))),
@@ -553,33 +554,33 @@ impl Reqster {
                     .text_color(cx.theme().muted_foreground)
                     .on_click(cx.listener(|this, _, w, cx| this.open_palette(w, cx)))
                     .child(Icon::new(IconName::Search).small())
-                    .child(div().flex_1().truncate().child("Buscar peticiones"))
+                    .child(div().flex_1().truncate().child(t!("Search requests")))
                     .child(Kbd::label("Ctrl K")),
             )
             .child(div().flex_1().min_w(px(12.)))
             .when_some(self.update.clone(), |row, r| {
                 row.child(
-                    crate::ui::boton("top-update")
+                    crate::ui::btn("top-update")
                         .icon(Lucide::Download)
-                        .label(format!("Versión {}", r.version))
+                        .label(t!("Version {v}", v = r.version))
                         .small()
                         .primary()
-                        .tooltip("Abrir la página de descarga")
+                        .tooltip(t!("Open the download page"))
                         .on_click(move |_, _, cx| cx.open_url(&r.url)),
                 )
                 .child(div().w(px(6.)))
             })
             .child(
-                crate::ui::boton("top-env")
+                crate::ui::btn("top-env")
                     .icon(Lucide::Earth)
                     .label(env_label)
                     .small()
                     .outline()
                     .dropdown_caret(true)
-                    .tooltip("Entorno activo")
+                    .tooltip(t!("Active environment"))
                     .dropdown_menu(move |menu, _, _| {
                         let mut menu = menu.item(
-                            PopupMenuItem::new("Sin entorno")
+                            PopupMenuItem::new(t!("No environment"))
                                 .checked(active_env.is_none())
                                 .on_click(act(&view, |this, _, cx| this.set_active_env(None, cx))),
                         );
@@ -592,49 +593,49 @@ impl Reqster {
                             );
                         }
                         menu.separator().item(
-                            PopupMenuItem::new("Nuevo entorno…").icon(IconName::Plus)
+                            PopupMenuItem::new(t!("New environment…")).icon(IconName::Plus)
                                 .on_click(act(&view, |this, w, cx| this.open_env_dialog(EnvTarget::New, w, cx))),
                         )
                     }),
             )
             .child(
-                crate::ui::boton("top-vars")
+                crate::ui::btn("top-vars")
                     .icon(IconName::Eye)
                     .small()
                     .ghost()
-                    .tooltip("Ver variables en uso")
+                    .tooltip(t!("See variables in use"))
                     .on_click(cx.listener(|this, _, w, cx| this.open_vars_dialog(w, cx))),
             )
             .child(div().w(px(6.)))
             .child(div().w(px(1.)).h(px(18.)).bg(cx.theme().border))
             .child(div().w(px(6.)))
             .child(
-                crate::ui::boton("top-keys")
+                crate::ui::btn("top-keys")
                     .icon(Lucide::Keyboard)
                     .small()
                     .ghost()
-                    .tooltip("Atajos de teclado (Ctrl+/)")
+                    .tooltip(t!("Keyboard shortcuts (Ctrl+/)"))
                     .on_click(cx.listener(|this, _, w, cx| this.open_shortcuts_dialog(w, cx))),
             )
             .child(
-                crate::ui::boton("top-settings")
+                crate::ui::btn("top-settings")
                     .icon(IconName::Settings)
                     .small()
                     .ghost()
-                    .tooltip("Ajustes")
+                    .tooltip(t!("Settings"))
                     .on_click(cx.listener(|this, _, w, cx| this.open_settings_dialog(w, cx))),
             )
             .child(
-                crate::ui::boton("top-theme")
+                crate::ui::btn("top-theme")
                     .icon(if self.dark { IconName::Sun } else { IconName::Moon })
                     .small()
                     .ghost()
-                    .tooltip("Cambiar tema")
+                    .tooltip(t!("Switch theme"))
                     .on_click(cx.listener(|this, _, w, cx| this.toggle_theme(w, cx))),
             )
     }
 
-    // ================= barra lateral =================
+    // ================= sidebar =================
 
     fn render_sidebar(&mut self, _: &mut Window, cx: &mut Cx) -> impl IntoElement {
         let content: AnyElement = match self.side_section {
@@ -651,7 +652,7 @@ impl Reqster {
                 div().px_3().pt_1().pb_2().child(
                     seg_control(
                         "side-tabs",
-                        &[(Lucide::Library, "Colecciones"), (Lucide::Earth, "Entornos"), (Lucide::Clock, "Historial")],
+                        &[(Lucide::Library, t!("Collections")), (Lucide::Earth, t!("Environments")), (Lucide::Clock, t!("History"))],
                         self.side_section,
                         |this, ix, cx| {
                             this.side_section = ix;
@@ -672,7 +673,7 @@ impl Reqster {
                 )
             })
             .child(if self.side_section == 0 {
-                // La lista de colecciones se desplaza sola y dibuja solo lo que se ve.
+                // The collection list scrolls on its own and draws only what is visible.
                 div().flex_1().min_h_0().child(content).into_any_element()
             } else {
                 div().id("side-scroll").flex_1().min_h_0().overflow_y_scrollbar().child(content).into_any_element()
@@ -691,12 +692,12 @@ impl Reqster {
                     .p_3()
                     .gap_2()
                     .text_color(muted)
-                    .child("Todavía no hay colecciones.")
-                    .child("Creá una o importá un archivo JSON o un comando cURL.")
+                    .child(t!("No collections yet."))
+                    .child(t!("Create one or import a JSON file or a cURL command."))
                     .child(
-                        crate::ui::boton("empty-import")
+                        crate::ui::btn("empty-import")
                             .icon(Lucide::Import)
-                            .label("Importar")
+                            .label(t!("Import"))
                             .small()
                             .on_click(cx.listener(|this, _, w, cx| this.open_import_dialog(w, cx))),
                     ),
@@ -709,11 +710,11 @@ impl Reqster {
                     .p_3()
                     .gap_2()
                     .text_color(muted)
-                    .child(format!("Nada coincide con «{raw_query}»."))
-                    .child(div().text_xs().child("Se busca por nombre, dirección y método."))
+                    .child(t!("Nothing matches '{q}'.", q = raw_query))
+                    .child(div().text_xs().child(t!("Searches by name, address and method.")))
                     .child(
-                        crate::ui::boton("search-clear")
-                            .label("Limpiar búsqueda")
+                        crate::ui::btn("search-clear")
+                            .label(t!("Clear search"))
                             .small()
                             .on_click(cx.listener(|this, _, w, cx| {
                                 this.side_search.update(cx, |s, cx| s.set_value("", w, cx));
@@ -741,7 +742,7 @@ impl Reqster {
         )
     }
 
-    /// Lugares a los que se puede mover algo: cada colección y sus carpetas.
+    /// Places something can be moved to: each collection and its folders.
     fn move_targets(&self) -> Rc<Vec<(Uuid, Option<Uuid>, String)>> {
         let mut out = Vec::new();
         for c in &self.ws.collections {
@@ -763,17 +764,17 @@ impl Reqster {
             h_flex()
                 .gap_2()
                 .child(
-                    crate::ui::boton("env-new")
+                    crate::ui::btn("env-new")
                         .icon(IconName::Plus)
-                        .label("Nuevo entorno")
+                        .label(t!("New environment"))
                         .icon(IconName::Plus)
                         .small()
                         .on_click(cx.listener(|this, _, w, cx| this.open_env_dialog(EnvTarget::New, w, cx))),
                 )
                 .child(
-                    crate::ui::boton("env-globals")
+                    crate::ui::btn("env-globals")
                         .icon(IconName::Globe)
-                        .label("Globales")
+                        .label(t!("Globals"))
                         .small()
                         .ghost()
                         .on_click(cx.listener(|this, _, w, cx| this.open_env_dialog(EnvTarget::Globals, w, cx))),
@@ -784,7 +785,7 @@ impl Reqster {
                 div()
                     .p_2()
                     .text_color(muted)
-                    .child("Los entornos guardan variables como {{base_url}} o {{token}} para usar en las peticiones."),
+                    .child(t!("Environments keep variables like {{base_url}} or {{token}} to use in your requests.")),
             );
         }
         for e in &self.ws.environments {
@@ -813,16 +814,16 @@ impl Reqster {
                     .child(div().flex_1().truncate().child(e.name.clone()))
                     .child(div().text_xs().text_color(muted).child(format!("{} var.", e.variables.len())))
                     .context_menu(move |menu, _, _| {
-                        menu.item(PopupMenuItem::new("Editar…").icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_env_dialog(EnvTarget::Env(id), w, cx))))
+                        menu.item(PopupMenuItem::new(t!("Edit…")).icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_env_dialog(EnvTarget::Env(id), w, cx))))
                             .item(
-                                PopupMenuItem::new(if is_active { "Desactivar" } else { "Usar este entorno" })
+                                PopupMenuItem::new(if is_active { t!("Turn off") } else { t!("Use this environment") })
                                     .icon(Lucide::Earth)
                                     .on_click(act(&v, move |this, _, cx| this.set_active_env(if is_active { None } else { Some(id) }, cx))),
                             )
-                            .item(PopupMenuItem::new("Duplicar").icon(Lucide::CopyPlus).on_click(act(&v, move |this, _, cx| this.duplicate_env(id, cx))))
-                            .item(PopupMenuItem::new("Exportar…").icon(Lucide::Download).on_click(act(&v, move |this, w, cx| this.export_env(id, w, cx))))
+                            .item(PopupMenuItem::new(t!("Duplicate")).icon(Lucide::CopyPlus).on_click(act(&v, move |this, _, cx| this.duplicate_env(id, cx))))
+                            .item(PopupMenuItem::new(t!("Export…")).icon(Lucide::Download).on_click(act(&v, move |this, w, cx| this.export_env(id, w, cx))))
                             .separator()
-                            .item(PopupMenuItem::new("Eliminar…").icon(Lucide::Trash).danger().on_click(act(&v, move |this, w, cx| this.confirm_delete_env(id, w, cx))))
+                            .item(PopupMenuItem::new(t!("Delete…")).icon(Lucide::Trash).danger().on_click(act(&v, move |this, w, cx| this.confirm_delete_env(id, w, cx))))
                     }),
             );
         }
@@ -834,13 +835,13 @@ impl Reqster {
         let muted = theme.muted_foreground;
         let mut list = v_flex().px_1().pb_2();
         if self.ws.history.is_empty() {
-            return list.child(div().p_3().text_color(muted).child("Las peticiones que envíes aparecen acá."));
+            return list.child(div().p_3().text_color(muted).child(t!("Requests you send show up here.")));
         }
         list = list.child(
             h_flex().px_2().pb_1().child(div().flex_1()).child(
-                crate::ui::boton("hist-clear")
+                crate::ui::btn("hist-clear")
                     .icon(Lucide::Trash)
-                    .label("Borrar historial")
+                    .label(t!("Clear history"))
                     .xsmall()
                     .ghost()
                     .on_click(cx.listener(|this, _, _, cx| this.clear_history(cx))),
@@ -851,11 +852,11 @@ impl Reqster {
             let id = h.id;
             let ago = now.signed_duration_since(h.at);
             let when = if ago.num_minutes() < 1 {
-                "recién".to_string()
+                t!("just now").to_string()
             } else if ago.num_hours() < 1 {
-                format!("hace {} min", ago.num_minutes())
+                t!("{n} min ago", n = ago.num_minutes())
             } else if ago.num_days() < 1 {
-                format!("hace {} h", ago.num_hours())
+                t!("{n} h ago", n = ago.num_hours())
             } else {
                 h.at.with_timezone(&chrono::Local).format("%d/%m %H:%M").to_string()
             };
@@ -899,7 +900,7 @@ impl Reqster {
         list
     }
 
-    // ================= área de trabajo =================
+    // ================= workspace =================
 
     fn render_workspace(&mut self, window: &mut Window, cx: &mut Cx) -> impl IntoElement {
         let theme = cx.theme();
@@ -977,20 +978,20 @@ impl Reqster {
                         cx.listener(move |this, _, w, cx| this.ask_close_tab(ix, w, cx)),
                     )
                     .context_menu(move |menu, _, _| {
-                        menu.item(PopupMenuItem::new("Cerrar").icon(IconName::Close).on_click(act(&v, move |this, w, cx| this.ask_close_tab(ix, w, cx))))
-                            .item(PopupMenuItem::new("Cerrar las demás").disabled(n_tabs < 2).on_click(act(&v, move |this, w, cx| this.ask_close_tabs(move |i| i != ix, w, cx))))
-                            .item(PopupMenuItem::new("Cerrar las de la derecha").disabled(ix + 1 >= n_tabs).on_click(act(&v, move |this, w, cx| this.ask_close_tabs(move |i| i > ix, w, cx))))
-                            .item(PopupMenuItem::new("Cerrar todas").on_click(act(&v, move |this, w, cx| this.ask_close_tabs(|_| true, w, cx))))
+                        menu.item(PopupMenuItem::new(t!("Close")).icon(IconName::Close).on_click(act(&v, move |this, w, cx| this.ask_close_tab(ix, w, cx))))
+                            .item(PopupMenuItem::new(t!("Close others")).disabled(n_tabs < 2).on_click(act(&v, move |this, w, cx| this.ask_close_tabs(move |i| i != ix, w, cx))))
+                            .item(PopupMenuItem::new(t!("Close to the right")).disabled(ix + 1 >= n_tabs).on_click(act(&v, move |this, w, cx| this.ask_close_tabs(move |i| i > ix, w, cx))))
+                            .item(PopupMenuItem::new(t!("Close all")).on_click(act(&v, move |this, w, cx| this.ask_close_tabs(|_| true, w, cx))))
                             .separator()
-                            .item(PopupMenuItem::new("Duplicar pestaña").icon(Lucide::CopyPlus).on_click(act(&v, move |this, w, cx| this.duplicate_tab(ix, w, cx))))
+                            .item(PopupMenuItem::new(t!("Duplicate tab")).icon(Lucide::CopyPlus).on_click(act(&v, move |this, w, cx| this.duplicate_tab(ix, w, cx))))
                             .when(saved_in.is_some(), |m| {
-                                m.item(PopupMenuItem::new("Renombrar…").icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| {
+                                m.item(PopupMenuItem::new(t!("Rename…")).icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| {
                                     this.select_tab(ix, w, cx);
                                     this.open_name_dialog(NameDialog::RenameRequest, w, cx)
                                 })))
                             })
                             .separator()
-                            .item(PopupMenuItem::new("Volver a abrir la última cerrada").icon(Lucide::RotateCcw).disabled(!can_reopen).on_click(act(&v, |this, w, cx| this.reopen_tab(w, cx))))
+                            .item(PopupMenuItem::new(t!("Reopen last closed")).icon(Lucide::RotateCcw).disabled(!can_reopen).on_click(act(&v, |this, w, cx| this.reopen_tab(w, cx))))
                     })
                     .child(
                         div()
@@ -1022,11 +1023,11 @@ impl Reqster {
         }
         let strip = strip.child(
             div().px_1().child(
-                crate::ui::boton("tab-new")
+                crate::ui::btn("tab-new")
                     .icon(IconName::Plus)
                     .ghost()
                     .small()
-                    .tooltip("Nueva pestaña (Ctrl+T)")
+                    .tooltip(t!("New tab (Ctrl+T)"))
                     .on_click(cx.listener(|this, _, w, cx| this.new_tab(w, cx))),
             ),
         );
@@ -1037,11 +1038,11 @@ impl Reqster {
             .child(strip)
             .child(
                 div().flex_none().px_2().child(
-                    crate::ui::boton("layout-toggle")
+                    crate::ui::btn("layout-toggle")
                         .icon(if beside { Lucide::PanelBottom } else { Lucide::PanelRight })
                         .ghost()
                         .small()
-                        .tooltip(if beside { "Ver la respuesta abajo" } else { "Ver la respuesta al costado" })
+                        .tooltip(if beside { t!("Show the response below") } else { t!("Show the response beside") })
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_response_beside(cx))),
                 ),
             )
@@ -1068,7 +1069,7 @@ impl Reqster {
 
         let kind_button = {
             let v = view.clone();
-            crate::ui::boton("method")
+            crate::ui::btn("method")
                 .label(if kind == RequestKind::Http { method.as_str() } else { badge })
                 .ghost()
                 .text_color(badge_color)
@@ -1090,7 +1091,7 @@ impl Reqster {
                                 .on_click(act(&v, |this, w, cx| this.set_kind(RequestKind::WebSocket, w, cx))),
                         )
                         .item(
-                            PopupMenuItem::new("Eventos del servidor (SSE)")
+                            PopupMenuItem::new(t!("Server-sent events (SSE)"))
                                 .checked(kind == RequestKind::Sse)
                                 .on_click(act(&v, |this, w, cx| this.set_kind(RequestKind::Sse, w, cx))),
                         )
@@ -1104,68 +1105,68 @@ impl Reqster {
 
         let action: AnyElement = match kind {
             RequestKind::Http => if sending {
-                crate::ui::boton("cancel")
-                    .label("Cancelar")
+                crate::ui::btn("cancel")
+                    .label(t!("Cancel"))
                     .danger()
                     .min_w(px(112.)).h(px(38.)).flex_none()
                     .on_click(cx.listener(|this, _, _, cx| this.cancel(cx)))
             } else {
-                crate::ui::boton("send")
+                crate::ui::btn("send")
                     .icon(Lucide::SendHorizontal)
-                    .label("Enviar")
+                    .label(t!("Send"))
                     .primary()
                     .min_w(px(112.)).h(px(38.)).flex_none()
-                    .tooltip("Enviar (Ctrl+Enter)")
+                    .tooltip(t!("Send (Ctrl+Enter)"))
                     .on_click(cx.listener(|this, _, w, cx| this.send(w, cx)))
             }
             .into_any_element(),
             RequestKind::WebSocket => if ws_open {
-                crate::ui::boton("ws-close")
+                crate::ui::btn("ws-close")
                     .icon(Lucide::Unplug)
-                    .label(if ws_connecting { "Cancelar" } else { "Desconectar" })
+                    .label(if ws_connecting { t!("Cancel") } else { t!("Disconnect") })
                     .danger()
                     .min_w(px(112.)).h(px(38.)).flex_none()
                     .on_click(cx.listener(|this, _, _, cx| this.ws_disconnect(cx)))
             } else {
-                crate::ui::boton("ws-open")
+                crate::ui::btn("ws-open")
                     .icon(Lucide::Plug)
-                    .label("Conectar")
+                    .label(t!("Connect"))
                     .primary()
                     .min_w(px(112.)).h(px(38.)).flex_none()
-                    .tooltip("Conectar (Ctrl+Enter)")
+                    .tooltip(t!("Connect (Ctrl+Enter)"))
                     .on_click(cx.listener(|this, _, w, cx| this.ws_connect(w, cx)))
             }
             .into_any_element(),
             RequestKind::Sse => if ws_open {
-                crate::ui::boton("sse-stop")
+                crate::ui::btn("sse-stop")
                     .icon(IconName::CircleX)
-                    .label(if ws_connecting { "Cancelar" } else { "Detener" })
+                    .label(if ws_connecting { t!("Cancel") } else { t!("Stop") })
                     .danger()
                     .min_w(px(112.)).h(px(38.)).flex_none()
                     .on_click(cx.listener(|this, _, _, cx| this.ws_disconnect(cx)))
             } else {
-                crate::ui::boton("sse-open")
+                crate::ui::btn("sse-open")
                     .icon(Lucide::Radio)
-                    .label("Escuchar")
+                    .label(t!("Listen"))
                     .primary()
                     .min_w(px(112.)).h(px(38.)).flex_none()
-                    .tooltip("Escuchar eventos (Ctrl+Enter)")
+                    .tooltip(t!("Listen for events (Ctrl+Enter)"))
                     .on_click(cx.listener(|this, _, w, cx| this.sse_connect(w, cx)))
             }
             .into_any_element(),
             RequestKind::Grpc => if sending {
-                crate::ui::boton("cancel")
-                    .label("Cancelar")
+                crate::ui::btn("cancel")
+                    .label(t!("Cancel"))
                     .danger()
                     .min_w(px(112.)).h(px(38.)).flex_none()
                     .on_click(cx.listener(|this, _, _, cx| this.cancel(cx)))
             } else {
-                crate::ui::boton("invoke")
+                crate::ui::btn("invoke")
                     .icon(IconName::Play)
-                    .label("Invocar")
+                    .label(t!("Invoke"))
                     .primary()
                     .min_w(px(112.)).h(px(38.)).flex_none()
-                    .tooltip("Invocar (Ctrl+Enter)")
+                    .tooltip(t!("Invoke (Ctrl+Enter)"))
                     .on_click(cx.listener(|this, _, w, cx| this.send(w, cx)))
             }
             .into_any_element(),
@@ -1174,9 +1175,9 @@ impl Reqster {
         let method_picker = (kind == RequestKind::Grpc).then(|| {
             let v = view.clone();
             let label = if schema_loading {
-                "Cargando métodos…".to_string()
+                t!("Loading methods…").to_string()
             } else if grpc_method.is_empty() {
-                "Elegí un método".to_string()
+                t!("Pick a method").to_string()
             } else {
                 grpc_method.rsplit_once('/').map(|(svc, m)| {
                     let short = svc.rsplit('.').next().unwrap_or(svc);
@@ -1184,19 +1185,19 @@ impl Reqster {
                 }).unwrap_or(grpc_method.clone())
             };
             if methods.is_empty() {
-                // Sin métodos cargados: el primer toque los pide al servidor
-                // (o los lee de los .proto) y el siguiente abre la lista.
-                return crate::ui::boton("grpc-method")
+                // With no methods loaded, the first click asks the server for them
+                // (or reads them from the .proto files) and the next one opens the list.
+                return crate::ui::btn("grpc-method")
                     .label(label)
                     .ghost()
                     .w(px(240.))
                     .disabled(schema_loading)
                     .when(schema_loading, |b| b.cursor_default())
-                    .tooltip("Tocá para cargar los métodos")
+                    .tooltip(t!("Click to load the methods"))
                     .on_click(cx.listener(|this, _, w, cx| this.grpc_load_schema(w, cx)))
                     .into_any_element();
             }
-            crate::ui::boton("grpc-method")
+            crate::ui::btn("grpc-method")
                 .label(label)
                 .ghost()
                 .dropdown_caret(true)
@@ -1204,7 +1205,7 @@ impl Reqster {
                 .dropdown_menu(move |mut menu, _, _| {
                     menu = menu.scrollable(true).max_h(px(420.));
                     if methods.is_empty() {
-                        menu = menu.label("Todavía no hay métodos cargados");
+                        menu = menu.label(t!("No methods loaded yet"));
                     }
                     for m in &methods {
                         let full = m.full.clone();
@@ -1215,7 +1216,7 @@ impl Reqster {
                         );
                     }
                     menu.separator().item(
-                        PopupMenuItem::new(if methods.is_empty() { "Cargar métodos" } else { "Volver a cargar métodos" })
+                        PopupMenuItem::new(if methods.is_empty() { t!("Load methods") } else { t!("Reload methods") })
                             .on_click(act(&v, |this, w, cx| this.grpc_load_schema(w, cx))),
                     )
                 })
@@ -1249,22 +1250,22 @@ impl Reqster {
                     .child(action)
                     .when(matches!(kind, RequestKind::Http | RequestKind::Sse), |d| {
                         d.child(
-                            crate::ui::boton("code")
+                            crate::ui::btn("code")
                                 .icon(Lucide::CodeXml)
-                                .label("Código")
+                                .label(t!("Code"))
                                 .outline()
                                 .h(px(38.))
-                                .tooltip("Generar código para tu lenguaje (Ctrl+Shift+C)")
+                                .tooltip(t!("Generate code for your language (Ctrl+Shift+C)"))
                                 .on_click(cx.listener(|this, _, w, cx| this.open_code_dialog(w, cx))),
                         )
                     })
                     .child(
-                        crate::ui::boton("save")
+                        crate::ui::btn("save")
                             .icon(Lucide::Save)
-                            .label("Guardar")
+                            .label(t!("Save"))
                             .outline()
                             .h(px(38.))
-                            .tooltip(if in_coll { "Guardar (Ctrl+S)" } else { "Guardar en una colección" })
+                            .tooltip(if in_coll { t!("Save (Ctrl+S)") } else { t!("Save to a collection") })
                             .on_click(cx.listener(|this, _, w, cx| {
                                 if !this.save_in_place(w, cx) {
                                     this.open_save_dialog(w, cx);
@@ -1273,26 +1274,26 @@ impl Reqster {
                     )
                     .child({
                         let v = view.clone();
-                        crate::ui::boton("more")
+                        crate::ui::btn("more")
                             .icon(IconName::Ellipsis)
                             .ghost()
                             .dropdown_menu(move |menu, _, _| {
                                 let menu = if matches!(kind, RequestKind::Http | RequestKind::Sse) {
-                                    menu.item(PopupMenuItem::new("Copiar como cURL").icon(IconName::SquareTerminal).on_click(act(&v, |this, w, cx| this.copy_curl(w, cx))))
-                                        .item(PopupMenuItem::new("Generar código…").icon(Lucide::CodeXml).on_click(act(&v, |this, w, cx| this.open_code_dialog(w, cx))))
+                                    menu.item(PopupMenuItem::new(t!("Copy as cURL")).icon(IconName::SquareTerminal).on_click(act(&v, |this, w, cx| this.copy_curl(w, cx))))
+                                        .item(PopupMenuItem::new(t!("Generate code…")).icon(Lucide::CodeXml).on_click(act(&v, |this, w, cx| this.open_code_dialog(w, cx))))
                                 } else {
                                     menu
                                 };
-                                menu.item(PopupMenuItem::new("Guardar como…").icon(Lucide::Save).on_click(act(&v, |this, w, cx| this.open_save_dialog(w, cx))))
-                                    .item(PopupMenuItem::new("Renombrar…").icon(Lucide::Pencil).on_click(act(&v, |this, w, cx| this.open_name_dialog(NameDialog::RenameRequest, w, cx))))
+                                menu.item(PopupMenuItem::new(t!("Save as…")).icon(Lucide::Save).on_click(act(&v, |this, w, cx| this.open_save_dialog(w, cx))))
+                                    .item(PopupMenuItem::new(t!("Rename…")).icon(Lucide::Pencil).on_click(act(&v, |this, w, cx| this.open_name_dialog(NameDialog::RenameRequest, w, cx))))
                             })
                     }),
             )
             .when(kind != RequestKind::Http && self.tab().req.url.trim().is_empty(), |d| {
                 d.child(div().text_xs().text_color(theme.muted_foreground).child(match kind {
-                    RequestKind::WebSocket => "Ejemplo: ws://localhost:8080/chat o wss://servidor/ruta",
-                    RequestKind::Sse => "Ejemplo: https://servidor/eventos. Se puede usar cualquier método; el servidor responde con text/event-stream.",
-                    _ => "Ejemplo: localhost:50051 (sin cifrar) o grpcs://servidor:443 (con TLS)",
+                    RequestKind::WebSocket => t!("Example: ws://localhost:8080/chat or wss://server/path"),
+                    RequestKind::Sse => t!("Example: https://server/events. Any method works; the server answers with text/event-stream."),
+                    _ => t!("Example: localhost:50051 (plain) or grpcs://server:443 (TLS)"),
                 }))
             })
             .when(!unresolved.is_empty(), |d| {
@@ -1300,7 +1301,7 @@ impl Reqster {
                     div()
                         .text_xs()
                         .text_color(theme.warning)
-                        .child(format!("Variables sin valor: {}", unresolved.join(", "))),
+                        .child(t!("Variables without a value: {list}", list = unresolved.join(", "))),
                 )
             })
     }
@@ -1319,7 +1320,7 @@ impl Reqster {
         let has_path_vars = !req.path_vars.is_empty();
         let n_headers = req.headers.len();
         let count = |label: &str, n: usize| if n > 0 { format!("{label} ({n})") } else { label.to_string() };
-        let body_label = if req.body.mode == BodyMode::None { "Cuerpo".to_string() } else { format!("Cuerpo · {}", req.body.mode.label()) };
+        let body_label = if req.body.mode == BodyMode::None { t!("Body").to_string() } else { t!("Body · {mode}", mode = req.body.mode.label()) };
         let n_scripts = [&req.scripts.pre_request, &req.scripts.tests].iter().filter(|s| !s.trim().is_empty()).count();
         let n_examples = req.examples.len();
         let with_examples = req.kind == RequestKind::Http;
@@ -1331,19 +1332,19 @@ impl Reqster {
                 let muted = cx.theme().muted_foreground;
                 v_flex()
                     .gap_2()
-                    .child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(muted).child("Parámetros de la query"))
+                    .child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(muted).child(t!("Query parameters")))
                     .child(self.params.clone())
                     .child(
                         h_flex()
                             .pt_3()
                             .gap_2()
                             .items_baseline()
-                            .child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(muted).child("Variables de ruta"))
+                            .child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(muted).child(t!("Path variables")))
                             .child(
                                 div()
                                     .text_xs()
                                     .text_color(muted)
-                                    .child("Salen de la URL: cada /:nombre se reemplaza por su valor al enviar."),
+                                    .child(t!("They come from the URL: each /:name is replaced by its value when sending.")),
                             ),
                     )
                     .child(self.path_vars.clone())
@@ -1381,8 +1382,8 @@ impl Reqster {
                         cx.notify();
                     }))
                     .child(itab(Lucide::SlidersHorizontal, count("Params", n_params)))
-                    .child(itab(Lucide::KeyRound, "Autorización"))
-                    .child(itab(Lucide::List, count("Encabezados", n_headers)))
+                    .child(itab(Lucide::KeyRound, t!("Authorization")))
+                    .child(itab(Lucide::List, count(t!("Headers"), n_headers)))
                     .child(itab(Lucide::Braces, body_label))
                     .child(itab(Lucide::CodeXml, count("Scripts", n_scripts)))
                     .when(with_examples, |b| b.child(itab(Lucide::BookOpenText, count("Docs", n_examples)))),
@@ -1390,11 +1391,11 @@ impl Reqster {
             .child(body)
     }
 
-    /// Scripts de la petición: el previo y el de pruebas, en JavaScript.
+    /// Request scripts: the pre-request one and the tests one, in JavaScript.
     fn render_scripts(&mut self, cx: &mut Cx) -> impl IntoElement {
         let seg = seg_control(
             "script-tabs",
-            &[(Lucide::Zap, "Antes de enviar"), (Lucide::FlaskConical, "Pruebas")],
+            &[(Lucide::Zap, t!("Before sending")), (Lucide::FlaskConical, t!("Tests"))],
             self.script_section,
             |this, ix, cx| this.set_script_section(ix, cx),
             cx,
@@ -1410,9 +1411,9 @@ impl Reqster {
         let view = cx.entity().downgrade();
         let snippets: &'static [(&'static str, &'static str)] = if section == 0 { PRE_SNIPPETS } else { TEST_SNIPPETS };
         let hint = if section == 0 {
-            "Corre antes de enviar. Puede cambiar variables, la URL y los encabezados."
+            t!("Runs before sending. It can change variables, the URL and the headers.")
         } else {
-            "Corre con la respuesta. Usá pm.test para las pruebas y pm.environment.set para guardar valores."
+            t!("Runs with the response. Use pm.test for tests and pm.environment.set to keep values.")
         };
         let editor = if section == 0 { self.pre_script.clone() } else { self.test_script.clone() };
         v_flex()
@@ -1427,9 +1428,9 @@ impl Reqster {
                     )
                     .child(div().flex_1().min_w_0().truncate().text_xs().text_color(muted).child(hint))
                     .child(
-                        crate::ui::boton("snippets")
+                        crate::ui::btn("snippets")
                             .icon(Icon::new(Lucide::CodeXml))
-                            .label("Fragmentos")
+                            .label(t!("Snippets"))
                             .xsmall()
                             .ghost()
                             .dropdown_caret(true)
@@ -1437,7 +1438,7 @@ impl Reqster {
                                 let mut menu = menu;
                                 for (label, code) in snippets {
                                     let code: &'static str = code;
-                                    menu = menu.item(PopupMenuItem::new(*label).on_click(act(&view, move |this, w, cx| this.insert_snippet(code, w, cx))));
+                                    menu = menu.item(PopupMenuItem::new(tr(*label)).on_click(act(&view, move |this, w, cx| this.insert_snippet(code, w, cx))));
                                 }
                                 menu
                             }),
@@ -1458,7 +1459,7 @@ impl Reqster {
                     div()
                         .text_xs()
                         .text_color(muted)
-                        .child(format!("Antes de estos también corren los scripts de la {}.", inherited.join(" y de la "))),
+                        .child(t!("The scripts of the {list} also run before these.", list = inherited.join(&format!(" {} ", t!("and of the"))))),
                 )
             })
     }
@@ -1472,7 +1473,7 @@ impl Reqster {
         let labels: Vec<&'static str> = BodyMode::ALL
             .iter()
             .map(|m| match m {
-                BodyMode::None => "Ninguno",
+                BodyMode::None => t!("None"),
                 other => other.label(),
             })
             .collect();
@@ -1486,12 +1487,12 @@ impl Reqster {
         ));
         if mode == BodyMode::Raw {
             modes = modes.child(
-                crate::ui::boton("raw-lang")
+                crate::ui::btn("raw-lang")
                     .label(lang.label())
                     .xsmall()
                     .outline()
                     .dropdown_caret(true)
-                    .tooltip("Tipo de contenido")
+                    .tooltip(t!("Content type"))
                     .dropdown_menu(move |mut menu, _, _| {
                         for l in RawLang::ALL {
                             menu = menu.item(
@@ -1508,38 +1509,38 @@ impl Reqster {
             || mode == BodyMode::GraphQl;
         if can_format {
             modes = modes.child(div().flex_1()).child(
-                crate::ui::boton("body-format")
+                crate::ui::btn("body-format")
                     .icon(Lucide::WandSparkles)
-                    .label("Dar formato")
+                    .label(t!("Format"))
                     .xsmall()
                     .ghost()
                     .tooltip(match (mode, lang) {
-                        (BodyMode::GraphQl, _) => "Ordenar el JSON de las variables (Ctrl+Shift+F)",
-                        (_, RawLang::Json) => "Ordenar el JSON con sangría (Ctrl+Shift+F)",
-                        _ => "Poner una etiqueta por línea con sangría (Ctrl+Shift+F)",
+                        (BodyMode::GraphQl, _) => t!("Tidy the variables JSON (Ctrl+Shift+F)"),
+                        (_, RawLang::Json) => t!("Indent the JSON (Ctrl+Shift+F)"),
+                        _ => t!("One tag per line, indented (Ctrl+Shift+F)"),
                     })
                     .on_click(cx.listener(|this, _, w, cx| this.format_body(w, cx))),
             );
         }
         let content: AnyElement = match mode {
-            BodyMode::None => div().text_color(muted).child("Esta petición no tiene cuerpo.").into_any_element(),
+            BodyMode::None => div().text_color(muted).child(t!("This request has no body.")).into_any_element(),
             BodyMode::Raw => Editor::new(&self.raw).h(px(220.)).into_any_element(),
             BodyMode::UrlEncoded | BodyMode::FormData => v_flex()
                 .gap_1()
                 .when(mode == BodyMode::FormData, |d| {
-                    d.child(field_label("Para adjuntar un archivo escribí @ y la ruta, por ejemplo @/home/yo/foto.png", cx))
+                    d.child(field_label(t!("To attach a file, type @ and its path, for example @/home/me/photo.png"), cx))
                 })
                 .child(self.form.clone())
                 .into_any_element(),
             BodyMode::Binary => v_flex()
                 .gap_1()
-                .child(field_label("Se envía el contenido del archivo tal cual", cx))
+                .child(field_label(t!("The file's content is sent as is"), cx))
                 .child(Input::new(&self.binary))
                 .into_any_element(),
             BodyMode::GraphQl => v_flex()
                 .gap_1()
                 .child(self.render_gql_schema_bar(cx))
-                .child(field_label("Consulta", cx))
+                .child(field_label(t!("Query"), cx))
                 .child(Editor::new(&self.gql_query).h(px(160.)))
                 .child(field_label("Variables (JSON)", cx))
                 .child(Editor::new(&self.gql_vars).h(px(90.)))
@@ -1548,7 +1549,7 @@ impl Reqster {
         v_flex().gap_2().child(modes).child(content)
     }
 
-    // ================= respuesta =================
+    // ================= response =================
 
     fn render_response(&mut self, window: &mut Window, cx: &mut Cx) -> AnyElement {
         match self.tab().req.kind {
@@ -1567,16 +1568,16 @@ impl Reqster {
         let t = self.tab();
         if t.sending {
             return shell.child(
-                loading_state("Esperando la respuesta…", cx)
-                    .child(crate::ui::boton("cancel2").label("Cancelar").small().outline().on_click(cx.listener(|this, _, _, cx| this.cancel(cx)))),
+                loading_state(t!("Waiting for the response…"), cx)
+                    .child(crate::ui::btn("cancel2").label(t!("Cancel")).small().outline().on_click(cx.listener(|this, _, _, cx| this.cancel(cx)))),
             );
         }
         let r = match &t.response {
             None => {
                 return shell.child(empty_state(
                     IconName::Globe,
-                    "Todavía no hay respuesta",
-                    "Escribí una URL y tocá Enviar.",
+                    t!("No response yet"),
+                    t!("Type a URL and press Send."),
                     Some("Ctrl+Enter"),
                     cx,
                 ));
@@ -1584,27 +1585,27 @@ impl Reqster {
             Some(RespState::Cancelled) => {
                 return shell.child(empty_state(
                     IconName::CircleX,
-                    "Petición cancelada",
-                    "Tocá Enviar para probar de nuevo.",
+                    t!("Request cancelled"),
+                    t!("Press Send to try again."),
                     None,
                     cx,
                 ));
             }
             Some(RespState::Err(e)) => {
-                return shell.child(error_state("No se pudo completar la petición", e.clone(), cx));
+                return shell.child(error_state(t!("The request could not be completed"), e.clone(), cx));
             }
             Some(RespState::Ok(r)) => r,
         };
 
         let status = r.status;
         let body_tab = match r.syntax() {
-            "json" => "Cuerpo · JSON",
-            "html" if r.content_type().to_ascii_lowercase().contains("html") => "Cuerpo · HTML",
-            "html" => "Cuerpo · XML",
-            "javascript" => "Cuerpo · JavaScript",
-            "css" => "Cuerpo · CSS",
-            "yaml" => "Cuerpo · YAML",
-            _ => "Cuerpo",
+            "json" => t!("Body · JSON"),
+            "html" if r.content_type().to_ascii_lowercase().contains("html") => t!("Body · HTML"),
+            "html" => t!("Body · XML"),
+            "javascript" => t!("Body · JavaScript"),
+            "css" => t!("Body · CSS"),
+            "yaml" => t!("Body · YAML"),
+            _ => t!("Body"),
         };
         let binary = r.is_binary();
         let can_pretty = !binary && r.syntax() != "text";
@@ -1627,16 +1628,16 @@ impl Reqster {
         let is_json = r.syntax() == "json";
         let in_tree = tree_view.is_some();
         let view_ix = if in_tree { 2 } else if pretty { 0 } else { 1 };
-        // Al costado hay menos lugar: los botones quedan solo con su ícono.
+        // Beside there is less room, so buttons keep only their icon.
         let compact = self.ws.settings.response_beside;
         let stats = stats_row()
             .child(status_pill(format!("{} {}", status, r.status_text), status_color(status)))
-            .when_some(example, |el, name| el.child(status_pill(format!("Ejemplo · {name}"), palette::violet())))
+            .when_some(example, |el, name| el.child(status_pill(t!("Example · {name}", name = name), palette::violet())))
             .when(has_tests, |el| {
                 let (text, color) = if t_fail == 0 {
-                    (format!("{t_pass} de {t_pass} pruebas bien"), palette::green())
+                    (t!("{n} of {n} tests passed", n = t_pass), palette::green())
                 } else {
-                    (format!("{t_fail} de {} pruebas fallaron", t_pass + t_fail), palette::red())
+                    (t!("{failed} of {total} tests failed", failed = t_fail, total = t_pass + t_fail), palette::red())
                 };
                 el.child(status_pill(text, color))
             })
@@ -1645,11 +1646,11 @@ impl Reqster {
             .child(div().flex_1())
             .when(!binary && self.resp_section == 0, |el| {
                 el.child(
-                    crate::ui::boton("resp-find")
+                    crate::ui::btn("resp-find")
                         .icon(IconName::Search)
                         .xsmall()
                         .ghost()
-                        .tooltip(if in_tree { "Filtrar el árbol" } else { "Buscar en la respuesta (Ctrl+F)" })
+                        .tooltip(if in_tree { t!("Filter the tree") } else { t!("Search the response (Ctrl+F)") })
                         .on_click(cx.listener(|this, _, w, cx| this.open_response_search(w, cx))),
                 )
             })
@@ -1661,32 +1662,32 @@ impl Reqster {
                         .rounded_md()
                         .bg(cx.theme().muted)
                         .child(
-                            crate::ui::boton("resp-pretty")
-                                .label("Con formato")
+                            crate::ui::btn("resp-pretty")
+                                .label(t!("Pretty"))
                                 .xsmall()
                                 .ghost()
                                 .selected(view_ix == 0)
-                                .tooltip("Ordenada y con colores")
+                                .tooltip(t!("Tidy and colored"))
                                 .on_click(cx.listener(|this, _, w, cx| this.set_response_view(0, w, cx))),
                         )
                         .child(
-                            crate::ui::boton("resp-raw")
-                                .label("Tal cual")
+                            crate::ui::btn("resp-raw")
+                                .label(t!("Raw"))
                                 .xsmall()
                                 .ghost()
                                 .selected(view_ix == 1)
-                                .tooltip("El texto exacto que mandó el servidor")
+                                .tooltip(t!("The exact text the server sent"))
                                 .on_click(cx.listener(|this, _, w, cx| this.set_response_view(1, w, cx))),
                         )
                         .when(is_json, |el| {
                             el.child(
-                                crate::ui::boton("resp-tree")
+                                crate::ui::btn("resp-tree")
                                     .icon(Lucide::ListTree)
-                                    .label("Árbol")
+                                    .label(t!("Tree"))
                                     .xsmall()
                                     .ghost()
                                     .selected(view_ix == 2)
-                                    .tooltip("Plegar y desplegar los datos, y copiar valores o rutas")
+                                    .tooltip(t!("Fold and unfold the data, and copy values or paths"))
                                     .on_click(cx.listener(|this, _, w, cx| this.set_response_view(2, w, cx))),
                             )
                         }),
@@ -1695,29 +1696,29 @@ impl Reqster {
             })
             .when(is_http && !binary && t.example_view.is_none(), |el| {
                 el.child(
-                    crate::ui::boton("save-example")
+                    crate::ui::btn("save-example")
                         .icon(Lucide::BookmarkPlus)
-                        .when(!compact, |b| b.label("Guardar como ejemplo"))
+                        .when(!compact, |b| b.label(t!("Save as example")))
                         .xsmall()
                         .ghost()
-                        .tooltip("Guarda esta respuesta con la petición")
+                        .tooltip(t!("Keeps this response with the request"))
                         .on_click(cx.listener(|this, _, w, cx| this.open_name_dialog(NameDialog::SaveExample, w, cx))),
                 )
             })
             .child(
-                crate::ui::boton("copy-resp")
+                crate::ui::btn("copy-resp")
                     .icon(IconName::Copy)
-                    .when(!compact, |b| b.label("Copiar"))
-                    .when(compact, |b| b.tooltip("Copiar la respuesta"))
+                    .when(!compact, |b| b.label(t!("Copy")))
+                    .when(compact, |b| b.tooltip(t!("Copy the response")))
                     .xsmall()
                     .ghost()
                     .on_click(cx.listener(|this, _, w, cx| this.copy_response(w, cx))),
             )
             .child(
-                crate::ui::boton("save-resp")
+                crate::ui::btn("save-resp")
                     .icon(Lucide::Download)
-                    .when(!compact, |b| b.label("Guardar…"))
-                    .when(compact, |b| b.tooltip("Guardar la respuesta en un archivo"))
+                    .when(!compact, |b| b.label(t!("Save…")))
+                    .when(compact, |b| b.tooltip(t!("Save the response to a file")))
                     .xsmall()
                     .ghost()
                     .on_click(cx.listener(|this, _, w, cx| this.save_response_file(w, cx))),
@@ -1728,8 +1729,8 @@ impl Reqster {
                 .p_4()
                 .gap_1()
                 .text_color(muted)
-                .child(format!("Respuesta binaria ({ctype}, {}).", human_size(size)))
-                .child("Usá Guardar… para escribirla en un archivo.")
+                .child(t!("Binary response ({ctype}, {size}).", ctype = ctype, size = human_size(size)))
+                .child(t!("Use Save… to write it to a file."))
                 .into_any_element(),
             0 if in_tree => tree_view.unwrap_or_else(|| div().into_any_element()),
             0 => div()
@@ -1740,7 +1741,7 @@ impl Reqster {
             2 => kv_list("resp-h", headers, cx).into_any_element(),
             3 => {
                 if cookies.is_empty() {
-                    div().p_2().text_color(muted).child("La respuesta no trajo cookies.").into_any_element()
+                    div().p_2().text_color(muted).child(t!("The response has no cookies.")).into_any_element()
                 } else {
                     kv_list(
                         "resp-c",
@@ -1770,9 +1771,9 @@ impl Reqster {
                 }
             }
             _ => {
-                let mut rows = vec![("Método".to_string(), sent.method), ("URL".to_string(), sent.url)];
+                let mut rows = vec![(t!("Method").to_string(), sent.method), ("URL".to_string(), sent.url)];
                 if final_url != rows[1].1 {
-                    rows.push(("URL final".into(), final_url));
+                    rows.push((t!("Final URL").into(), final_url));
                 }
                 rows.extend(sent.headers);
                 kv_list("resp-s", rows, cx).into_any_element()
@@ -1793,10 +1794,10 @@ impl Reqster {
                         cx.notify();
                     }))
                     .child(itab(Lucide::Braces, body_tab))
-                    .child(itab(Lucide::FlaskConical, if has_tests { format!("Pruebas ({t_pass}/{})", t_pass + t_fail) } else { "Pruebas".into() }))
+                    .child(itab(Lucide::FlaskConical, if has_tests { t!("Tests ({passed}/{total})", passed = t_pass, total = t_pass + t_fail) } else { t!("Tests").into() }))
                     .child(itab(Lucide::List, format!("Encabezados ({n_headers})")))
                     .child(itab(Lucide::Cookie, format!("Cookies ({n_cookies})")))
-                    .child(itab(Lucide::FileOutput, "Petición enviada")),
+                    .child(itab(Lucide::FileOutput, t!("Sent request"))),
             )
             .child(if in_tree && self.resp_section == 0 {
                 div().flex_1().min_h_0().pt_1().pb_2().child(content).into_any_element()
@@ -1806,8 +1807,8 @@ impl Reqster {
     }
 }
 
-/// Marco del panel de respuesta: con la línea divisoria arriba, o a la
-/// izquierda cuando la respuesta está al costado.
+/// Response panel frame: with the divider on top, or on the
+/// left when the response is beside.
 pub(crate) fn response_shell(beside: bool, cx: &App) -> Div {
     let border = cx.theme().border;
     v_flex()
@@ -1820,16 +1821,16 @@ pub(crate) fn response_shell(beside: bool, cx: &App) -> Div {
 }
 
 impl Reqster {
-    /// Resultado de los scripts del último envío: pruebas, consola y
-    /// variables guardadas.
+    /// Result of the scripts from the last send: tests, console and
+    /// saved variables.
     fn render_test_results(&mut self, cx: &mut Cx) -> AnyElement {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
         let Some(ex) = self.tab().exchange.as_ref().filter(|e| e.has_scripts()) else {
             return empty_state(
                 IconName::SquareTerminal,
-                "Esta petición no tiene pruebas",
-                "Escribilas en la pestaña Scripts con pm.test, o elegí un fragmento.",
+                t!("This request has no tests"),
+                t!("Write them in the Scripts tab with pm.test, or pick a snippet."),
                 None,
                 cx,
             )
@@ -1848,7 +1849,7 @@ impl Reqster {
         let tests: Vec<_> = ex.test_results().cloned().collect();
         let errors: Vec<(String, String)> = ex.script_errors().map(|(a, b)| (a.to_string(), b.to_string())).collect();
         if tests.is_empty() && errors.is_empty() {
-            col = col.child(div().py_1().text_color(muted).child("Los scripts corrieron sin registrar pruebas."));
+            col = col.child(div().py_1().text_color(muted).child(t!("The scripts ran without recording any tests.")));
         }
         for t in tests {
             let (icon, color) = if t.skipped {
@@ -1874,7 +1875,7 @@ impl Reqster {
                             .when_some(t.error.clone().filter(|_| !t.passed), |el, e| {
                                 el.child(div().text_xs().text_color(theme.danger).child(e))
                             })
-                            .when(t.skipped, |el| el.child(div().text_xs().text_color(muted).child("omitida"))),
+                            .when(t.skipped, |el| el.child(div().text_xs().text_color(muted).child(t!("skipped")))),
                     ),
             );
         }
@@ -1888,13 +1889,13 @@ impl Reqster {
                     .child(
                         v_flex()
                             .flex_1()
-                            .child(div().child(format!("Error en el script de la {src}")))
+                            .child(div().child(t!("Error in the {src} script", src = src)))
                             .child(div().text_xs().text_color(theme.danger).child(e)),
                     ),
             );
         }
         if !ex.changes.is_empty() || !ex.warnings.is_empty() {
-            col = col.child(section("Variables guardadas"));
+            col = col.child(section(t!("Saved variables")));
             let mut seen: Vec<(String, &'static str)> = Vec::new();
             for c in ex.changes.iter().rev() {
                 let key = (c.key.clone(), c.scope.label());
@@ -1905,7 +1906,7 @@ impl Reqster {
                 let v = match &c.value {
                     Some(v) if v.chars().count() > 80 => format!("{}…", v.chars().take(80).collect::<String>()),
                     Some(v) => v.clone(),
-                    None => "(borrada)".into(),
+                    None => t!("(deleted)").into(),
                 };
                 col = col.child(
                     h_flex()
@@ -1947,18 +1948,18 @@ impl Reqster {
 }
 
 const PRE_SNIPPETS: &[(&str, &str)] = &[
-    ("Guardar la hora actual en una variable", "pm.variables.set(\"ahora\", new Date().toISOString());"),
-    ("Agregar un encabezado", "pm.request.headers.upsert({ key: \"X-Request-Id\", value: String(Date.now()) });"),
-    ("Mostrar la URL en la consola", "console.log(pm.request.url.toString());"),
+    (tk!("Save the current time in a variable"), "pm.variables.set(\"now\", new Date().toISOString());"),
+    (tk!("Add a header"), "pm.request.headers.upsert({ key: \"X-Request-Id\", value: String(Date.now()) });"),
+    (tk!("Log the URL to the console"), "console.log(pm.request.url.toString());"),
 ];
 
 const TEST_SNIPPETS: &[(&str, &str)] = &[
-    ("El estado es 200", "pm.test(\"El estado es 200\", function () {\n    pm.response.to.have.status(200);\n});"),
-    ("Responde en menos de 500 ms", "pm.test(\"Responde en menos de 500 ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(500);\n});"),
-    ("Un campo del JSON tiene un valor", "pm.test(\"El campo id es 1\", function () {\n    const datos = pm.response.json();\n    pm.expect(datos.id).to.eql(1);\n});"),
-    ("El cuerpo contiene un texto", "pm.test(\"El cuerpo contiene «ok»\", function () {\n    pm.expect(pm.response.text()).to.include(\"ok\");\n});"),
-    ("Hay un encabezado", "pm.test(\"Responde con Content-Type\", function () {\n    pm.response.to.have.header(\"Content-Type\");\n});"),
-    ("Guardar un campo en el entorno", "const datos = pm.response.json();\npm.environment.set(\"token\", datos.token);"),
+    (tk!("Status is 200"), "pm.test(\"Status is 200\", function () {\n    pm.response.to.have.status(200);\n});"),
+    (tk!("Responds in under 500 ms"), "pm.test(\"Responds in under 500 ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(500);\n});"),
+    (tk!("A JSON field has a value"), "pm.test(\"Field id is 1\", function () {\n    const data = pm.response.json();\n    pm.expect(data.id).to.eql(1);\n});"),
+    (tk!("The body contains some text"), "pm.test(\"Body contains 'ok'\", function () {\n    pm.expect(pm.response.text()).to.include(\"ok\");\n});"),
+    (tk!("A header is present"), "pm.test(\"Responds with Content-Type\", function () {\n    pm.response.to.have.header(\"Content-Type\");\n});"),
+    (tk!("Save a field to the environment"), "const data = pm.response.json();\npm.environment.set(\"token\", data.token);"),
 ];
 
 pub(crate) fn kv_list(id: &str, rows: Vec<(String, String)>, cx: &App) -> impl IntoElement {
@@ -1975,7 +1976,7 @@ pub(crate) fn kv_list(id: &str, rows: Vec<(String, String)>, cx: &App) -> impl I
     }))
 }
 
-// ================= diálogos =================
+// ================= dialogs =================
 
 #[derive(Clone, Copy)]
 pub enum NameDialog {
@@ -1984,9 +1985,9 @@ pub enum NameDialog {
     RenameRequest,
     NewFolder(Uuid),
     RenameFolder(Uuid, Uuid),
-    /// Petición guardada en una colección: (colección, petición).
+    /// Request saved in a collection: (collection, request).
     RenameItem(Uuid, Uuid),
-    /// Guardar la respuesta actual como ejemplo de la petición.
+    /// Save the current response as an example of the request.
     SaveExample,
     RenameExample(Uuid),
 }
@@ -1997,8 +1998,8 @@ pub(crate) fn footer(view: &WeakEntity<Reqster>, ok: &'static str, f: impl Fn(&m
         .gap_2()
         .justify_end()
         .w_full()
-        .child(crate::ui::boton("dlg-cancel").label("Cancelar").on_click(|_, w, cx| w.close_dialog(cx)))
-        .child(crate::ui::boton("dlg-ok").label(ok).primary().on_click(move |_, w, cx| {
+        .child(crate::ui::btn("dlg-cancel").label(t!("Cancel")).on_click(|_, w, cx| w.close_dialog(cx)))
+        .child(crate::ui::btn("dlg-ok").label(ok).primary().on_click(move |_, w, cx| {
             let close = view.update(cx, |this, cx| f(this, w, cx)).unwrap_or(true);
             if close {
                 w.close_dialog(cx);
@@ -2012,27 +2013,27 @@ impl Reqster {
         let view = cx.entity().downgrade();
         let text = self.dlg_text.clone();
         window.open_dialog(cx, move |d, _, cx| {
-            d.title("Importar")
+            d.title(t!("Import"))
                 .w(px(680.))
                 .child(
                     v_flex()
                         .gap_2()
-                        .child(field_label("Colección o entorno en JSON (v2.0 o v2.1), especificación OpenAPI 3 o Swagger 2 (JSON o YAML), o un comando cURL.", cx))
+                        .child(field_label(t!("A collection or environment in JSON (v2.0 or v2.1), an OpenAPI 3 or Swagger 2 spec (JSON or YAML), or a cURL command."), cx))
                         .child(Textarea::new(&text).h(px(280.)))
                         .child(
-                            crate::ui::boton("imp-file")
+                            crate::ui::btn("imp-file")
                                 .icon(Lucide::FileUp)
-                                .label("Elegir archivo…")
+                                .label(t!("Choose file…"))
                                 .small()
                                 .on_click(act(&view, |this, w, cx| this.pick_import_file(w, cx))),
                         ),
                 )
-                .footer(footer(&view, "Importar", |this, w, cx| {
+                .footer(footer(&view, t!("Import"), |this, w, cx| {
                     let t = this.dlg_text.read(cx).value().to_string();
                     match this.import_text(&t, w, cx) {
                         Ok(()) => true,
                         Err(e) => {
-                            w.push_notification(format!("No se pudo importar: {e}"), cx);
+                            w.push_notification(t!("Could not import: {e}", e = e), cx);
                             false
                         }
                     }
@@ -2042,21 +2043,21 @@ impl Reqster {
 
     pub fn open_name_dialog(&mut self, kind: NameDialog, window: &mut Window, cx: &mut Cx) {
         let (title, current) = match kind {
-            NameDialog::NewCollection => ("Nueva colección", String::new()),
-            NameDialog::Rename(id) => ("Renombrar colección", self.ws.collection(id).map(|c| c.name.clone()).unwrap_or_default()),
-            NameDialog::RenameRequest => ("Renombrar petición", self.tab().req.name.clone()),
+            NameDialog::NewCollection => (t!("New collection"), String::new()),
+            NameDialog::Rename(id) => (t!("Rename collection"), self.ws.collection(id).map(|c| c.name.clone()).unwrap_or_default()),
+            NameDialog::RenameRequest => (t!("Rename request"), self.tab().req.name.clone()),
             NameDialog::RenameItem(cid, rid) => (
-                "Renombrar petición",
+                t!("Rename request"),
                 self.ws.collection(cid).and_then(|c| c.find(rid)).map(|i| i.name().to_string()).unwrap_or_default(),
             ),
-            NameDialog::NewFolder(_) => ("Nueva carpeta", String::new()),
+            NameDialog::NewFolder(_) => (t!("New folder"), String::new()),
             NameDialog::RenameFolder(cid, fid) => (
-                "Renombrar carpeta",
+                t!("Rename folder"),
                 self.ws.collection(cid).and_then(|c| c.find(fid)).map(|i| i.name().to_string()).unwrap_or_default(),
             ),
-            NameDialog::SaveExample => ("Guardar como ejemplo", self.example_default_name()),
+            NameDialog::SaveExample => (t!("Save as example"), self.example_default_name()),
             NameDialog::RenameExample(id) => (
-                "Renombrar ejemplo",
+                t!("Rename example"),
                 self.tab().req.examples.iter().find(|e| e.id == id).map(|e| e.name.clone()).unwrap_or_default(),
             ),
         };
@@ -2093,15 +2094,15 @@ impl Reqster {
         window.open_dialog(cx, move |d, _, cx| {
             d.title(title)
                 .w(px(420.))
-                .child(v_flex().gap_1().child(field_label("Nombre", cx)).child(Input::new(&name)))
-                .footer(footer(&view, "Aceptar", {
+                .child(v_flex().gap_1().child(field_label(t!("Name"), cx)).child(Input::new(&name)))
+                .footer(footer(&view, t!("OK"), {
                     let f = accept.clone();
                     move |this, w, cx| f(this, w, cx)
                 }))
         });
     }
 
-    /// Código para repetir la petición en otros lenguajes.
+    /// Code to repeat the request in other languages.
     pub fn open_code_dialog(&mut self, window: &mut Window, cx: &mut Cx) {
         let lang = self.code_lang;
         self.set_code_lang(lang, window, cx);
@@ -2137,7 +2138,7 @@ impl Reqster {
                 );
             }
             let theme = cx.theme();
-            d.title("Generar código")
+            d.title(t!("Generate code"))
                 .w(px(860.))
                 .child(
                     v_flex()
@@ -2146,7 +2147,7 @@ impl Reqster {
                             div()
                                 .text_xs()
                                 .text_color(theme.muted_foreground)
-                                .child("Con las variables del entorno activo ya reemplazadas y la autorización incluida."),
+                                .child(t!("With the active environment's variables filled in and the authorization included.")),
                         )
                         .child(
                             h_flex()
@@ -2172,16 +2173,16 @@ impl Reqster {
                         .gap_2()
                         .justify_end()
                         .w_full()
-                        .child(crate::ui::boton("code-close").label("Cerrar").on_click(|_, w, cx| w.close_dialog(cx)))
+                        .child(crate::ui::btn("code-close").label(t!("Close")).on_click(|_, w, cx| w.close_dialog(cx)))
                         .child({
                             let v = view.clone();
-                            crate::ui::boton("code-save").icon(Lucide::Download).label("Guardar en archivo…").outline().on_click(
+                            crate::ui::btn("code-save").icon(Lucide::Download).label(t!("Save to file…")).outline().on_click(
                                 move |_, w, cx| {
                                     let _ = v.update(cx, |this, cx| this.save_code(w, cx));
                                 },
                             )
                         })
-                        .child(crate::ui::boton("code-copy").icon(IconName::Copy).label("Copiar").primary().on_click(
+                        .child(crate::ui::btn("code-copy").icon(IconName::Copy).label(t!("Copy")).primary().on_click(
                             move |_, w, cx| {
                                 let _ = v.update(cx, |this, cx| this.copy_code(w, cx));
                             },
@@ -2205,7 +2206,7 @@ impl Reqster {
             let mut list = v_flex().gap_1();
             for (id, n) in colls {
                 list = list.child(
-                    crate::ui::boton(SharedString::from(format!("save-c-{id}")))
+                    crate::ui::btn(SharedString::from(format!("save-c-{id}")))
                         .label(n)
                         .small()
                         .ghost()
@@ -2217,9 +2218,9 @@ impl Reqster {
                 );
             }
             list = list.child(
-                crate::ui::boton("save-c-new")
+                crate::ui::btn("save-c-new")
                     .icon(Lucide::FolderPlus)
-                    .label("Nueva colección")
+                    .label(t!("New collection"))
                     .icon(IconName::Plus)
                     .small()
                     .ghost()
@@ -2229,20 +2230,20 @@ impl Reqster {
                         cx.notify();
                     })),
             );
-            d.title("Guardar petición")
+            d.title(t!("Save request"))
                 .w(px(460.))
                 .child(
                     v_flex()
                         .gap_2()
-                        .child(field_label("Nombre de la petición", cx))
+                        .child(field_label(t!("Request name"), cx))
                         .child(Input::new(&name_in))
-                        .child(field_label("Guardar en", cx))
+                        .child(field_label(t!("Save to"), cx))
                         .child(list)
                         .when(selected.is_none(), |d| {
-                            d.child(field_label("Nombre de la colección nueva", cx)).child(Input::new(&coll_in))
+                            d.child(field_label(t!("New collection name"), cx)).child(Input::new(&coll_in))
                         }),
                 )
-                .footer(footer(&view, "Guardar", |this, w, cx| {
+                .footer(footer(&view, t!("Save"), |this, w, cx| {
                     let n = this.dlg_name.read(cx).value().to_string();
                     let c = this.dlg_name2.read(cx).value().to_string();
                     let target = this.dlg_coll;
@@ -2258,10 +2259,10 @@ impl Reqster {
         self.dlg_name.update(cx, |s, cx| s.set_value(name, window, cx));
         self.dlg_kv.update(cx, |e, cx| e.reset(&vars, window, cx));
         let title = match target {
-            EnvTarget::New => "Nuevo entorno",
-            EnvTarget::Env(_) => "Editar entorno",
-            EnvTarget::Globals => "Variables globales",
-            EnvTarget::CollectionVars(_) => "Variables de la colección",
+            EnvTarget::New => t!("New environment"),
+            EnvTarget::Env(_) => t!("Edit environment"),
+            EnvTarget::Globals => t!("Global variables"),
+            EnvTarget::CollectionVars(_) => t!("Collection variables"),
         };
         let view = cx.entity().downgrade();
         let (name_in, kv) = (self.dlg_name.clone(), self.dlg_kv.clone());
@@ -2272,15 +2273,15 @@ impl Reqster {
                     v_flex()
                         .gap_2()
                         .when(target != EnvTarget::Globals, |d| {
-                            d.child(field_label("Nombre", cx)).child(div().w(px(360.)).child(Input::new(&name_in)))
+                            d.child(field_label(t!("Name"), cx)).child(div().w(px(360.)).child(Input::new(&name_in)))
                         })
                         .child(field_label(
-                            "Usalas en la URL, los encabezados o el cuerpo como {{nombre}}. Las secretas se ocultan en pantalla.",
+                            t!("Use them in the URL, headers or body as {{name}}. Secret ones are hidden on screen."),
                             cx,
                         ))
                         .child(div().id("env-kv").max_h(px(420.)).overflow_y_scrollbar().pr_3().child(kv.clone())),
                 )
-                .footer(footer(&view, "Guardar", |this, _, cx| {
+                .footer(footer(&view, t!("Save"), |this, _, cx| {
                     let n = this.dlg_name.read(cx).value().to_string();
                     let vars = this.dlg_kv.read(cx).rows(cx);
                     let target = this.dlg_env;
@@ -2297,35 +2298,42 @@ impl Reqster {
         self.dlg_flag_a = s.verify_tls;
         self.dlg_flag_b = s.follow_redirects;
         self.dlg_flag_c = s.check_updates;
+        self.dlg_lang = self.spaces.language.clone();
         let view = cx.entity().downgrade();
         let (timeout, proxy) = (self.dlg_name.clone(), self.dlg_name2.clone());
         window.open_dialog(cx, move |d, _, cx| {
             let Some(this) = view.upgrade() else { return d };
-            let (verify, follow, updates) = {
+            let (verify, follow, updates, lang) = {
                 let t = this.read(cx);
-                (t.dlg_flag_a, t.dlg_flag_b, t.dlg_flag_c)
+                (t.dlg_flag_a, t.dlg_flag_b, t.dlg_flag_c, t.dlg_lang.clone())
+            };
+            let lang_changed = lang != this.read(cx).spaces.language;
+            let lang_label = |code: &str| match code {
+                "en" => "English",
+                "es" => "Español",
+                _ => t!("Same as the system"),
             };
             let n_certs = this.read(cx).ws.settings.client_certs.len();
             let data = reqster_core::store::data_dir();
-            d.title("Ajustes")
+            d.title(t!("Settings"))
                 .w(px(480.))
                 .child(
                     v_flex()
                         .gap_2()
-                        .child(field_label("Tiempo máximo de espera (segundos)", cx))
+                        .child(field_label(t!("Timeout (seconds)"), cx))
                         .child(Input::new(&timeout))
-                        .child(field_label("Proxy (vacío usa el del sistema)", cx))
+                        .child(field_label(t!("Proxy (empty uses the system one)"), cx))
                         .child(Input::new(&proxy))
                         .child(
                             h_flex()
                                 .gap_2()
                                 .py_1()
-                                .child(field_label("Certificados de cliente (mTLS)", cx))
+                                .child(field_label(t!("Client certificates (mTLS)"), cx))
                                 .child(div().flex_1())
                                 .child(
-                                    crate::ui::boton("set-certs")
+                                    crate::ui::btn("set-certs")
                                         .icon(Lucide::FileKey)
-                                        .label(if n_certs > 0 { format!("Administrar ({n_certs})") } else { "Agregar…".to_string() })
+                                        .label(if n_certs > 0 { t!("Manage ({n})", n = n_certs) } else { t!("Add…").to_string() })
                                         .xsmall()
                                         .outline()
                                         .on_click(act(&view, |this, w, cx| this.open_certs_dialog(w, cx))),
@@ -2334,7 +2342,7 @@ impl Reqster {
                         .child(
                             Checkbox::new("set-verify")
                                 .cursor_pointer()
-                                .label("Verificar certificados TLS")
+                                .label(t!("Verify TLS certificates"))
                                 .checked(verify)
                                 .on_click({
                                     let v = view.clone();
@@ -2350,7 +2358,7 @@ impl Reqster {
                         .child(
                             Checkbox::new("set-follow")
                                 .cursor_pointer()
-                                .label("Seguir redirecciones")
+                                .label(t!("Follow redirects"))
                                 .checked(follow)
                                 .on_click({
                                     let v = view.clone();
@@ -2369,7 +2377,7 @@ impl Reqster {
                                 .child(
                                     Checkbox::new("set-updates")
                                         .cursor_pointer()
-                                        .label("Avisar cuando haya una versión nueva")
+                                        .label(t!("Tell me when there is a new version"))
                                         .checked(updates)
                                         .on_click({
                                             let v = view.clone();
@@ -2383,17 +2391,51 @@ impl Reqster {
                                         }),
                                 )
                                 .child(
-                                    crate::ui::boton("set-check-now")
-                                        .label("Buscar ahora")
+                                    crate::ui::btn("set-check-now")
+                                        .label(t!("Check now"))
                                         .xsmall()
                                         .ghost()
                                         .on_click(act(&view, |this, w, cx| this.check_for_update(true, w, cx))),
                                 ),
                         )
-                        .child(field_label("Los datos se guardan en:", cx))
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .py_1()
+                                .child(field_label(t!("Language"), cx))
+                                .child(div().flex_1())
+                                .child(
+                                    crate::ui::btn("set-lang")
+                                        .icon(Lucide::Languages)
+                                        .label(lang_label(&lang))
+                                        .xsmall()
+                                        .outline()
+                                        .dropdown_caret(true)
+                                        .dropdown_menu({
+                                            let view = view.clone();
+                                            move |mut menu, _, _| {
+                                                for code in ["", "en", "es"] {
+                                                    menu = menu.item(
+                                                        PopupMenuItem::new(lang_label(code))
+                                                            .checked(lang == code)
+                                                            .on_click(act(&view, move |this, _, cx| {
+                                                                this.dlg_lang = code.to_string();
+                                                                cx.notify();
+                                                            })),
+                                                    );
+                                                }
+                                                menu
+                                            }
+                                        }),
+                                ),
+                        )
+                        .when(lang_changed, |d| {
+                            d.child(div().text_xs().text_color(cx.theme().muted_foreground).child(t!("Some texts change after restarting the app.")))
+                        })
+                        .child(field_label(t!("Data is stored in:"), cx))
                         .child(div().text_xs().child(data.display().to_string())),
                 )
-                .footer(footer(&view, "Guardar", |this, w, cx| {
+                .footer(footer(&view, t!("Save"), |this, w, cx| {
                     let t = this.dlg_name.read(cx).value().to_string();
                     let p = this.dlg_name2.read(cx).value().to_string();
                     let (a, b, c) = (this.dlg_flag_a, this.dlg_flag_b, this.dlg_flag_c);
@@ -2403,7 +2445,7 @@ impl Reqster {
         });
     }
 
-    /// Antes de ejecutar: cuántas vueltas y, si se quiere, un archivo de datos.
+    /// Before running: how many iterations and, optionally, a data file.
     pub fn open_run_setup_dialog(&mut self, cid: Uuid, window: &mut Window, cx: &mut Cx) {
         let Some(name) = self.ws.collection(cid).map(|c| c.name.clone()) else { return };
         self.dlg_rounds.update(cx, |s, cx| s.set_value("1", window, cx));
@@ -2411,31 +2453,31 @@ impl Reqster {
         let view = cx.entity().downgrade();
         let (rounds, data) = (self.dlg_rounds.clone(), self.dlg_data.clone());
         window.open_dialog(cx, move |d, _, cx| {
-            d.title(format!("Ejecutar «{name}»"))
+            d.title(t!("Run '{name}'", name = name))
                 .w(px(520.))
                 .child(
                     v_flex()
                         .gap_3()
-                        .child(v_flex().gap_1().child(field_label("Vueltas", cx)).child(div().w(px(120.)).child(Input::new(&rounds))))
+                        .child(v_flex().gap_1().child(field_label(t!("Iterations"), cx)).child(div().w(px(120.)).child(Input::new(&rounds))))
                         .child(
                             v_flex()
                                 .gap_1()
-                                .child(field_label("Datos para cada vuelta", cx))
+                                .child(field_label(t!("Data for each iteration"), cx))
                                 .child(
                                     h_flex()
                                         .gap_2()
                                         .child(div().flex_1().child(Input::new(&data)))
-                                        .child(crate::ui::boton("run-data").label("Elegir…").on_click(act(&view, |this, w, cx| this.pick_run_data(w, cx)))),
+                                        .child(crate::ui::btn("run-data").label(t!("Choose…")).on_click(act(&view, |this, w, cx| this.pick_run_data(w, cx)))),
                                 )
                                 .child(
                                     div()
                                         .text_xs()
                                         .text_color(cx.theme().muted_foreground)
-                                        .child("Con un archivo, se hace una vuelta por fila y cada columna queda como variable."),
+                                        .child(t!("With a file, there is one iteration per row and each column becomes a variable.")),
                                 ),
                         ),
                 )
-                .footer(footer(&view, "Ejecutar", move |this, w, cx| {
+                .footer(footer(&view, t!("Run"), move |this, w, cx| {
                     let n = this.dlg_rounds.read(cx).value().trim().parse::<usize>().unwrap_or(1).clamp(1, 1000);
                     let path = this.dlg_data.read(cx).value().trim().to_string();
                     let rows = if path.is_empty() {
@@ -2447,11 +2489,11 @@ impl Reqster {
                         {
                             Ok(r) if !r.is_empty() => r,
                             Ok(_) => {
-                                w.push_notification("El archivo de datos no tiene filas.", cx);
+                                w.push_notification(t!("The data file has no rows."), cx);
                                 return false;
                             }
                             Err(e) => {
-                                w.push_notification(format!("No se pudo leer el archivo de datos: {e}"), cx);
+                                w.push_notification(t!("Could not read the data file: {e}", e = e), cx);
                                 return false;
                             }
                         }
@@ -2465,27 +2507,27 @@ impl Reqster {
     }
 
     pub fn pick_run_data(&mut self, window: &mut Window, cx: &mut Cx) {
-        if let Some(path) = rfd::FileDialog::new().add_filter("Datos", &["csv", "json"]).pick_file() {
+        if let Some(path) = rfd::FileDialog::new().add_filter(t!("Data"), &["csv", "json"]).pick_file() {
             let p = path.display().to_string();
             self.dlg_data.update(cx, |s, cx| s.set_value(p, window, cx));
         }
     }
 
-    /// Scripts que corren antes y después de cada petición de la colección,
-    /// o de una de sus carpetas.
+    /// Scripts that run before and after each request in the collection,
+    /// or in one of its folders.
     pub fn open_scripts_dialog(&mut self, cid: Uuid, folder: Option<Uuid>, window: &mut Window, cx: &mut Cx) {
         let Some(c) = self.ws.collection(cid) else { return };
         let (name, sc, hint) = match folder {
             None => (
                 c.name.clone(),
                 c.scripts.clone(),
-                "Corren en cada petición de la colección, antes que los de sus carpetas y los de la propia petición.",
+                t!("They run on every request in the collection, before its folders' scripts and the request's own."),
             ),
             Some(fid) => match c.find(fid) {
                 Some(Item::Folder(f)) => (
                     f.name.clone(),
                     f.scripts.clone(),
-                    "Corren en cada petición de esta carpeta, después de los de la colección y antes que los de la propia petición.",
+                    t!("They run on every request in this folder, after the collection's scripts and before the request's own."),
                 ),
                 _ => return,
             },
@@ -2504,7 +2546,7 @@ impl Reqster {
                     .overflow_hidden()
                     .child(Editor::new(e).h(relative(1.)))
             };
-            d.title(format!("Scripts de «{name}»"))
+            d.title(t!("Scripts for '{name}'", name = name))
                 .w(px(720.))
                 .child(
                     v_flex()
@@ -2515,12 +2557,12 @@ impl Reqster {
                                 .text_color(cx.theme().muted_foreground)
                                 .child(hint),
                         )
-                        .child(field_label("Antes de enviar", cx))
+                        .child(field_label(t!("Before sending"), cx))
                         .child(box_(&pre, cx))
-                        .child(field_label("Pruebas", cx))
+                        .child(field_label(t!("Tests"), cx))
                         .child(box_(&test, cx)),
                 )
-                .footer(footer(&view, "Guardar", move |this, _, cx| {
+                .footer(footer(&view, t!("Save"), move |this, _, cx| {
                     this.save_scripts(cid, folder, cx);
                     true
                 }))
@@ -2532,19 +2574,19 @@ impl Reqster {
         window.open_dialog(cx, move |d, _, cx| {
             let Some(this) = view.upgrade() else { return d };
             let this = this.read(cx);
-            let Some(run) = &this.runner else { return d.title("Ejecutar colección") };
+            let Some(run) = &this.runner else { return d.title(t!("Run collection")) };
             let theme = cx.theme();
             let ok = run.rows.iter().filter(|r| r.ok() && !r.skipped).count();
             let skipped = run.rows.iter().filter(|r| r.skipped).count();
             let failed = run.rows.len() - ok - skipped;
             let t_pass: usize = run.rows.iter().map(|r| r.passed).sum();
             let t_fail: usize = run.rows.iter().map(|r| r.failed).sum();
-            let tests = if t_pass + t_fail > 0 { format!(" Pruebas: {t_pass} bien, {t_fail} mal.") } else { String::new() };
+            let tests = if t_pass + t_fail > 0 { format!(" {}", t!("Tests: {passed} passed, {failed} failed.", passed = t_pass, failed = t_fail)) } else { String::new() };
             let summary = if run.done {
-                let extra = if skipped > 0 { format!(", {skipped} sin ejecutar") } else { String::new() };
-                format!("Terminó: {ok} correctas, {failed} con error{extra}, de {}.{tests}", run.total)
+                let extra = if skipped > 0 { format!(", {}", t!("{n} not run", n = skipped)) } else { String::new() };
+                t!("Done: {ok} passed, {failed} with errors{extra}, out of {total}.{tests}", ok = ok, failed = failed, extra = extra, total = run.total, tests = tests)
             } else {
-                format!("Ejecutando {} de {}…{tests}", run.rows.len() + 1, run.total)
+                t!("Running {n} of {total}…{tests}", n = run.rows.len() + 1, total = run.total, tests = tests)
             };
             let rounds = run.rounds;
             let rows = v_flex().children(run.rows.iter().enumerate().flat_map(|(ix, r)| {
@@ -2555,7 +2597,7 @@ impl Reqster {
                         .text_xs()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.muted_foreground)
-                        .child(format!("VUELTA {} DE {rounds}", r.iteration + 1))
+                        .child(t!("ITERATION {n} OF {total}", n = r.iteration + 1, total = rounds))
                         .into_any_element()
                 });
                 let row = h_flex()
@@ -2579,7 +2621,7 @@ impl Reqster {
                         el.child(div().text_xs().text_color(color).child(format!("{}/{}", r.passed, r.passed + r.failed)))
                     }))
                     .child(div().w(px(96.)).flex().child(match (r.skipped, r.grpc_code, r.status) {
-                        (true, _, _) => status_pill("omitida", theme.muted_foreground),
+                        (true, _, _) => status_pill(t!("skipped"), theme.muted_foreground),
                         (_, Some(c), _) => status_pill(reqster_core::grpc::code_name(c), grpc_code_color(c)),
                         (_, None, Some(s)) => status_pill(s.to_string(), status_color(s)),
                         _ => status_pill("error", palette::red()),
@@ -2603,10 +2645,10 @@ impl Reqster {
                 header.into_iter().chain(Some(row)).chain(fails)
             }));
             let errors = v_flex().gap_1().children(run.rows.iter().filter_map(|r| {
-                let vuelta = if rounds > 1 { format!(" (vuelta {})", r.iteration + 1) } else { String::new() };
-                r.error.as_ref().map(|e| div().text_xs().text_color(theme.danger).child(format!("{}{vuelta}: {e}", r.name)))
+                let round_label = if rounds > 1 { format!(" ({})", t!("iteration {n}", n = r.iteration + 1)) } else { String::new() };
+                r.error.as_ref().map(|e| div().text_xs().text_color(theme.danger).child(format!("{}{round_label}: {e}", r.name)))
             }));
-            d.title(format!("Ejecutar «{}»", run.collection))
+            d.title(t!("Run '{name}'", name = run.collection))
                 .w(px(720.))
                 .child(
                     v_flex()
@@ -2618,7 +2660,7 @@ impl Reqster {
                     h_flex()
                         .justify_end()
                         .w_full()
-                        .child(crate::ui::boton("run-close").label("Cerrar").primary().on_click(|_, w, cx| w.close_dialog(cx))),
+                        .child(crate::ui::btn("run-close").label(t!("Close")).primary().on_click(|_, w, cx| w.close_dialog(cx))),
                 )
         });
     }

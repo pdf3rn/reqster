@@ -1,6 +1,6 @@
-//! Importar una especificación OpenAPI 3.x o Swagger 2.0 (JSON o YAML) como
-//! colección: una carpeta por etiqueta, una petición por operación, con sus
-//! parámetros, un cuerpo de ejemplo y la autenticación declarada.
+//! Imports an OpenAPI 3.x or Swagger 2.0 spec (JSON or YAML) as a
+//! collection: one folder per tag, one request per operation, with its
+//! parameters, an example body and the declared authentication.
 
 use serde_json::{Map, Value};
 
@@ -8,14 +8,14 @@ use crate::model::*;
 
 const METHODS: [&str; 7] = ["get", "post", "put", "patch", "delete", "head", "options"];
 
-/// Lee JSON o, si no lo es, YAML.
+/// Reads JSON or, if it is not, YAML.
 pub fn parse_text(text: &str) -> Result<Value, String> {
     match serde_json::from_str::<Value>(text) {
         Ok(v) => Ok(v),
         Err(json_err) => match serde_norway::from_str::<Value>(text) {
             Ok(v) if v.is_object() => Ok(v),
-            Ok(_) => Err(format!("JSON inválido: {json_err}")),
-            Err(e) => Err(format!("No es JSON ni YAML válido: {e}")),
+            Ok(_) => Err(crate::t!("Invalid JSON: {e}", e = json_err)),
+            Err(e) => Err(crate::t!("Not valid JSON or YAML: {e}", e = e)),
         },
     }
 }
@@ -32,7 +32,7 @@ fn st(v: Option<&Value>) -> String {
     }
 }
 
-/// Valor como texto para una celda: las cadenas sin comillas.
+/// Value as text for a cell: strings without quotes.
 fn cell(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
@@ -47,8 +47,8 @@ struct Spec<'a> {
 }
 
 impl<'a> Spec<'a> {
-    /// Sigue un `$ref` local (`#/components/...`). Las referencias a otros
-    /// archivos no se pueden seguir y quedan como objeto vacío.
+    /// Follows a local `$ref` (`#/components/...`). References to other
+    /// files cannot be followed and become an empty object.
     fn deref(&self, v: &'a Value) -> &'a Value {
         let mut cur = v;
         for _ in 0..16 {
@@ -95,8 +95,8 @@ impl<'a> Spec<'a> {
         url.trim_end_matches('/').to_string()
     }
 
-    /// Ejemplo a partir de un esquema JSON. `depth` corta los esquemas que
-    /// se referencian a sí mismos.
+    /// Example from a JSON schema. `depth` stops schemas that refer to
+    /// themselves.
     fn example(&self, schema: &Value, depth: usize) -> Value {
         let s = self.deref(schema);
         if depth > 8 {
@@ -160,11 +160,11 @@ impl<'a> Spec<'a> {
                 match st(s.get("format")).as_str() {
                     "date-time" => "2024-01-01T00:00:00Z",
                     "date" => "2024-01-01",
-                    "email" => "usuario@ejemplo.com",
+                    "email" => "user@example.com",
                     "uuid" => "00000000-0000-0000-0000-000000000000",
-                    "uri" | "url" => "https://ejemplo.com",
+                    "uri" | "url" => "https://example.com",
                     "binary" | "byte" => "",
-                    _ => "texto",
+                    _ => "text",
                 }
                 .into(),
             ),
@@ -172,7 +172,7 @@ impl<'a> Spec<'a> {
         }
     }
 
-    /// Ejemplo de un parámetro como texto.
+    /// Example of a parameter as text.
     fn param_example(&self, p: &Value) -> String {
         if let Some(e) = p.get("example") {
             return cell(e);
@@ -200,16 +200,16 @@ impl<'a> Spec<'a> {
     }
 }
 
-/// Convierte la especificación en una colección.
+/// Converts the spec into a collection.
 pub fn collection_from_openapi(v: &Value) -> Collection {
     let spec = Spec { root: v, swagger2: v.get("swagger").is_some() };
     let info = v.get("info");
     let title = st(info.and_then(|i| i.get("title")));
-    let mut c = Collection::new(if title.trim().is_empty() { "API importada".to_string() } else { title });
+    let mut c = Collection::new(if title.trim().is_empty() { crate::t!("Imported API").to_string() } else { title });
     c.description = st(info.and_then(|i| i.get("description")));
     c.variables.push(KeyValue::new("baseUrl", &spec.base_url()));
 
-    // Autenticación
+    // Authentication
     let schemes: Map<String, Value> = if spec.swagger2 {
         v.get("securityDefinitions").and_then(|s| s.as_object()).cloned().unwrap_or_default()
     } else {
@@ -229,8 +229,8 @@ pub fn collection_from_openapi(v: &Value) -> Collection {
         }
     }
 
-    // Operaciones agrupadas por la primera etiqueta, en el orden de la lista
-    // de etiquetas de la especificación.
+    // Operations grouped by their first tag, in the order of the spec's
+    // tag list.
     let mut folders: Vec<Folder> = Vec::new();
     if let Some(tags) = v.get("tags").and_then(|t| t.as_array()) {
         for t in tags {
@@ -257,7 +257,7 @@ pub fn collection_from_openapi(v: &Value) -> Collection {
             for m in METHODS {
                 let Some(op) = item.get(m) else { continue };
                 let mut req = operation(&spec, path, m, op, &shared, &consumes_global);
-                // Autenticación propia de la operación
+                // The operation's own authentication
                 if let Some(sec) = op.get("security") {
                     match first_requirement(Some(sec)) {
                         None => req.auth = Auth::None,
@@ -299,8 +299,8 @@ pub fn collection_from_openapi(v: &Value) -> Collection {
             c.items.push(Item::Folder(f));
         }
     }
-    // Sin etiqueta: se agrupan por el primer tramo de la ruta, salvo los
-    // grupos de una sola petición.
+    // Untagged: grouped by the first path segment, except groups with a
+    // single request.
     let mut groups: Vec<(String, Vec<Request>)> = Vec::new();
     for (g, r) in loose {
         match groups.iter_mut().find(|(n, _)| *n == g) {
@@ -327,8 +327,8 @@ pub fn collection_from_openapi(v: &Value) -> Collection {
     c
 }
 
-/// Primer tramo de la ruta que sirve de nombre: se saltan las versiones
-/// (`v1`), `api` y las variables.
+/// First path segment usable as a name: versions (`v1`), `api` and
+/// variables are skipped.
 fn path_group(path: &str) -> String {
     path.split('/')
         .filter(|seg| !seg.is_empty() && !seg.starts_with('{'))
@@ -347,8 +347,8 @@ fn string_list(v: Option<&Value>) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Primer esquema de seguridad pedido. `Some` con nombre vacío no se da: una
-/// lista vacía (`security: []`) devuelve `None`, que significa "sin auth".
+/// First security scheme required. `Some` with an empty name never happens:
+/// an empty list (`security: []`) returns `None`, which means "no auth".
 fn first_requirement(v: Option<&Value>) -> Option<(String, Vec<String>)> {
     let arr = v?.as_array()?;
     let first = arr.iter().find_map(|r| r.as_object().filter(|o| !o.is_empty()))?;
@@ -426,7 +426,7 @@ fn scheme_auth(s: &Value, swagger2: bool, scopes: &[String], vars: &mut Vec<KeyV
 
 fn operation(spec: &Spec, path: &str, method: &str, op: &Value, shared: &[&Value], consumes_global: &[String]) -> Request {
     let m = Method::parse(method).unwrap_or(Method::Get);
-    // `{id}` pasa a `:id`, que es como se escriben las variables de ruta aquí.
+    // `{id}` becomes `:id`, which is how path variables are written here.
     let mut route = String::with_capacity(path.len());
     let mut rest = path;
     while let Some(open) = rest.find('{') {
@@ -455,7 +455,7 @@ fn operation(spec: &Spec, path: &str, method: &str, op: &Value, shared: &[&Value
     req.description = st(op.get("description"));
     req.auth = Auth::Inherit;
 
-    // Parámetros de la ruta y de la operación; los de la operación ganan.
+    // Path and operation parameters; the operation ones win.
     let mut params: Vec<&Value> = Vec::new();
     let own: Vec<&Value> = op
         .get("parameters")
@@ -500,7 +500,7 @@ fn operation(spec: &Spec, path: &str, method: &str, op: &Value, shared: &[&Value
             _ => {}
         }
     }
-    // Las opcionales van desactivadas: quedan a mano pero no salen en la URL.
+    // Optional ones are disabled: they stay at hand but do not go in the URL.
     req.params.sort_by_key(|p| !p.enabled);
     req.sync_url_from_params();
     req.sync_path_vars_from_url();
@@ -511,7 +511,7 @@ fn operation(spec: &Spec, path: &str, method: &str, op: &Value, shared: &[&Value
         }
     }
 
-    // Formularios de Swagger 2
+    // Swagger 2 forms
     if !form.is_empty() {
         let consumes = {
             let own = string_list(op.get("consumes"));
@@ -544,7 +544,7 @@ fn operation(spec: &Spec, path: &str, method: &str, op: &Value, shared: &[&Value
         }
     }
 
-    // Cuerpo de OpenAPI 3
+    // OpenAPI 3 body
     if let Some(rb) = op.get("requestBody").map(|r| spec.deref(r)) {
         if let Some(content) = rb.get("content").and_then(|c| c.as_object()) {
             let pick = content
@@ -612,7 +612,7 @@ fn operation(spec: &Spec, path: &str, method: &str, op: &Value, shared: &[&Value
     req
 }
 
-/// Respuestas documentadas de la operación como ejemplos guardados.
+/// Documented responses of the operation as saved examples.
 fn response_examples(spec: &Spec, op: &Value) -> Vec<Example> {
     let Some(responses) = op.get("responses").and_then(|r| r.as_object()) else {
         return Vec::new();
@@ -679,49 +679,49 @@ mod tests {
     const PETS: &str = r#"
 openapi: 3.0.3
 info:
-  title: Tienda de mascotas
-  description: Ejemplo
+  title: Pet store
+  description: Example
 servers:
-  - url: https://{region}.api.ejemplo.com/v1
+  - url: https://{region}.api.example.com/v1
     variables:
       region:
         default: eu
 tags:
-  - name: mascotas
+  - name: pets
 security:
   - bearer: []
 paths:
   /pets:
     get:
-      tags: [mascotas]
-      summary: Listar mascotas
+      tags: [pets]
+      summary: List pets
       parameters:
         - name: limit
           in: query
           required: true
           schema: { type: integer, default: 20 }
-        - name: tipo
+        - name: kind
           in: query
-          schema: { type: string, enum: [perro, gato] }
+          schema: { type: string, enum: [dog, cat] }
       responses:
         '200':
-          description: Lista de mascotas
+          description: List of pets
           content:
             application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/Mascota' } }
+              schema: { type: array, items: { $ref: '#/components/schemas/Pet' } }
         '404':
-          description: No hay
+          description: Nothing here
           content:
             application/json:
-              example: { error: sin mascotas }
+              example: { error: no pets }
     post:
-      tags: [mascotas]
-      operationId: crearMascota
+      tags: [pets]
+      operationId: createPet
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Mascota'
+              $ref: '#/components/schemas/Pet'
   /pets/{petId}:
     parameters:
       - name: petId
@@ -729,27 +729,27 @@ paths:
         required: true
         schema: { type: string, example: "42" }
     delete:
-      tags: [mascotas]
-      summary: Borrar
+      tags: [pets]
+      summary: Delete
       security: []
-  /salud:
+  /health:
     get:
-      summary: Estado
+      summary: Status
       security:
-        - clave: []
+        - key: []
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer }
-    clave: { type: apiKey, in: header, name: X-Clave }
+    key: { type: apiKey, in: header, name: X-Key }
   schemas:
-    Mascota:
+    Pet:
       type: object
       properties:
         id: { type: integer, readOnly: true }
-        nombre: { type: string, example: Firulais }
-        nacido: { type: string, format: date }
-        etiquetas: { type: array, items: { type: string } }
-        duenio: { $ref: '#/components/schemas/Mascota' }
+        name: { type: string, example: Rex }
+        born: { type: string, format: date }
+        labels: { type: array, items: { type: string } }
+        owner: { $ref: '#/components/schemas/Pet' }
 "#;
 
     fn requests(items: &[Item]) -> Vec<&Request> {
@@ -764,36 +764,36 @@ components:
     }
 
     #[test]
-    fn importa_openapi_3_en_yaml() {
+    fn imports_openapi_3_yaml() {
         let v = parse_text(PETS).unwrap();
         assert!(is_openapi(&v));
         let c = collection_from_openapi(&v);
-        assert_eq!(c.name, "Tienda de mascotas");
-        assert_eq!(c.variables[0].value, "https://eu.api.ejemplo.com/v1");
+        assert_eq!(c.name, "Pet store");
+        assert_eq!(c.variables[0].value, "https://eu.api.example.com/v1");
         assert!(matches!(&c.auth, Auth::Bearer { token } if token == "{{token}}"));
-        assert!(matches!(&c.items[0], Item::Folder(f) if f.name == "mascotas" && f.items.len() == 3));
+        assert!(matches!(&c.items[0], Item::Folder(f) if f.name == "pets" && f.items.len() == 3));
         let reqs = requests(&c.items);
         assert_eq!(reqs.len(), 4);
 
         let list = reqs[0];
-        assert_eq!(list.name, "Listar mascotas");
+        assert_eq!(list.name, "List pets");
         assert_eq!(list.url, "{{baseUrl}}/pets?limit=20");
         assert_eq!(list.params.len(), 2);
         assert!(!list.params[1].enabled);
-        assert_eq!(list.params[1].value, "perro");
+        assert_eq!(list.params[1].value, "dog");
         assert_eq!(list.examples.len(), 2);
-        assert_eq!(list.examples[0].name, "Lista de mascotas");
+        assert_eq!(list.examples[0].name, "List of pets");
         assert_eq!(list.examples[0].status, 200);
-        assert!(list.examples[0].body.contains("Firulais"));
+        assert!(list.examples[0].body.contains("Rex"));
         assert_eq!(list.examples[1].status_text, "Not Found");
-        assert!(list.examples[1].body.contains("sin mascotas"));
+        assert!(list.examples[1].body.contains("no pets"));
 
         let create = reqs[1];
-        assert_eq!(create.name, "crearMascota");
+        assert_eq!(create.name, "createPet");
         assert_eq!(create.body.mode, BodyMode::Raw);
         let body: Value = serde_json::from_str(&create.body.raw).unwrap();
-        assert_eq!(body["nombre"], "Firulais");
-        assert_eq!(body["nacido"], "2024-01-01");
+        assert_eq!(body["name"], "Rex");
+        assert_eq!(body["born"], "2024-01-01");
         assert!(body.get("id").is_none());
 
         let del = reqs[2];
@@ -801,46 +801,46 @@ components:
         assert_eq!(del.path_vars[0].value, "42");
         assert_eq!(del.auth, Auth::None);
 
-        let salud = reqs[3];
-        assert!(matches!(&salud.auth, Auth::ApiKey { key, .. } if key == "X-Clave"));
+        let health = reqs[3];
+        assert!(matches!(&health.auth, Auth::ApiKey { key, .. } if key == "X-Key"));
     }
 
     #[test]
-    fn importa_swagger_2_en_json() {
+    fn imports_swagger_2_json() {
         let v: Value = serde_json::json!({
             "swagger": "2.0",
-            "info": { "title": "Viejo" },
-            "host": "api.ejemplo.com",
+            "info": { "title": "Legacy" },
+            "host": "api.example.com",
             "basePath": "/v2",
             "schemes": ["http", "https"],
             "securityDefinitions": {
-                "o": { "type": "oauth2", "flow": "application", "tokenUrl": "https://auth/token", "scopes": { "leer": "" } }
+                "o": { "type": "oauth2", "flow": "application", "tokenUrl": "https://auth/token", "scopes": { "read": "" } }
             },
-            "security": [ { "o": ["leer"] } ],
+            "security": [ { "o": ["read"] } ],
             "paths": {
-                "/subir": { "post": {
+                "/upload": { "post": {
                     "consumes": ["multipart/form-data"],
                     "parameters": [
-                        { "name": "archivo", "in": "formData", "type": "file" },
-                        { "name": "nota", "in": "formData", "type": "string", "default": "hola" }
+                        { "name": "file", "in": "formData", "type": "file" },
+                        { "name": "note", "in": "formData", "type": "string", "default": "hello" }
                     ]
                 } }
             }
         });
         let c = collection_from_openapi(&v);
-        assert_eq!(c.variables[0].value, "https://api.ejemplo.com/v2");
+        assert_eq!(c.variables[0].value, "https://api.example.com/v2");
         match &c.auth {
             Auth::OAuth2(o) => {
                 assert_eq!(o.grant, OAuth2Grant::ClientCredentials);
                 assert_eq!(o.token_url, "https://auth/token");
-                assert_eq!(o.scope, "leer");
+                assert_eq!(o.scope, "read");
             }
             other => panic!("{other:?}"),
         }
         let Item::Request(r) = &c.items[0] else { panic!() };
-        assert_eq!(r.name, "POST /subir");
+        assert_eq!(r.name, "POST /upload");
         assert_eq!(r.body.mode, BodyMode::FormData);
         assert_eq!(r.body.form_data[0].kind, FormFieldKind::File);
-        assert_eq!(r.body.form_data[1].value, "hola");
+        assert_eq!(r.body.form_data[1].value, "hello");
     }
 }

@@ -1,8 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Reqster
-GenericName=Cliente de APIs
-Comment=Probar APIs HTTP, WebSocket y gRPC
+GenericName=API Client
+GenericName[es]=Cliente de APIs
+Comment=Test HTTP, WebSocket and gRPC APIs
+Comment[es]=Probar APIs HTTP, WebSocket y gRPC
 Exec=reqster
 Icon=dev.reqster.Reqster
 Terminal=false

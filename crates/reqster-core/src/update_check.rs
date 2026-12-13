@@ -1,19 +1,19 @@
-//! Aviso de versión nueva: consulta la última publicación en GitHub.
+//! New version notice: checks the latest release on GitHub.
 
 use serde_json::Value;
 
-/// Dirección de la API con la última publicación del proyecto.
+/// API address with the project's latest release.
 pub const LATEST_RELEASE_API: &str = "https://api.github.com/repos/pdf3rn/reqster/releases/latest";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
-    /// Sin la `v` del principio, por ejemplo `0.2.0`.
+    /// Without the leading `v`, for example `0.2.0`.
     pub version: String,
-    /// Página de la publicación, para descargarla.
+    /// Release page, to download it.
     pub url: String,
 }
 
-/// Lee la respuesta de `releases/latest`. Ignora borradores y prepublicaciones.
+/// Reads the `releases/latest` response. Ignores drafts and prereleases.
 pub fn parse_release(text: &str) -> Option<Release> {
     let v: Value = serde_json::from_str(text).ok()?;
     if v.get("draft").and_then(|d| d.as_bool()) == Some(true)
@@ -29,8 +29,8 @@ pub fn parse_release(text: &str) -> Option<Release> {
     Some(Release { version: tag.trim_start_matches(['v', 'V']).to_string(), url: url.to_string() })
 }
 
-/// Números de una versión `1.2.3`; una versión con sufijo (`1.2.3-beta`)
-/// queda por debajo de la misma sin sufijo.
+/// Numbers of a `1.2.3` version; a version with a suffix (`1.2.3-beta`)
+/// ranks below the same version without one.
 fn parts(v: &str) -> Option<(Vec<u64>, bool)> {
     let v = v.trim().trim_start_matches(['v', 'V']);
     let (core, pre) = match v.split_once(['-', '+']) {
@@ -45,7 +45,7 @@ fn parts(v: &str) -> Option<(Vec<u64>, bool)> {
     Some((nums, pre))
 }
 
-/// Si `latest` es posterior a `current`.
+/// Whether `latest` is newer than `current`.
 pub fn is_newer(current: &str, latest: &str) -> bool {
     match (parts(current), parts(latest)) {
         (Some((a, a_pre)), Some((b, b_pre))) => b > a || (b == a && a_pre && !b_pre),
@@ -58,7 +58,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn compara_versiones() {
+    fn compare_versions() {
         assert!(is_newer("0.1.0", "0.2.0"));
         assert!(is_newer("0.1.0", "v0.1.1"));
         assert!(is_newer("0.9.9", "1.0"));
@@ -66,14 +66,14 @@ mod tests {
         assert!(!is_newer("0.2.0", "0.2.0"));
         assert!(!is_newer("0.2.0", "0.1.9"));
         assert!(!is_newer("1.0.0", "1.0.0-rc1"));
-        assert!(!is_newer("0.1.0", "basura"));
+        assert!(!is_newer("0.1.0", "garbage"));
     }
 
     #[test]
-    fn lee_la_publicacion() {
+    fn reads_the_release() {
         let r = parse_release(r#"{"tag_name":"v0.2.0","html_url":"https://github.com/pdf3rn/reqster/releases/tag/v0.2.0","draft":false,"prerelease":false}"#).unwrap();
         assert_eq!(r.version, "0.2.0");
         assert!(parse_release(r#"{"tag_name":"v0.3.0","html_url":"https://github.com/x","prerelease":true}"#).is_none());
-        assert!(parse_release(r#"{"tag_name":"v0.3.0","html_url":"https://otro.com/x"}"#).is_none());
+        assert!(parse_release(r#"{"tag_name":"v0.3.0","html_url":"https://other.com/x"}"#).is_none());
     }
 }

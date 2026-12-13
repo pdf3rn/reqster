@@ -1,11 +1,11 @@
-//! Esquema de GraphQL por introspección y sugerencias mientras se escribe
-//! la consulta.
+//! GraphQL schema through introspection, and suggestions while the query is
+//! being written.
 
 use std::collections::HashMap;
 
 use serde_json::Value;
 
-/// Consulta de introspección estándar.
+/// Standard introspection query.
 pub const INTROSPECTION_QUERY: &str = r#"query IntrospectionQuery {
   __schema {
     queryType { name }
@@ -42,7 +42,7 @@ fragment TypeRef on __Type {
   ofType { kind name ofType { kind name ofType { kind name ofType { kind name ofType { kind name ofType { kind name ofType { kind name } } } } } } }
 }"#;
 
-/// Tipo tal como se escribe (`[User!]!`) y el tipo con nombre de adentro.
+/// Type as written (`[User!]!`) and the named type inside it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TypeRef {
     pub display: String,
@@ -123,9 +123,9 @@ fn args(v: Option<&Value>) -> Vec<GqlArg> {
         .unwrap_or_default()
 }
 
-/// Lee la respuesta de la consulta de introspección.
+/// Reads the response to the introspection query.
 pub fn parse_introspection(body: &str) -> Result<GqlSchema, String> {
-    let v: Value = serde_json::from_str(body).map_err(|_| "La respuesta no es JSON.".to_string())?;
+    let v: Value = serde_json::from_str(body).map_err(|_| crate::t!("The response is not JSON.").to_string())?;
     let schema = v.get("data").and_then(|d| d.get("__schema")).or_else(|| v.get("__schema"));
     let Some(schema) = schema.filter(|s| s.is_object()) else {
         let msg = v
@@ -134,8 +134,8 @@ pub fn parse_introspection(body: &str) -> Result<GqlSchema, String> {
             .and_then(|e| e.first())
             .and_then(|e| e.get("message"))
             .and_then(|m| m.as_str())
-            .map(|m| format!("El servidor no devolvió el esquema: {m}"))
-            .unwrap_or_else(|| "El servidor no devolvió el esquema (¿tiene la introspección desactivada?).".into());
+            .map(|m| crate::t!("The server did not return the schema: {m}", m = m))
+            .unwrap_or_else(|| crate::t!("The server did not return the schema (is introspection turned off?).").into());
         return Err(msg);
     };
     let root = |k: &str| schema.get(k).and_then(|t| t.get("name")).and_then(|n| n.as_str()).map(String::from);
@@ -192,7 +192,7 @@ pub fn parse_introspection(body: &str) -> Result<GqlSchema, String> {
 }
 
 impl GqlSchema {
-    /// Cantidad de tipos propios (sin los internos `__Type`, etc.).
+    /// Number of the schema's own types (without internal ones like `__Type`).
     pub fn user_type_count(&self) -> usize {
         self.types.keys().filter(|k| !k.starts_with("__")).count()
     }
@@ -202,7 +202,7 @@ impl GqlSchema {
     }
 }
 
-// ---------------------------------------------------------------- sugerencias
+// ---------------------------------------------------------------- suggestions
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SuggestionKind {
@@ -216,7 +216,7 @@ pub enum SuggestionKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Suggestion {
     pub label: String,
-    /// Tipo o explicación corta.
+    /// Type or a short explanation.
     pub detail: String,
     pub doc: String,
     pub kind: SuggestionKind,
@@ -291,17 +291,17 @@ fn tokenize(src: &str) -> Vec<Tok> {
 
 #[derive(Clone, Debug)]
 enum Frame {
-    /// Llaves de una selección, con el tipo de sus campos.
+    /// Braces of a selection, with the type of its fields.
     Selection { ty: Option<String> },
-    /// Paréntesis de los argumentos de un campo.
+    /// Parentheses of a field's arguments.
     Args { field: Option<GqlField> },
-    /// Paréntesis de las variables de la operación, o de una directiva.
+    /// Parentheses of the operation's variables, or of a directive.
     Ignore(char),
-    /// Objeto o lista dentro de un valor.
+    /// Object or list inside a value.
     Value { input: Option<String>, close: char },
 }
 
-/// Dónde está el cursor.
+/// Where the cursor is.
 #[derive(Debug, PartialEq)]
 enum Spot {
     Top,
@@ -315,7 +315,7 @@ enum Spot {
 
 fn find_spot(schema: &GqlSchema, toks: &[Tok]) -> Spot {
     let mut stack: Vec<Frame> = Vec::new();
-    // Antes de abrir una selección: tipo raíz de la operación o tipo del fragmento.
+    // Before opening a selection: the operation's root type or the fragment's type.
     let mut pending_root: Option<Option<String>> = None;
     let mut last_field: Option<GqlField> = None;
     let mut last_arg: Option<String> = None;
@@ -343,7 +343,7 @@ fn find_spot(schema: &GqlSchema, toks: &[Tok]) -> Spot {
                 stack.push(Frame::Selection { ty });
             }
             (Some(Frame::Selection { ty }), Tok::Name(n)) => {
-                // alias: campo
+                // alias: field
                 if toks.get(i + 1) == Some(&Tok::Punct(':')) {
                     i += 1;
                 } else {
@@ -413,7 +413,7 @@ fn find_spot(schema: &GqlSchema, toks: &[Tok]) -> Spot {
                 stack.pop();
             }
             (Some(Frame::Value { input, .. }), Tok::Punct(c @ ('{' | '['))) => {
-                // objeto anidado: el tipo de su campo no se sigue, alcanza con no romper
+                // nested object: the type of its field is not followed, it is enough not to break
                 let inner = if *c == '[' { input.clone() } else { None };
                 stack.push(Frame::Value { input: inner, close: if *c == '{' { '}' } else { ']' } });
             }
@@ -461,8 +461,8 @@ fn find_spot(schema: &GqlSchema, toks: &[Tok]) -> Spot {
     }
 }
 
-/// Sugerencias para el cursor en `offset` (bytes). Devuelve dónde empieza
-/// la palabra que se está escribiendo y las opciones que la completan.
+/// Suggestions for the cursor at `offset` (bytes). Returns where the word
+/// being typed starts and the options that complete it.
 pub fn complete(schema: &GqlSchema, text: &str, offset: usize) -> (usize, Vec<Suggestion>) {
     let mut offset = offset.min(text.len());
     while !text.is_char_boundary(offset) {
@@ -477,7 +477,7 @@ pub fn complete(schema: &GqlSchema, text: &str, offset: usize) -> (usize, Vec<Su
         .map(|(i, _)| i)
         .unwrap_or(offset);
     let prefix = &before[start..];
-    // dentro de un comentario o de un texto no se sugiere nada
+    // nothing is suggested inside a comment or a string
     let line = &before[before.rfind('\n').map(|i| i + 1).unwrap_or(0)..];
     if line.contains('#') || line.matches('"').count() % 2 == 1 {
         return (start, Vec::new());
@@ -507,7 +507,7 @@ pub fn complete(schema: &GqlSchema, text: &str, offset: usize) -> (usize, Vec<Su
                         out.push(Suggestion {
                             label: f.name.clone(),
                             detail: f.ty.display.clone(),
-                            doc: if f.deprecated { format!("(Obsoleto) {}", f.description) } else { f.description.clone() },
+                            doc: if f.deprecated { crate::t!("(Deprecated) {text}", text = f.description) } else { f.description.clone() },
                             kind: SuggestionKind::Field,
                         });
                     }
@@ -516,7 +516,7 @@ pub fn complete(schema: &GqlSchema, text: &str, offset: usize) -> (usize, Vec<Su
                     for p in &t.possible_types {
                         out.push(Suggestion {
                             label: format!("... on {p}"),
-                            detail: "fragmento".into(),
+                            detail: crate::t!("fragment").into(),
                             doc: String::new(),
                             kind: SuggestionKind::Fragment,
                         });
@@ -585,7 +585,7 @@ mod tests {
           "types":[
             {"kind":"OBJECT","name":"Query","fields":[
               {"name":"user","args":[{"name":"id","type":{"kind":"NON_NULL","ofType":{"kind":"SCALAR","name":"ID"}}}],
-               "type":{"kind":"OBJECT","name":"User"},"isDeprecated":false,"description":"Un usuario"},
+               "type":{"kind":"OBJECT","name":"User"},"isDeprecated":false,"description":"A user"},
               {"name":"users","args":[{"name":"role","type":{"kind":"ENUM","name":"Role"}},{"name":"filter","type":{"kind":"INPUT_OBJECT","name":"UserFilter"}}],
                "type":{"kind":"NON_NULL","ofType":{"kind":"LIST","ofType":{"kind":"NON_NULL","ofType":{"kind":"OBJECT","name":"User"}}}},"isDeprecated":false},
               {"name":"search","args":[],"type":{"kind":"UNION","name":"Result"},"isDeprecated":false}
@@ -613,7 +613,7 @@ mod tests {
     }
 
     #[test]
-    fn lee_el_esquema() {
+    fn reads_the_schema() {
         let s = schema();
         assert_eq!(s.query.as_deref(), Some("Query"));
         let users = s.field("Query", "users").unwrap();
@@ -622,7 +622,7 @@ mod tests {
     }
 
     #[test]
-    fn sugiere_campos_por_nivel() {
+    fn suggests_fields_by_level() {
         assert_eq!(labels("{ u| }"), vec!["user", "users"]);
         assert_eq!(labels("query Q { user(id: 1) { n| } }"), vec!["name"]);
         assert_eq!(labels("{ users { friends { |"), vec!["id", "name", "friends", "role"]);
@@ -631,7 +631,7 @@ mod tests {
     }
 
     #[test]
-    fn sugiere_argumentos_y_valores() {
+    fn suggests_arguments_and_values() {
         assert_eq!(labels("{ users(|) { id } }"), vec!["role", "filter"]);
         assert_eq!(labels("{ users(role: |) { id } }"), vec!["ADMIN", "GUEST"]);
         assert_eq!(labels("{ users(filter: { n| }) { id } }"), vec!["nameContains"]);
@@ -639,7 +639,7 @@ mod tests {
     }
 
     #[test]
-    fn sugiere_palabras_y_fragmentos() {
+    fn suggests_keywords_and_fragments() {
         assert_eq!(labels("|"), vec!["query", "mutation", "fragment"]);
         assert_eq!(labels("{ search { | } }"), vec!["... on User"]);
         assert_eq!(labels("{ search { ... on User { n| } } }"), vec!["name"]);

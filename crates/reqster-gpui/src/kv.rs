@@ -1,8 +1,8 @@
-//! Tabla editable de pares clave/valor (params, headers, formularios, variables).
+//! Editable table of key/value pairs (params, headers, forms, variables).
 //!
-//! Todas las tablas se pueden pasar a edición en bloque (una línea
-//! `clave: valor` por par). Las de variables además tienen buscador, valores
-//! secretos que se ocultan, contador y avisos sobre nombres repetidos.
+//! Every table can switch to bulk editing (one `key: value` line per pair).
+//! Variable tables also have a search box, hidden secret values, a counter
+//! and warnings about repeated names.
 
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
@@ -15,7 +15,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use reqster_core::{KeyValue, bloque};
+use reqster_core::{KeyValue, bulk, t};
 
 pub enum KvEvent {
     Changed,
@@ -35,16 +35,16 @@ pub struct KvEditor {
     key_ph: SharedString,
     value_ph: SharedString,
     rows: Vec<Row>,
-    /// Tabla de variables: buscador, secretas, contador y avisos.
+    /// Variables table: search, secrets, counter and warnings.
     variables: bool,
-    /// Las claves vienen de otro lado (la URL): no se editan, no se agregan
-    /// ni se quitan filas.
+    /// Keys come from elsewhere (the URL): they are not edited, and rows are
+    /// not added or removed.
     fixed_keys: bool,
     search: Option<Entity<InputState>>,
-    /// Texto de la edición en bloque, cuando está abierta.
+    /// Bulk edit text, while it is open.
     bulk: Option<Entity<TextareaState>>,
-    /// Lo que había al abrir la edición en bloque, para no perder si una
-    /// variable era secreta o tenía descripción.
+    /// What was there when bulk edit opened, so a variable keeps being
+    /// secret or keeps its description.
     bulk_base: Vec<KeyValue>,
     _subs: Vec<Subscription>,
 }
@@ -75,17 +75,17 @@ impl KvEditor {
         this
     }
 
-    /// Claves fijas: solo se editan los valores.
+    /// Fixed keys: only values are edited.
     pub fn fixed_keys(mut self) -> Self {
         self.fixed_keys = true;
         self.rows.clear();
         self
     }
 
-    /// Modo variables: buscador, valores secretos, contador y avisos.
+    /// Variables mode: search, secret values, counter and warnings.
     pub fn for_variables(mut self, window: &mut Window, cx: &mut Context<Self>) -> Self {
         self.variables = true;
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Buscar por nombre o valor"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search by name or value")));
         self._subs.push(cx.subscribe(&search, |_, _, ev: &InputEvent, cx| {
             if matches!(ev, InputEvent::Change) {
                 cx.notify();
@@ -147,19 +147,19 @@ impl KvEditor {
         }
     }
 
-    /// Reemplaza el contenido sin emitir eventos. Si está abierta la edición
-    /// en bloque, se actualiza también ese texto.
+    /// Replaces the content without emitting events. If bulk edit is open,
+    /// its text is updated too.
     pub fn set_rows(&mut self, kvs: &[KeyValue], window: &mut Window, cx: &mut Context<Self>) {
         self.fill_rows(kvs, window, cx);
         if let Some(bulk) = &self.bulk {
             self.bulk_base = kvs.to_vec();
-            let text = bloque::to_text(kvs);
+            let text = bulk::to_text(kvs);
             bulk.update(cx, |s, cx| s.set_value(text, window, cx));
         }
         cx.notify();
     }
 
-    /// Carga una lista nueva y vuelve a la vista de tabla, sin búsqueda.
+    /// Loads a new list and goes back to the table view, with no search.
     pub fn reset(&mut self, kvs: &[KeyValue], window: &mut Window, cx: &mut Context<Self>) {
         self.bulk = None;
         self.bulk_base.clear();
@@ -172,7 +172,7 @@ impl KvEditor {
 
     pub fn rows(&self, cx: &App) -> Vec<KeyValue> {
         if let Some(bulk) = &self.bulk {
-            return bloque::from_text(&bulk.read(cx).value(), &self.bulk_base);
+            return bulk::from_text(&bulk.read(cx).value(), &self.bulk_base);
         }
         self.table_rows(cx)
     }
@@ -191,7 +191,7 @@ impl KvEditor {
             .collect()
     }
 
-    /// Cambia entre la tabla y la edición en bloque.
+    /// Switches between the table and bulk edit.
     pub fn toggle_bulk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.bulk.is_some() {
             let rows = self.rows(cx);
@@ -200,13 +200,13 @@ impl KvEditor {
             self.fill_rows(&rows, window, cx);
         } else {
             let rows = self.table_rows(cx);
-            let text = bloque::to_text(&rows);
+            let text = bulk::to_text(&rows);
             self.bulk_base = rows;
             let n = if self.variables { 12 } else { 7 };
             let bulk = cx.new(|cx| {
                 TextareaState::new(window, cx)
                     .rows(n)
-                    .placeholder("clave: valor\n// clave: valor desactivado")
+                    .placeholder(format!("{}\n// {}", t!("key: value"), t!("key: disabled value")))
                     .default_value(text)
             });
             self._subs.push(cx.subscribe(&bulk, |_, _, ev: &InputEvent, cx| {
@@ -232,11 +232,11 @@ impl KvEditor {
 
     fn bulk_toggle_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let in_bulk = self.bulk.is_some();
-        crate::ui::boton(SharedString::from(format!("{}-bulk", self.id)))
-            .label(if in_bulk { "Ver tabla" } else { "Edición en bloque" })
+        crate::ui::btn(SharedString::from(format!("{}-bulk", self.id)))
+            .label(if in_bulk { t!("Show table") } else { t!("Bulk edit") })
             .xsmall()
             .ghost()
-            .tooltip(if in_bulk { "Volver a la tabla" } else { "Editar todo como texto, una línea clave: valor por par" })
+            .tooltip(if in_bulk { t!("Back to the table") } else { t!("Edit everything as text, one key: value line per pair") })
             .on_click(cx.listener(|this, _, w, cx| this.toggle_bulk(w, cx)))
     }
 
@@ -248,12 +248,12 @@ impl KvEditor {
         }
         let off = rows.iter().filter(|k| !k.enabled).count();
         let secret = rows.iter().filter(|k| k.secret).count();
-        let mut parts = vec![if total == 1 { "1 variable".to_string() } else { format!("{total} variables") }];
+        let mut parts = vec![if total == 1 { t!("1 variable").to_string() } else { t!("{n} variables", n = total) }];
         if off > 0 {
-            parts.push(if off == 1 { "1 desactivada".into() } else { format!("{off} desactivadas") });
+            parts.push(if off == 1 { t!("1 disabled").into() } else { t!("{n} disabled", n = off) });
         }
         if secret > 0 {
-            parts.push(if secret == 1 { "1 secreta".into() } else { format!("{secret} secretas") });
+            parts.push(if secret == 1 { t!("1 secret").into() } else { t!("{n} secret", n = secret) });
         }
         Some(parts.join(" · "))
     }
@@ -290,7 +290,7 @@ impl Render for KvEditor {
                     div()
                         .text_xs()
                         .text_color(muted)
-                        .child("Una por línea, como clave: valor. Empezá la línea con // para desactivarla."),
+                        .child(t!("One per line, as key: value. Start the line with // to disable it.")),
                 );
         } else {
             let query = self
@@ -354,15 +354,15 @@ impl Render for KvEditor {
                         .when(variables, |d| {
                             d.child(div().w(px(24.)).when(ix != last, |d| {
                                 d.child(
-                                    crate::ui::boton(SharedString::from(format!("{id}-sec-{ix}")))
+                                    crate::ui::btn(SharedString::from(format!("{id}-sec-{ix}")))
                                         .icon(if secret { Lucide::Lock } else { Lucide::LockOpen })
                                         .ghost()
                                         .xsmall()
                                         .selected(secret)
                                         .tooltip(if secret {
-                                            "Secreta: el valor se oculta. Tocá para volverla normal"
+                                            t!("Secret: the value is hidden. Click to make it normal")
                                         } else {
-                                            "Marcar como secreta para ocultar el valor"
+                                            t!("Mark as secret to hide the value")
                                         })
                                         .on_click(cx.listener(move |this, _, w, cx| this.set_secret(ix, !secret, w, cx))),
                                 )
@@ -370,11 +370,11 @@ impl Render for KvEditor {
                         })
                         .child(div().w(px(24.)).when(ix != last && !fixed, |d| {
                             d.child(
-                                crate::ui::boton(SharedString::from(format!("{id}-del-{ix}")))
+                                crate::ui::btn(SharedString::from(format!("{id}-del-{ix}")))
                                     .icon(IconName::Close)
                                     .ghost()
                                     .xsmall()
-                                    .tooltip("Quitar")
+                                    .tooltip(t!("Remove"))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         if ix < this.rows.len() {
                                             this.rows.remove(ix);
@@ -394,13 +394,13 @@ impl Render for KvEditor {
                         .py_2()
                         .text_sm()
                         .text_color(muted)
-                        .child(format!("Ninguna variable coincide con «{query}».")),
+                        .child(t!("No variable matches '{query}'.", query = query)),
                 );
             }
         }
 
         if variables {
-            let warnings = bloque::variable_warnings(&self.rows(cx));
+            let warnings = bulk::variable_warnings(&self.rows(cx));
             if !warnings.is_empty() {
                 let color = cx.theme().warning;
                 root = root.child(

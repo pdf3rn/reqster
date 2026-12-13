@@ -1,4 +1,4 @@
-//! Configuración TLS (rustls con ring) compartida por WebSocket y gRPC.
+//! TLS configuration (rustls with ring) shared by WebSocket and gRPC.
 
 use std::sync::Arc;
 
@@ -11,7 +11,7 @@ use rustls::{ClientConfig, ConfigBuilder, DigitallySignedStruct, SignatureScheme
 
 use crate::model::ClientCert;
 
-/// Certificado de cliente ya leído: la cadena y la clave privada.
+/// Client certificate already read: the chain and the private key.
 #[derive(Debug)]
 pub struct ClientIdentity {
     pub chain: Vec<CertificateDer<'static>>,
@@ -27,7 +27,7 @@ impl Clone for ClientIdentity {
     }
 }
 
-/// `~/algo` pasa a la carpeta personal.
+/// `~/something` goes to the home folder.
 pub fn expand_path(p: &str) -> std::path::PathBuf {
     let p = p.trim();
     if let Some(rest) = p.strip_prefix("~/") {
@@ -39,56 +39,56 @@ pub fn expand_path(p: &str) -> std::path::PathBuf {
 }
 
 fn read(path: &str, what: &str) -> Result<Vec<u8>, String> {
-    std::fs::read(expand_path(path)).map_err(|e| format!("No se pudo leer {what} {}", crate::errores::io_message(path, &e)))
+    std::fs::read(expand_path(path)).map_err(|e| crate::t!("Could not read {what} {e}", what = what, e = crate::errors::io_message(path, &e)))
 }
 
-/// Lee el certificado de cliente: un archivo PFX/P12 con su contraseña, o
-/// un certificado PEM (o DER) con su clave PEM. Si no hay archivo de clave,
-/// se busca la clave dentro del archivo del certificado.
+/// Reads the client certificate: a PFX/P12 file with its password, or a PEM
+/// (or DER) certificate with its PEM key. If there is no key file, the key
+/// is looked up inside the certificate file.
 pub fn load_identity(c: &ClientCert) -> Result<ClientIdentity, String> {
     if !c.pfx_path.trim().is_empty() {
-        let data = read(&c.pfx_path, "el archivo PFX")?;
+        let data = read(&c.pfx_path, crate::t!("the PFX file"))?;
         let ks = p12_keystore::KeyStore::from_pkcs12(&data, &c.passphrase, p12_keystore::Pkcs12ImportPolicy::Relaxed)
-            .map_err(|e| format!("No se pudo abrir el PFX (¿la contraseña es correcta?): {e}"))?;
-        let (_, kc) = ks.private_key_chain().ok_or("El PFX no trae una clave privada.")?;
+            .map_err(|e| crate::t!("Could not open the PFX (is the password right?): {e}", e = e))?;
+        let (_, kc) = ks.private_key_chain().ok_or(crate::t!("The PFX has no private key."))?;
         let chain: Vec<CertificateDer<'static>> =
             kc.certs().iter().map(|c| CertificateDer::from(c.as_der().to_vec())).collect();
         if chain.is_empty() {
-            return Err("El PFX no trae el certificado.".into());
+            return Err(crate::t!("The PFX has no certificate.").into());
         }
         let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(kc.key().as_der().to_vec()));
         return Ok(ClientIdentity { chain, key });
     }
     if c.cert_path.trim().is_empty() {
-        return Err("Falta el archivo del certificado.".into());
+        return Err(crate::t!("The certificate file is missing.").into());
     }
-    let cert_data = read(&c.cert_path, "el certificado")?;
+    let cert_data = read(&c.cert_path, crate::t!("the certificate"))?;
     let mut chain: Vec<CertificateDer<'static>> = CertificateDer::pem_slice_iter(&cert_data)
         .collect::<Result<_, _>>()
-        .map_err(|e| format!("El certificado no se pudo leer: {e}"))?;
+        .map_err(|e| crate::t!("The certificate could not be read: {e}", e = e))?;
     if chain.is_empty() {
         if cert_data.first() == Some(&0x30) {
             chain.push(CertificateDer::from(cert_data.clone()));
         } else {
-            return Err("El archivo del certificado no tiene ningún certificado PEM.".into());
+            return Err(crate::t!("The certificate file has no PEM certificate.").into());
         }
     }
     if chain.first().is_some_and(|c| is_v1(c.as_ref())) {
-        return Err("El certificado es X.509 versión 1 y no se acepta en TLS. Hace falta uno versión 3 (con extensiones).".into());
+        return Err(crate::t!("The certificate is X.509 version 1, which TLS does not accept. A version 3 one (with extensions) is needed.").into());
     }
-    let key_data = if c.key_path.trim().is_empty() { cert_data } else { read(&c.key_path, "la clave")? };
+    let key_data = if c.key_path.trim().is_empty() { cert_data } else { read(&c.key_path, crate::t!("the key"))? };
     if String::from_utf8_lossy(&key_data).contains("ENCRYPTED PRIVATE KEY") {
-        return Err("La clave está cifrada con contraseña. Usá un archivo PFX o una clave sin cifrar.".into());
+        return Err(crate::t!("The key is encrypted with a password. Use a PFX file or an unencrypted key.").into());
     }
     let key = match PrivateKeyDer::from_pem_slice(&key_data) {
         Ok(k) => k,
         Err(_) if key_data.first() == Some(&0x30) => PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key_data)),
-        Err(_) => return Err("No se encontró la clave privada (PEM).".into()),
+        Err(_) => return Err(crate::t!("The private key (PEM) was not found.").into()),
     };
     Ok(ClientIdentity { chain, key })
 }
 
-/// Salta el encabezado DER (etiqueta y largo) y devuelve el contenido.
+/// Skips the DER header (tag and length) and returns the content.
 fn der_inner(d: &[u8]) -> Option<&[u8]> {
     let len_byte = *d.get(1)?;
     let (len, start) = if len_byte < 0x80 {
@@ -107,8 +107,8 @@ fn der_inner(d: &[u8]) -> Option<&[u8]> {
     d.get(start..start.checked_add(len)?)
 }
 
-/// Un certificado X.509 v1 no trae la versión explícita ([0]) al principio
-/// de los datos firmados; rustls no los acepta.
+/// An X.509 v1 certificate has no explicit version ([0]) at the start of the
+/// signed data; rustls does not accept them.
 fn is_v1(der: &[u8]) -> bool {
     match der_inner(der).and_then(der_inner) {
         Some(tbs) => tbs.first() != Some(&0xA0),
@@ -126,7 +126,7 @@ fn pem_block(label: &str, der: &[u8], out: &mut String) {
     out.push_str(&format!("-----END {label}-----\n"));
 }
 
-/// La identidad en PEM (certificados y clave), como la pide el cliente HTTP.
+/// The identity as PEM (certificates and key), as the HTTP client wants it.
 pub fn identity_pem(id: &ClientIdentity) -> Vec<u8> {
     let mut out = String::new();
     for c in &id.chain {
@@ -146,23 +146,23 @@ fn finish(b: ConfigBuilder<ClientConfig, WantsClientCert>, id: Option<&ClientIde
     match id {
         Some(id) => b
             .with_client_auth_cert(id.chain.clone(), id.key.clone_key())
-            .map_err(|e| format!("El certificado de cliente no sirve: {e}")),
+            .map_err(|e| crate::t!("The client certificate does not work: {e}", e = e)),
         None => Ok(b.with_no_client_auth()),
     }
 }
 
-/// Arma un `ClientConfig` que verifica con los certificados del sistema. Si `verify` es `false`
-/// acepta cualquier certificado (útil para servidores de desarrollo). Con
-/// `identity` se presenta ese certificado de cliente (TLS mutuo).
+/// Builds a `ClientConfig` that verifies with the system certificates. If `verify` is `false`
+/// it accepts any certificate (useful for development servers). With
+/// `identity` that client certificate is presented (mutual TLS).
 #[allow(deprecated)]
 pub fn client_config(verify: bool, alpn: &[&[u8]], identity: Option<&ClientIdentity>) -> Result<Arc<ClientConfig>, String> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let builder = ClientConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()
-        .expect("versiones TLS");
+        .expect("TLS versions");
     let mut cfg = if verify {
-        // como el cliente HTTP: certificados del sistema, y si no se pueden
-        // leer, las raíces de webpki
+        // like the HTTP client: system certificates, and if they cannot be
+        // read, the webpki roots
         match rustls_platform_verifier::Verifier::new(provider.clone()) {
             Ok(v) => finish(builder.dangerous().with_custom_certificate_verifier(Arc::new(v)), identity)?,
             Err(_) => {
@@ -179,7 +179,7 @@ pub fn client_config(verify: bool, alpn: &[&[u8]], identity: Option<&ClientIdent
     Ok(Arc::new(cfg))
 }
 
-/// Config TLS para un destino, con el certificado de cliente que le toque.
+/// TLS config for a target, with the client certificate that applies.
 pub fn config_for(verify: bool, alpn: &[&[u8]], cert: Option<&ClientCert>) -> Result<Arc<ClientConfig>, String> {
     let id = cert.map(load_identity).transpose()?;
     client_config(verify, alpn, id.as_ref())
@@ -228,15 +228,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn detecta_certificados_v1() {
-        // SEQUENCE { SEQUENCE { [0] { INTEGER 2 } ... } }: versión 3.
+    fn detects_v1_certificates() {
+        // SEQUENCE { SEQUENCE { [0] { INTEGER 2 } ... } }: version 3.
         let v3 = [0x30, 0x07, 0x30, 0x05, 0xA0, 0x03, 0x02, 0x01, 0x02];
-        // SEQUENCE { SEQUENCE { INTEGER (número de serie) } }: versión 1.
+        // SEQUENCE { SEQUENCE { INTEGER (serial number) } }: version 1.
         let v1 = [0x30, 0x05, 0x30, 0x03, 0x02, 0x01, 0x07];
         assert!(!is_v1(&v3));
         assert!(is_v1(&v1));
         assert!(!is_v1(&[0x30]));
-        // Largo en forma extendida.
+        // Length in long form.
         let mut long = vec![0x30, 0x81, 0x83, 0x30, 0x81, 0x80, 0xA0];
         long.resize(6 + 0x80, 0);
         assert!(!is_v1(&long));

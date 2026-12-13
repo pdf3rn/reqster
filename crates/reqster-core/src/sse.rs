@@ -1,9 +1,9 @@
-//! Eventos enviados por el servidor (SSE, `text/event-stream`).
+//! Server-sent events (SSE, `text/event-stream`).
 //!
-//! La petición se arma igual que una HTTP (método, encabezados, cuerpo y
-//! autorización), así sirve también para APIs que responden con un flujo de
-//! eventos a un POST. Los eventos se informan con los mismos tipos que el
-//! WebSocket, para mostrarlos con la misma vista.
+//! The request is built like an HTTP one (method, headers, body and
+//! authorization), so it also works for APIs that answer a POST with a
+//! stream of events. Events are reported with the same types as WebSocket,
+//! so they are shown with the same view.
 
 use std::time::Instant;
 
@@ -15,19 +15,19 @@ use crate::model::{Auth, Request};
 use crate::vars::VarScope;
 use crate::ws::{WsCommand, WsDir, WsEvent, WsMessage, WsPayload};
 
-/// Un evento ya armado.
+/// A complete event.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SseEvent {
-    /// Nombre del evento (`message` si el servidor no puso uno).
+    /// Event name (`message` if the server did not set one).
     pub event: String,
     pub data: String,
     pub id: Option<String>,
-    /// Milisegundos de reconexión que pidió el servidor.
+    /// Reconnection milliseconds requested by the server.
     pub retry: Option<u64>,
 }
 
 impl SseEvent {
-    /// Texto para el registro: los datos, con el nombre delante si no es el común.
+    /// Text for the log: the data, with the name in front if it is not the usual one.
     pub fn display(&self) -> String {
         let mut s = String::new();
         if self.event != "message" {
@@ -41,7 +41,7 @@ impl SseEvent {
     }
 }
 
-/// Lector incremental del formato `text/event-stream`.
+/// Incremental reader for the `text/event-stream` format.
 #[derive(Debug, Default)]
 pub struct SseParser {
     pending: String,
@@ -49,7 +49,7 @@ pub struct SseParser {
     data: Vec<String>,
     id: Option<String>,
     retry: Option<u64>,
-    /// Comentarios (líneas que empiezan con `:`), por si se quieren mostrar.
+    /// Comments (lines starting with `:`), in case they should be shown.
     pub comments: usize,
 }
 
@@ -58,19 +58,19 @@ impl SseParser {
         Self::default()
     }
 
-    /// Agrega texto recibido y devuelve los eventos que quedaron completos.
+    /// Adds received text and returns the events that are now complete.
     pub fn feed(&mut self, chunk: &str) -> Vec<SseEvent> {
         self.pending.push_str(chunk);
         let mut out = Vec::new();
         loop {
-            // Una línea termina en \n, \r\n o \r.
+            // A line ends in \n, \r\n or \r.
             let Some(pos) = self.pending.find(['\n', '\r']) else { break };
             let line: String = self.pending[..pos].to_string();
             let mut skip = 1;
             if self.pending[pos..].starts_with("\r\n") {
                 skip = 2;
             } else if self.pending[pos..].starts_with('\r') && pos + 1 == self.pending.len() {
-                // Un \r al final puede ser la mitad de un \r\n: esperar más texto.
+                // A \r at the end may be half of a \r\n: wait for more text.
                 break;
             }
             self.pending.drain(..pos + skip);
@@ -81,7 +81,7 @@ impl SseParser {
         out
     }
 
-    /// Lo que quede al terminar la conexión (un evento sin línea en blanco final se descarta, como manda la norma).
+    /// Whatever is left when the connection ends (an event without a final blank line is dropped, as the spec says).
     pub fn finish(&mut self) -> Option<SseEvent> {
         None
     }
@@ -124,8 +124,8 @@ impl SseParser {
     }
 }
 
-/// Envía la petición y va informando los eventos hasta que el servidor
-/// cierre, haya un error o llegue `WsCommand::Close` (o se cierre `cmds`).
+/// Sends the request and reports events until the server closes, there is
+/// an error or `WsCommand::Close` arrives (or `cmds` is closed).
 pub async fn run(
     client: HttpClient,
     req: Request,
@@ -158,16 +158,17 @@ pub async fn run(
         .collect();
     let ms = start.elapsed().as_secs_f64() * 1000.0;
     if !status.is_success() {
-        // Leer un poco del cuerpo para explicar el error.
+        // Read a bit of the body to explain the error.
         let body = resp.text().await.unwrap_or_default();
         let mut body: String = body.chars().take(500).collect();
         if !body.is_empty() {
             body = format!(": {body}");
         }
-        let _ = events.send(WsEvent::Error(format!(
-            "El servidor respondió {} {}{body}",
-            status.as_u16(),
-            status.canonical_reason().unwrap_or("")
+        let _ = events.send(WsEvent::Error(crate::t!(
+            "The server answered {code} {reason}{body}",
+            code = status.as_u16(),
+            reason = status.canonical_reason().unwrap_or(""),
+            body = body
         )));
         return;
     }
@@ -180,16 +181,16 @@ pub async fn run(
     if !ct.contains("text/event-stream") {
         let _ = events.send(WsEvent::Message(WsMessage::new(
             WsDir::Received,
-            WsPayload::Text(format!(
-                "[aviso] La respuesta no es text/event-stream ({}); se lee igual.",
-                if ct.is_empty() { "sin tipo" } else { &ct }
+            WsPayload::Text(crate::t!(
+                "[warning] The response is not text/event-stream ({ct}); reading it anyway.",
+                ct = if ct.is_empty() { crate::t!("no type") } else { ct.as_str() }
             )),
         )));
     }
 
     let mut parser = SseParser::new();
     let mut stream = resp.bytes_stream();
-    // Bytes de un carácter UTF-8 partido entre dos fragmentos.
+    // Bytes of a UTF-8 character split between two chunks.
     let mut carry: Vec<u8> = Vec::new();
     loop {
         tokio::select! {
@@ -211,7 +212,7 @@ pub async fn run(
                     }
                 }
                 Some(Err(e)) => {
-                    let _ = events.send(WsEvent::Error(format!("Se cortó el flujo: {}", describe_error(&e))));
+                    let _ = events.send(WsEvent::Error(crate::t!("The stream was cut: {e}", e = describe_error(&e))));
                     return;
                 }
                 None => {
@@ -227,7 +228,7 @@ pub async fn run(
     }
 }
 
-/// Termina cuando llega `Close` o se cierra el canal de comandos.
+/// Ends when `Close` arrives or the command channel is closed.
 async fn wait_close(cmds: &mut UnboundedReceiver<WsCommand>) {
     loop {
         match cmds.recv().await {
@@ -244,17 +245,17 @@ mod tests {
     #[test]
     fn parses_events_split_across_chunks() {
         let mut p = SseParser::new();
-        let mut evs = p.feed(": hola\nevent: tick\ndata: 1\n");
+        let mut evs = p.feed(": hello\nevent: tick\ndata: 1\n");
         assert!(evs.is_empty());
         evs.extend(p.feed("\ndata: lin"));
-        evs.extend(p.feed("ea a\r\ndata: linea b\r\nid: 7\r\n\r\n"));
-        evs.extend(p.feed("data: sin nombre\n\n"));
+        evs.extend(p.feed("e a\r\ndata: line b\r\nid: 7\r\n\r\n"));
+        evs.extend(p.feed("data: no name\n\n"));
         assert_eq!(evs.len(), 3);
         assert_eq!(evs[0], SseEvent { event: "tick".into(), data: "1".into(), id: None, retry: None });
-        assert_eq!(evs[1].data, "linea a\nlinea b");
+        assert_eq!(evs[1].data, "line a\nline b");
         assert_eq!(evs[1].id.as_deref(), Some("7"));
         assert_eq!(evs[2].event, "message");
-        // el id se mantiene hasta que el servidor mande otro
+        // the id is kept until the server sends another one
         assert_eq!(evs[2].id.as_deref(), Some("7"));
         assert_eq!(p.comments, 1);
     }
@@ -272,7 +273,7 @@ mod tests {
     #[test]
     fn empty_data_is_not_dispatched() {
         let mut p = SseParser::new();
-        assert!(p.feed("event: solo\n\n").is_empty());
+        assert!(p.feed("event: alone\n\n").is_empty());
         assert_eq!(p.feed("data:\n\n")[0].data, "");
     }
 }

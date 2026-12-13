@@ -1,12 +1,12 @@
-//! Documentación de una colección: descripción, vista en el navegador y
-//! exportación a HTML o Markdown.
+//! Collection documentation: description, browser preview and export to
+//! HTML or Markdown.
 
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
     button::ButtonVariants as _, h_flex, input::Editor, v_flex, ActiveTheme as _, Sizable as _, WindowExt as _,
 };
 use gpui_kit::*;
-use reqster_core::{docs, Item};
+use reqster_core::{docs, t, Item};
 use uuid::Uuid;
 
 use crate::app::Reqster;
@@ -14,18 +14,18 @@ use crate::ui::{field_label, footer};
 
 type Cx<'a> = Context<'a, Reqster>;
 
-/// Nombre de archivo sin caracteres raros.
+/// File name without odd characters.
 fn file_stem(name: &str) -> String {
     let s: String = name
         .chars()
         .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
         .collect();
     let s = s.trim_matches('-').to_string();
-    if s.is_empty() { "coleccion".into() } else { s }
+    if s.is_empty() { "collection".into() } else { s }
 }
 
 impl Reqster {
-    /// Guarda la descripción escrita en el diálogo.
+    /// Saves the description written in the dialog.
     fn save_collection_description(&mut self, cid: Uuid, cx: &mut Cx) {
         let text = self.dlg_md.read(cx).value().to_string();
         if let Some(c) = self.ws.collection_mut(cid) {
@@ -50,30 +50,30 @@ impl Reqster {
         self.dlg_md.update(cx, |s, cx| s.set_value(desc, window, cx));
         let view = cx.entity().downgrade();
         let md = self.dlg_md.clone();
-        let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
-        let summary = format!(
-            "{}, {}, {} con descripción y {}.",
-            plural(requests, "petición", "peticiones"),
-            plural(n_folders, "carpeta", "carpetas"),
-            described,
-            plural(examples, "ejemplo de respuesta", "ejemplos de respuesta"),
+        let count = |n: usize, one: &'static str, many: String| if n == 1 { one.to_string() } else { many };
+        let summary = t!(
+            "{requests}, {folders}, {described} with a description and {examples}.",
+            requests = count(requests, t!("1 request"), t!("{n} requests", n = requests)),
+            folders = count(n_folders, t!("1 folder"), t!("{n} folders", n = n_folders)),
+            described = described,
+            examples = count(examples, t!("1 response example"), t!("{n} response examples", n = examples)),
         );
         window.open_dialog(cx, move |d, _, cx| {
             let theme = cx.theme();
             let muted = theme.muted_foreground;
             let (v1, v2, v3) = (view.clone(), view.clone(), view.clone());
-            d.title(format!("Documentación de «{name}»"))
+            d.title(t!("Documentation for '{name}'", name = name))
                 .w(px(720.))
                 .child(
                     v_flex()
                         .gap_3()
                         .child(
                             div().text_xs().text_color(muted).child(
-                                "Se arma con la descripción de la colección, de cada carpeta y de cada petición (pestaña Docs), sus parámetros, encabezados, cuerpo y ejemplos. Los secretos no se incluyen.",
+                                t!("Built from the description of the collection, of each folder and of each request (Docs tab), their parameters, headers, body and examples. Secrets are not included."),
                             ),
                         )
                         .child(div().text_sm().child(summary.clone()))
-                        .child(field_label("Descripción de la colección (Markdown)", cx))
+                        .child(field_label(t!("Collection description (Markdown)"), cx))
                         .child(
                             div()
                                 .h(px(220.))
@@ -87,9 +87,9 @@ impl Reqster {
                             h_flex()
                                 .gap_2()
                                 .child(
-                                    crate::ui::boton("docs-open")
+                                    crate::ui::btn("docs-open")
                                         .icon(Lucide::ExternalLink)
-                                        .label("Abrir en el navegador")
+                                        .label(t!("Open in the browser"))
                                         .small()
                                         .outline()
                                         .on_click(move |_, w, cx| {
@@ -97,9 +97,9 @@ impl Reqster {
                                         }),
                                 )
                                 .child(
-                                    crate::ui::boton("docs-html")
+                                    crate::ui::btn("docs-html")
                                         .icon(Lucide::Download)
-                                        .label("Exportar HTML…")
+                                        .label(t!("Export HTML…"))
                                         .small()
                                         .ghost()
                                         .on_click(move |_, w, cx| {
@@ -107,9 +107,9 @@ impl Reqster {
                                         }),
                                 )
                                 .child(
-                                    crate::ui::boton("docs-md")
+                                    crate::ui::btn("docs-md")
                                         .icon(Lucide::FileText)
-                                        .label("Exportar Markdown…")
+                                        .label(t!("Export Markdown…"))
                                         .small()
                                         .ghost()
                                         .on_click(move |_, w, cx| {
@@ -118,14 +118,14 @@ impl Reqster {
                                 ),
                         ),
                 )
-                .footer(footer(&view, "Guardar", move |this, _, cx| {
+                .footer(footer(&view, t!("Save"), move |this, _, cx| {
                     this.save_collection_description(cid, cx);
                     true
                 }))
         });
     }
 
-    /// Escribe la página en la carpeta de datos y la abre en el navegador.
+    /// Writes the page to the data folder and opens it in the browser.
     fn docs_preview(&mut self, cid: Uuid, window: &mut Window, cx: &mut Cx) {
         self.save_collection_description(cid, cx);
         let Some(c) = self.ws.collection(cid) else { return };
@@ -137,7 +137,7 @@ impl Reqster {
                 let p = path.display().to_string().replace('\\', "/");
                 cx.open_url(&format!("file:///{}", p.trim_start_matches('/')))
             }
-            Err(e) => window.push_notification(format!("No se pudo crear la página: {e}"), cx),
+            Err(e) => window.push_notification(t!("Could not create the page: {e}", e = e), cx),
         }
     }
 
@@ -148,8 +148,8 @@ impl Reqster {
         let file = format!("{}.{ext}", file_stem(&c.name));
         if let Some(path) = rfd::FileDialog::new().set_file_name(file).save_file() {
             match std::fs::write(&path, text) {
-                Ok(_) => window.push_notification(format!("Documentación guardada en {}", path.display()), cx),
-                Err(e) => window.push_notification(format!("No se pudo guardar: {e}"), cx),
+                Ok(_) => window.push_notification(t!("Documentation saved to {path}", path = path.display()), cx),
+                Err(e) => window.push_notification(t!("Could not save: {e}", e = e), cx),
             }
         }
     }

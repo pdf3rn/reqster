@@ -1,7 +1,7 @@
-//! Dibujo de los paneles de WebSocket, eventos del servidor (SSE) y gRPC.
+//! Drawing of the WebSocket, server-sent events (SSE) and gRPC panels.
 
 use reqster_core::ws::{WsDir, WsPayload};
-use reqster_core::RequestKind;
+use reqster_core::{t, RequestKind};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _,
     button::ButtonVariants as _,
@@ -40,7 +40,7 @@ fn tabs_shell(id: &'static str, selected: usize, labels: Vec<(Lucide, String)>, 
 }
 
 impl Reqster {
-    // ================= WebSocket: petición =================
+    // ================= WebSocket: request =================
 
     pub fn render_ws_editor(&mut self, _: &mut Window, cx: &mut Cx) -> impl IntoElement {
         let t = self.tab();
@@ -53,8 +53,8 @@ impl Reqster {
         let muted = cx.theme().muted_foreground;
         let content: AnyElement = match section {
             0 => {
-                // Margen a la derecha para que la X de quitar no quede debajo de
-                // la barra de desplazamiento (ahí el cursor vuelve a la flecha).
+                // Right margin so the remove X is not under the scrollbar
+                // (the cursor turns back into an arrow there).
                 let mut list = v_flex().gap_1().pr_3();
                 for (ix, m) in saved.iter().enumerate() {
                     let preview: String = m.chars().take(80).collect::<String>().replace('\n', " ");
@@ -62,9 +62,9 @@ impl Reqster {
                         h_flex()
                             .gap_2()
                             .child(
-                                crate::ui::boton(SharedString::from(format!("ws-saved-send-{ix}")))
+                                crate::ui::btn(SharedString::from(format!("ws-saved-send-{ix}")))
                                     .icon(Lucide::SendHorizontal)
-                                    .label("Enviar")
+                                    .label(t!("Send"))
                                     .xsmall()
                                     .outline()
                                     .disabled(!open)
@@ -82,7 +82,7 @@ impl Reqster {
                                     .child(preview),
                             )
                             .child(
-                                crate::ui::boton(SharedString::from(format!("ws-saved-del-{ix}")))
+                                crate::ui::btn(SharedString::from(format!("ws-saved-del-{ix}")))
                                     .icon(IconName::Close)
                                     .xsmall()
                                     .ghost()
@@ -97,30 +97,30 @@ impl Reqster {
                         h_flex()
                             .gap_2()
                             .child(
-                                crate::ui::boton("ws-send")
+                                crate::ui::btn("ws-send")
                                     .icon(Lucide::SendHorizontal)
-                                    .label("Enviar mensaje")
+                                    .label(t!("Send message"))
                                     .primary()
                                     .small()
                                     .disabled(!open)
                                     .when(!open, |b| b.cursor_default())
-                                    .tooltip("Enviar (Ctrl+Enter)")
+                                    .tooltip(t!("Send (Ctrl+Enter)"))
                                     .on_click(cx.listener(|this, _, w, cx| this.ws_send_current(w, cx))),
                             )
                             .child(
-                                crate::ui::boton("ws-save-msg")
+                                crate::ui::btn("ws-save-msg")
                                     .icon(Lucide::BookmarkPlus)
-                                    .label("Guardar mensaje")
+                                    .label(t!("Save message"))
                                     .small()
                                     .outline()
                                     .on_click(cx.listener(|this, _, w, cx| this.ws_save_message(w, cx))),
                             )
                             .when(!open, |d| {
-                                d.child(div().text_xs().text_color(muted).child("Conectate para poder enviar."))
+                                d.child(div().text_xs().text_color(muted).child(t!("Connect to be able to send.")))
                             }),
                     )
                     .when(!saved.is_empty(), |d| {
-                        d.child(field_label("Mensajes guardados (tocá uno para editarlo)", cx)).child(list)
+                        d.child(field_label(t!("Saved messages (click one to edit it)"), cx)).child(list)
                     })
                     .into_any_element()
             }
@@ -134,14 +134,14 @@ impl Reqster {
             .child(tabs_shell(
                 "ws-req-tabs",
                 section,
-                vec![(Lucide::MessageSquare, "Mensaje".into()), (Lucide::List, count("Encabezados", n_headers)), (Lucide::KeyRound, "Autorización".into()), (Lucide::SlidersHorizontal, count("Params", n_params))],
+                vec![(Lucide::MessageSquare, t!("Message").into()), (Lucide::List, count(t!("Headers"), n_headers)), (Lucide::KeyRound, t!("Authorization").into()), (Lucide::SlidersHorizontal, count(t!("Params"), n_params))],
                 cx,
                 false,
             ))
             .child(div().id("ws-req-content").flex_1().min_h_0().py_2().overflow_y_scrollbar().child(content))
     }
 
-    // ================= WebSocket: mensajes =================
+    // ================= WebSocket: messages =================
 
     pub fn render_ws_response(&mut self, _: &mut Window, cx: &mut Cx) -> impl IntoElement {
         let theme = cx.theme().clone();
@@ -154,36 +154,36 @@ impl Reqster {
         let idle = matches!(t.ws_info, WsInfo::Idle);
         let connecting = matches!(t.ws_info, WsInfo::Connecting);
         let (pill, pill_color, mut meta, failure): (&str, Hsla, Vec<String>, Option<String>) = match &t.ws_info {
-            WsInfo::Idle => ("Sin conectar", muted, vec![], None),
-            WsInfo::Connecting => ("Conectando", palette::amber(), vec![], None),
-            WsInfo::Open { status, ms, .. } => (if sse { "Escuchando" } else { "Conectado" }, palette::green(), vec![status.to_string(), format!("{ms:.0} ms")], None),
+            WsInfo::Idle => (t!("Not connected"), muted, vec![], None),
+            WsInfo::Connecting => (t!("Connecting"), palette::amber(), vec![], None),
+            WsInfo::Open { status, ms, .. } => (if sse { t!("Listening") } else { t!("Connected") }, palette::green(), vec![status.to_string(), format!("{ms:.0} ms")], None),
             WsInfo::Closed { code, reason, by_server } => {
                 let mut meta = vec![];
                 if let Some(c) = code {
-                    meta.push(format!("código {c}"));
+                    meta.push(t!("code {c}", c = c));
                 }
                 if !reason.is_empty() {
                     meta.push(reason.clone());
                 }
                 let label = match (sse, *by_server) {
-                    (true, true) => "Terminado por el servidor",
-                    (true, false) => "Detenido",
-                    (false, true) => "Cerrada por el servidor",
-                    (false, false) => "Desconectado",
+                    (true, true) => t!("Ended by the server"),
+                    (true, false) => t!("Stopped"),
+                    (false, true) => t!("Closed by the server"),
+                    (false, false) => t!("Disconnected"),
                 };
                 (label, muted, meta, None)
             }
-            WsInfo::Failed(e) => ("Sin conexión", palette::red(), vec![], Some(e.clone())),
+            WsInfo::Failed(e) => (t!("No connection"), palette::red(), vec![], Some(e.clone())),
         };
         let n = t.ws_log.len();
         let sent = t.ws_log.iter().filter(|m| m.dir == WsDir::Sent).count();
         let bytes: usize = t.ws_log.iter().map(|m| m.len()).sum();
         if n > 0 {
             if sse {
-                meta.push(format!("{n} eventos"));
+                meta.push(t!("{n} events", n = n));
             } else {
-                meta.push(format!("{sent} enviados"));
-                meta.push(format!("{} recibidos", n - sent));
+                meta.push(t!("{n} sent", n = sent));
+                meta.push(t!("{n} received", n = n - sent));
             }
             meta.push(human_size(bytes));
         }
@@ -191,17 +191,17 @@ impl Reqster {
             .child(status_pill(pill, pill_color))
             .child(meta_line(meta, cx))
             .child(div().flex_1())
-            .child(crate::ui::boton("ws-copy").icon(IconName::Copy).label("Copiar").xsmall().ghost().on_click(cx.listener(|this, _, w, cx| this.ws_copy_log(w, cx))))
-            .child(crate::ui::boton("ws-clear").icon(Lucide::Eraser).label("Limpiar").xsmall().ghost().on_click(cx.listener(|this, _, _, cx| this.ws_clear(cx))));
+            .child(crate::ui::btn("ws-copy").icon(IconName::Copy).label(t!("Copy")).xsmall().ghost().on_click(cx.listener(|this, _, w, cx| this.ws_copy_log(w, cx))))
+            .child(crate::ui::btn("ws-clear").icon(Lucide::Eraser).label(t!("Clear")).xsmall().ghost().on_click(cx.listener(|this, _, _, cx| this.ws_clear(cx))));
 
         let content: AnyElement = if section == 0 {
             if n == 0 && connecting {
-                loading_state("Conectando…", cx).into_any_element()
+                loading_state(t!("Connecting…"), cx).into_any_element()
             } else if n == 0 && idle && sse {
                 empty_state(
                     IconName::Network,
-                    "Todavía no estás escuchando",
-                    "Tocá Escuchar. Los eventos que mande el servidor aparecen acá, en orden.",
+                    t!("You are not listening yet"),
+                    t!("Click Listen. The events the server sends show up here, in order."),
                     Some("Ctrl+Enter"),
                     cx,
                 )
@@ -209,17 +209,17 @@ impl Reqster {
             } else if n == 0 && idle {
                 empty_state(
                     IconName::Network,
-                    "Sin conexión abierta",
-                    "Tocá Conectar. Los mensajes que mandes y recibas aparecen acá.",
+                    t!("No open connection"),
+                    t!("Click Connect. The messages you send and receive show up here."),
                     Some("Ctrl+Enter"),
                     cx,
                 )
                 .into_any_element()
             } else if n == 0 && sse {
-                empty_state(IconName::Inbox, "Todavía no llegaron eventos", "Cada evento que mande el servidor aparece acá.", None, cx)
+                empty_state(IconName::Inbox, t!("No events yet"), t!("Every event the server sends shows up here."), None, cx)
                     .into_any_element()
             } else if n == 0 {
-                empty_state(IconName::Inbox, "Todavía no hay mensajes", "Los mensajes que mandes y recibas aparecen acá.", None, cx)
+                empty_state(IconName::Inbox, t!("No messages yet"), t!("The messages you send and receive show up here."), None, cx)
                     .into_any_element()
             } else {
                 let rows = t.ws_log.iter().enumerate().map(|(ix, m)| {
@@ -259,7 +259,7 @@ impl Reqster {
                 v_flex().children(rows).into_any_element()
             }
         } else if handshake.is_empty() {
-            empty_state(IconName::FileText, "Sin encabezados todavía", "Se muestran cuando el servidor acepta la conexión.", None, cx).into_any_element()
+            empty_state(IconName::FileText, t!("No headers yet"), t!("They show up when the server accepts the connection."), None, cx).into_any_element()
         } else {
             kv_list("ws-hs", handshake, cx).into_any_element()
         };
@@ -267,7 +267,7 @@ impl Reqster {
             .gap_1()
             .child(stats)
             .when_some(failure, |d, e| {
-                let ex = reqster_core::errores::explain(&e, "");
+                let ex = reqster_core::errors::explain(&e, "");
                 if ex.hint.is_empty() {
                     d.child(div().text_color(theme.danger).child(e))
                 } else {
@@ -284,9 +284,9 @@ impl Reqster {
                 "ws-resp-tabs",
                 section,
                 if sse {
-                    vec![(Lucide::Radio, format!("Eventos ({n})")), (Lucide::List, format!("Encabezados ({n_hs})"))]
+                    vec![(Lucide::Radio, t!("Events ({n})", n = n)), (Lucide::List, t!("Headers ({n})", n = n_hs))]
                 } else {
-                    vec![(Lucide::MessagesSquare, format!("Mensajes ({n})")), (Lucide::List, format!("Encabezados de conexión ({n_hs})"))]
+                    vec![(Lucide::MessagesSquare, t!("Messages ({n})", n = n)), (Lucide::List, t!("Handshake headers ({n})", n = n_hs))]
                 },
                 cx,
                 true,
@@ -294,7 +294,7 @@ impl Reqster {
             .child(div().id("ws-resp-content").flex_1().min_h_0().pb_2().overflow_y_scrollbar().child(content))
     }
 
-    // ================= gRPC: petición =================
+    // ================= gRPC: request =================
 
     pub fn render_grpc_editor(&mut self, _: &mut Window, cx: &mut Cx) -> impl IntoElement {
         let t = self.tab();
@@ -308,13 +308,13 @@ impl Reqster {
                 .methods()
                 .into_iter()
                 .find(|m| m.full == t.req.grpc.method)
-                .map(|m| (m.client_streaming, format!("{} · entrada {} · salida {}", m.kind_label(), m.input, m.output))),
+                .map(|m| (m.client_streaming, t!("{kind} · input {input} · output {output}", kind = m.kind_label(), input = m.input, output = m.output))),
             _ => None,
         };
         let schema_line: (String, Hsla) = match &t.schema {
-            SchemaState::Idle => ("Los métodos todavía no se cargaron.".into(), muted),
-            SchemaState::Loading => ("Cargando métodos…".into(), muted),
-            SchemaState::Ready(s) => (format!("{} métodos, según {}.", s.methods().len(), s.source), palette::green()),
+            SchemaState::Idle => (t!("The methods are not loaded yet.").into(), muted),
+            SchemaState::Loading => (t!("Loading methods…").into(), muted),
+            SchemaState::Ready(s) => (t!("{n} methods, from {source}.", n = s.methods().len(), source = s.source), palette::green()),
             SchemaState::Failed(e) => (e.clone(), danger),
         };
         let content: AnyElement = match section {
@@ -327,18 +327,18 @@ impl Reqster {
                             .gap_2()
                             .child(div().flex_1().text_xs().text_color(muted).child(info))
                             .child(
-                                crate::ui::boton("grpc-template")
+                                crate::ui::btn("grpc-template")
                                     .icon(Lucide::WandSparkles)
-                                    .label("Armar ejemplo")
+                                    .label(t!("Build example"))
                                     .xsmall()
                                     .outline()
-                                    .tooltip("Completa el mensaje con todos los campos del método")
+                                    .tooltip(t!("Fills the message with every field of the method"))
                                     .on_click(cx.listener(|this, _, w, cx| this.grpc_fill_template(w, cx))),
                             ),
                     )
                     .when(client_stream, |d| {
                         d.child(field_label_owned(
-                            "Este método recibe varios mensajes: escribí un arreglo JSON, cada elemento se manda por separado.".into(),
+                            t!("This method takes several messages: write a JSON array, each element is sent separately.").into(),
                             muted,
                         ))
                     })
@@ -347,7 +347,7 @@ impl Reqster {
             }
             1 => v_flex()
                 .gap_1()
-                .child(field_label("Metadatos que se envían con la llamada (las claves terminadas en -bin van en base64)", cx))
+                .child(field_label(t!("Metadata sent with the call (keys ending in -bin go in base64)"), cx))
                 .child(self.headers.clone())
                 .into_any_element(),
             2 => self.render_auth_panel(cx).into_any_element(),
@@ -357,33 +357,33 @@ impl Reqster {
                 .child(
                     Checkbox::new("grpc-reflection")
                         .cursor_pointer()
-                        .label("Pedir el esquema al servidor (reflexión)")
+                        .label(t!("Ask the server for the schema (reflection)"))
                         .checked(reflection)
                         .on_click(cx.listener(|this, on: &bool, _, cx| this.grpc_set_reflection(*on, cx))),
                 )
                 .when(!reflection, |d| {
-                    d.child(field_label("Archivos .proto", cx))
+                    d.child(field_label(t!(".proto files"), cx))
                         .child(Textarea::new(&self.grpc_protos))
                         .child(
                             h_flex().gap_2().child(
-                                crate::ui::boton("grpc-add-proto")
+                                crate::ui::btn("grpc-add-proto")
                                     .icon(IconName::Plus)
-                                    .label("Agregar .proto…")
+                                    .label(t!("Add .proto…"))
                                     .small()
                                     .outline()
                                     .on_click(cx.listener(|this, _, w, cx| this.grpc_add_protos(w, cx))),
                             ),
                         )
-                        .child(field_label("Carpetas de importación", cx))
+                        .child(field_label(t!("Import folders"), cx))
                         .child(Textarea::new(&self.grpc_imports))
                 })
                 .child(
                     h_flex()
                         .gap_2()
                         .child(
-                            crate::ui::boton("grpc-load")
+                            crate::ui::btn("grpc-load")
                                 .icon(IconName::RefreshCw)
-                                .label("Cargar métodos")
+                                .label(t!("Load methods"))
                                 .small()
                                 .primary()
                                 .on_click(cx.listener(|this, _, w, cx| this.grpc_load_schema(w, cx))),
@@ -399,10 +399,10 @@ impl Reqster {
                 "grpc-req-tabs",
                 section,
                 vec![
-                    (Lucide::Braces, "Mensaje".into()),
-                    (Lucide::List, if n_headers > 0 { format!("Metadatos ({n_headers})") } else { "Metadatos".into() }),
-                    (Lucide::KeyRound, "Autorización".into()),
-                    (Lucide::FileCode, "Definición".into()),
+                    (Lucide::Braces, t!("Message").into()),
+                    (Lucide::List, if n_headers > 0 { t!("Metadata ({n})", n = n_headers) } else { t!("Metadata").into() }),
+                    (Lucide::KeyRound, t!("Authorization").into()),
+                    (Lucide::FileCode, t!("Definition").into()),
                 ],
                 cx,
                 false,
@@ -410,7 +410,7 @@ impl Reqster {
             .child(div().id("grpc-req-content").flex_1().min_h_0().py_2().overflow_y_scrollbar().child(content))
     }
 
-    // ================= gRPC: respuesta =================
+    // ================= gRPC: response =================
 
     pub fn render_grpc_response(&mut self, _: &mut Window, cx: &mut Cx) -> impl IntoElement {
         let theme = cx.theme().clone();
@@ -421,17 +421,17 @@ impl Reqster {
         let Some(v) = &t.grpc else {
             return shell.child(empty_state(
                 IconName::Network,
-                "Todavía no hay respuesta",
-                "Escribí la dirección, elegí un método y tocá Invocar.",
+                t!("No response yet"),
+                t!("Type the URL, pick a method and click Invoke."),
                 Some("Ctrl+Enter"),
                 cx,
             ));
         };
         if let Some(e) = &v.error {
-            return shell.child(error_state("No se pudo hacer la llamada", e.clone(), cx));
+            return shell.child(error_state(t!("The call could not be made"), e.clone(), cx));
         }
         if v.cancelled {
-            return shell.child(empty_state(IconName::CircleX, "Llamada cancelada", "Tocá Invocar para probar de nuevo.", None, cx));
+            return shell.child(empty_state(IconName::CircleX, t!("Call cancelled"), t!("Click Invoke to try again."), None, cx));
         }
         let section = self.resp_section.min(2);
         let n_msgs = v.messages.len();
@@ -439,25 +439,25 @@ impl Reqster {
         let trailers = v.status.as_ref().map(|s| s.trailers.clone()).unwrap_or_default();
         let status_el = match &v.status {
             Some(s) => status_pill(format!("{} {}", s.code, s.name()), grpc_code_color(s.code)),
-            None if sending => status_pill("Llamando", palette::amber()),
-            None => status_pill("Sin estado", muted),
+            None if sending => status_pill(t!("Calling"), palette::amber()),
+            None => status_pill(t!("No status"), muted),
         };
         let mut meta = vec![];
         if let Some(ms) = v.status.as_ref().map(|s| s.ms) {
             meta.push(format!("{ms:.0} ms"));
         }
-        meta.push(if n_msgs == 1 { "1 mensaje".to_string() } else { format!("{n_msgs} mensajes") });
+        meta.push(if n_msgs == 1 { t!("1 message").to_string() } else { t!("{n} messages", n = n_msgs) });
         let stats = stats_row()
             .child(status_el)
             .child(meta_line(meta, cx))
             .when(sending, |d| {
-                d.child(crate::ui::boton("grpc-cancel").label("Cancelar").xsmall().on_click(cx.listener(|this, _, _, cx| this.cancel(cx))))
+                d.child(crate::ui::btn("grpc-cancel").label(t!("Cancel")).xsmall().on_click(cx.listener(|this, _, _, cx| this.cancel(cx))))
             })
             .child(div().flex_1())
-            .child(crate::ui::boton("copy-resp").icon(IconName::Copy).label("Copiar").xsmall().ghost().on_click(cx.listener(|this, _, w, cx| {
+            .child(crate::ui::btn("copy-resp").icon(IconName::Copy).label(t!("Copy")).xsmall().ghost().on_click(cx.listener(|this, _, w, cx| {
                 if let Some(v) = &this.tab().grpc {
                     cx.write_to_clipboard(ClipboardItem::new_string(grpc_text(v)));
-                    gpui_kit::component::WindowExt::push_notification(w, "Respuesta copiada.", cx);
+                    gpui_kit::component::WindowExt::push_notification(w, t!("Response copied."), cx);
                 }
             })));
         let status_msg = v
@@ -466,14 +466,14 @@ impl Reqster {
             .filter(|s| !s.ok() && !s.message.is_empty())
             .map(|s| s.message.clone());
         let content: AnyElement = match section {
-            0 if n_msgs == 0 && sending => loading_state("Esperando la respuesta…", cx).into_any_element(),
+            0 if n_msgs == 0 && sending => loading_state(t!("Waiting for the response…"), cx).into_any_element(),
             0 if n_msgs == 0 => {
-                empty_state(IconName::Inbox, "Sin mensajes", "La llamada terminó sin devolver mensajes.", None, cx).into_any_element()
+                empty_state(IconName::Inbox, t!("No messages"), t!("The call ended without returning messages."), None, cx).into_any_element()
             }
             0 => div().size_full().child(Editor::new(&self.resp_body).readonly(true).h(relative(1.))).into_any_element(),
-            1 if headers.is_empty() => div().p_2().text_color(muted).child("Sin metadatos.").into_any_element(),
+            1 if headers.is_empty() => div().p_2().text_color(muted).child(t!("No metadata.")).into_any_element(),
             1 => kv_list("grpc-h", headers, cx).into_any_element(),
-            _ if trailers.is_empty() => div().p_2().text_color(muted).child("Sin trailers.").into_any_element(),
+            _ if trailers.is_empty() => div().p_2().text_color(muted).child(t!("No trailers.")).into_any_element(),
             _ => kv_list("grpc-t", trailers, cx).into_any_element(),
         };
         let n_h = v.headers.len();
@@ -485,7 +485,7 @@ impl Reqster {
             .child(tabs_shell(
                 "grpc-resp-tabs",
                 section,
-                vec![(Lucide::Braces, format!("Respuesta ({n_msgs})")), (Lucide::List, format!("Metadatos ({n_h})")), (Lucide::ListEnd, format!("Trailers ({n_t})"))],
+                vec![(Lucide::Braces, t!("Response ({n})", n = n_msgs)), (Lucide::List, t!("Metadata ({n})", n = n_h)), (Lucide::ListEnd, t!("Trailers ({n})", n = n_t))],
                 cx,
                 true,
             ))

@@ -1,6 +1,6 @@
-//! Respuesta JSON como árbol plegable, con filtro, y la búsqueda dentro de
-//! la respuesta. Se dibujan solo las filas que entran en pantalla, así una
-//! respuesta enorme no traba la ventana.
+//! JSON response as a collapsible tree with a filter, and search inside the
+//! response. Only the rows that fit on screen are drawn, so a huge response
+//! does not freeze the window.
 
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -16,43 +16,44 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use reqster_core::arbol_json::{self, Kind, Row};
+use reqster_core::json_tree::{self, Kind, Row};
+use reqster_core::t;
 use serde_json::Value;
 
 use crate::app::*;
 use crate::palette;
 
-/// Filas que se arman como máximo; con más, hay que filtrar.
+/// Most rows built; past this, filter.
 const MAX_ROWS: usize = 100_000;
 
 pub struct JsonTree {
-    /// `None` si el cuerpo no es JSON válido.
+    /// `None` if the body is not valid JSON.
     pub value: Option<Rc<Value>>,
     pub collapsed: HashSet<String>,
     pub rows: Rc<Vec<Row>>,
-    /// Filtro con el que se armaron `rows`; `None` obliga a rearmarlas.
+    /// Filter `rows` were built with; `None` forces a rebuild.
     built_for: Option<String>,
     hits: usize,
 }
 
 impl Reqster {
-    /// ¿Se ve la respuesta actual como árbol?
+    /// Is the current response shown as a tree?
     pub fn tree_view_active(&self) -> bool {
         self.ws.settings.json_tree
             && matches!(&self.tab().response, Some(RespState::Ok(r)) if !r.is_binary() && r.syntax() == "json")
     }
 
-    /// Arma el árbol si hace falta y dice si el cuerpo se pudo leer.
+    /// Builds the tree if needed and says whether the body could be read.
     fn ensure_json_tree(&mut self, cx: &App) -> bool {
         if self.jt.is_none() {
             let (value, big) = match &self.tab().response {
                 Some(RespState::Ok(r)) => (serde_json::from_str::<Value>(&r.body_text()).ok(), r.body.len() > 200_000),
                 _ => (None, false),
             };
-            // En respuestas grandes se empieza con lo de primer nivel abierto
-            // y el resto plegado.
+            // Large responses start with the first level open and the rest
+            // collapsed.
             let collapsed = match (&value, big) {
-                (Some(v), true) => arbol_json::container_pointers(v)
+                (Some(v), true) => json_tree::container_pointers(v)
                     .into_iter()
                     .filter(|p| p.matches('/').count() > 1)
                     .collect(),
@@ -64,7 +65,7 @@ impl Reqster {
         let Some(jt) = self.jt.as_mut() else { return false };
         let Some(value) = jt.value.clone() else { return false };
         if jt.built_for.as_deref() != Some(filter.as_str()) {
-            let rows = arbol_json::rows(&value, &jt.collapsed, &filter, MAX_ROWS);
+            let rows = json_tree::rows(&value, &jt.collapsed, &filter, MAX_ROWS);
             jt.hits = rows.iter().filter(|r| r.hit).count();
             jt.rows = Rc::new(rows);
             jt.built_for = Some(filter);
@@ -98,15 +99,15 @@ impl Reqster {
     pub fn collapse_json_tree(&mut self, cx: &mut Context<Self>) {
         if let Some(jt) = self.jt.as_mut() {
             if let Some(v) = &jt.value {
-                jt.collapsed = arbol_json::container_pointers(v);
+                jt.collapsed = json_tree::container_pointers(v);
             }
         }
         self.jt_scroll.scroll_to_item(0, ScrollStrategy::Top);
         self.json_tree_changed(cx);
     }
 
-    /// Elige cómo ver el cuerpo: 0 con formato, 1 tal cual, 2 árbol. La
-    /// elección se recuerda para las próximas respuestas.
+    /// Picks how to show the body: 0 formatted, 1 raw, 2 tree. The choice
+    /// is remembered for the next responses.
     pub fn set_response_view(&mut self, view: usize, window: &mut Window, cx: &mut Context<Self>) {
         let tree = view == 2;
         if self.ws.settings.json_tree != tree {
@@ -119,8 +120,8 @@ impl Reqster {
         cx.notify();
     }
 
-    /// Abre la búsqueda del cuerpo: el filtro en el árbol, o la barra de
-    /// búsqueda del editor en el texto.
+    /// Opens body search: the filter in the tree, or the editor's search
+    /// bar in the text.
     pub fn open_response_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.resp_section = 0;
         if self.tree_view_active() {
@@ -135,20 +136,20 @@ impl Reqster {
     }
 
     fn copy_json_value(&mut self, pointer: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let text = self.jt.as_ref().and_then(|jt| jt.value.as_ref()).and_then(|v| arbol_json::value_text(v, pointer));
+        let text = self.jt.as_ref().and_then(|jt| jt.value.as_ref()).and_then(|v| json_tree::value_text(v, pointer));
         if let Some(text) = text {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
-            window.push_notification("Valor copiado.", cx);
+            window.push_notification(t!("Value copied."), cx);
         }
     }
 
     fn copy_json_path(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(path.to_string()));
-        window.push_notification(format!("Ruta copiada: {path}"), cx);
+        window.push_notification(t!("Path copied: {path}", path = path), cx);
     }
 
-    /// El árbol con su barra de filtro. `None` si el cuerpo no es JSON
-    /// válido (entonces se muestra el texto).
+    /// The tree with its filter bar. `None` if the body is not valid JSON
+    /// (the text is shown instead).
     pub fn render_json_tree(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.ensure_json_tree(cx) {
             return None;
@@ -174,25 +175,25 @@ impl Reqster {
             )
             .when(filtering, |d| {
                 d.child(div().text_xs().text_color(muted).child(match hits {
-                    0 => "Nada coincide".to_string(),
-                    1 => "1 coincidencia".to_string(),
-                    n => format!("{n} coincidencias"),
+                    0 => t!("Nothing matches").to_string(),
+                    1 => t!("1 match").to_string(),
+                    n => t!("{n} matches", n = n),
                 }))
             })
             .child(div().flex_1())
             .when(!filtering, |d| {
                 d.child(
-                    crate::ui::boton("jt-expand")
+                    crate::ui::btn("jt-expand")
                         .icon(Lucide::ChevronsUpDown)
-                        .label("Expandir todo")
+                        .label(t!("Expand all"))
                         .xsmall()
                         .ghost()
                         .on_click(cx.listener(|this, _, _, cx| this.expand_json_tree(cx))),
                 )
                 .child(
-                    crate::ui::boton("jt-collapse")
+                    crate::ui::btn("jt-collapse")
                         .icon(Lucide::ChevronsDownUp)
-                        .label("Contraer todo")
+                        .label(t!("Collapse all"))
                         .xsmall()
                         .ghost()
                         .on_click(cx.listener(|this, _, _, cx| this.collapse_json_tree(cx))),
@@ -204,7 +205,7 @@ impl Reqster {
                 .p_2()
                 .gap_1()
                 .text_color(muted)
-                .child(if filtering { "Ninguna clave ni valor coincide con el filtro." } else { "El JSON está vacío." })
+                .child(if filtering { t!("No key or value matches the filter.") } else { t!("The JSON is empty.") })
                 .into_any_element()
         } else {
             div()
@@ -237,7 +238,7 @@ impl Reqster {
                             .pt_1()
                             .text_xs()
                             .text_color(muted)
-                            .child("Se muestran las primeras 100.000 filas. Usá el filtro para encontrar el resto."),
+                            .child(t!("Showing the first 100,000 rows. Use the filter to find the rest.")),
                     )
                 })
                 .into_any_element(),
@@ -319,22 +320,22 @@ impl Reqster {
                     .opacity(0.)
                     .group_hover("jrow", |s| s.opacity(1.))
                     .child(
-                        crate::ui::boton(("jt-copy", ix))
+                        crate::ui::btn(("jt-copy", ix))
                             .icon(IconName::Copy)
                             .xsmall()
                             .ghost()
-                            .tooltip("Copiar valor")
+                            .tooltip(t!("Copy value"))
                             .on_click(cx.listener(move |this, _, w, cx| {
                                 cx.stop_propagation();
                                 this.copy_json_value(&p_copy, w, cx);
                             })),
                     )
                     .child(
-                        crate::ui::boton(("jt-path", ix))
+                        crate::ui::btn(("jt-path", ix))
                             .icon(Lucide::Route)
                             .xsmall()
                             .ghost()
-                            .tooltip("Copiar ruta")
+                            .tooltip(t!("Copy path"))
                             .on_click(cx.listener(move |this, _, w, cx| {
                                 cx.stop_propagation();
                                 this.copy_json_path(&path, w, cx);

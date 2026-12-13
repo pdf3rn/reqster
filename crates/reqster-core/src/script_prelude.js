@@ -1,5 +1,5 @@
-// API `pm` para los scripts de petición y de pruebas.
-// Recibe los datos en la global __INPUT y deja el resultado con __finish().
+// `pm` API for pre-request and test scripts.
+// Takes its data from the __INPUT global and leaves the result with __finish().
 var __in = JSON.parse(__INPUT);
 var __out = { tests: [], changes: [], logs: [], headerOps: [], url: null, method: null };
 
@@ -37,7 +37,7 @@ function __type(v) {
   return typeof v;
 }
 
-// ---------- consola ----------
+// ---------- console ----------
 function __log(level) {
   return function () {
     var parts = [];
@@ -83,7 +83,7 @@ var __collection = new VarStore('collection', __in.collection, true);
 var __environment = new VarStore('environment', __in.environment, __in.hasEnvironment);
 var __locals = new VarStore('local', __in.locals, true);
 var __data = new VarStore('data', __in.data, true);
-__data.set = __data.unset = __data.clear = function () { throw new Error('pm.iterationData es de solo lectura'); };
+__data.set = __data.unset = __data.clear = function () { throw new Error('pm.iterationData is read only'); };
 
 var __variables = {
   get: function (k) {
@@ -106,7 +106,7 @@ var __variables = {
   }
 };
 
-// ---------- encabezados ----------
+// ---------- headers ----------
 function HeaderList(pairs, mutable) {
   this._h = (pairs || []).map(function (p) { return { key: p[0], value: p[1] }; });
   this._mutable = mutable;
@@ -139,27 +139,27 @@ HeaderList.prototype._norm = function (h, v) {
   return { key: String(h.key), value: __str(h.value) };
 };
 HeaderList.prototype.add = function (h, v) {
-  if (!this._mutable) throw new Error('Los encabezados de la respuesta no se pueden cambiar');
+  if (!this._mutable) throw new Error('Response headers cannot be changed');
   var n = this._norm(h, v);
   this._h.push(n);
   __out.headerOps.push({ op: 'add', key: n.key, value: n.value });
 };
 HeaderList.prototype.upsert = function (h, v) {
-  if (!this._mutable) throw new Error('Los encabezados de la respuesta no se pueden cambiar');
+  if (!this._mutable) throw new Error('Response headers cannot be changed');
   var n = this._norm(h, v);
   var cur = this._find(n.key);
   if (cur) cur.value = n.value; else this._h.push(n);
   __out.headerOps.push({ op: 'upsert', key: n.key, value: n.value });
 };
 HeaderList.prototype.remove = function (name) {
-  if (!this._mutable) throw new Error('Los encabezados de la respuesta no se pueden cambiar');
+  if (!this._mutable) throw new Error('Response headers cannot be changed');
   var key = typeof name === 'string' ? name : name.key;
   var n = String(key).toLowerCase();
   this._h = this._h.filter(function (h) { return h.key.toLowerCase() !== n; });
   __out.headerOps.push({ op: 'remove', key: String(key), value: '' });
 };
 
-// ---------- aserciones (estilo chai) ----------
+// ---------- assertions (chai style) ----------
 function AssertionError(message) {
   this.name = 'AssertionError';
   this.message = message;
@@ -189,37 +189,37 @@ function __getter(name, fn) { Object.defineProperty(Assertion.prototype, name, {
 __getter('ok', function () {
   if (this._isResp()) {
     var c = this._obj.code;
-    return this._assert(c >= 200 && c < 300, 'se esperaba un estado 2xx y llegó ' + c, 'no se esperaba un estado 2xx y llegó ' + c);
+    return this._assert(c >= 200 && c < 300, 'expected a 2xx status but got ' + c, 'expected a status other than 2xx but got ' + c);
   }
-  return this._assert(this._obj, 'se esperaba que ' + __fmt(this._obj) + ' fuera verdadero', 'se esperaba que ' + __fmt(this._obj) + ' fuera falso');
+  return this._assert(this._obj, 'expected ' + __fmt(this._obj) + ' to be truthy', 'expected ' + __fmt(this._obj) + ' to be falsy');
 });
 __getter('success', function () { return this.ok; });
-__getter('true', function () { return this._assert(this._obj === true, 'se esperaba true y llegó ' + __fmt(this._obj), 'no se esperaba true'); });
-__getter('false', function () { return this._assert(this._obj === false, 'se esperaba false y llegó ' + __fmt(this._obj), 'no se esperaba false'); });
-__getter('null', function () { return this._assert(this._obj === null, 'se esperaba null y llegó ' + __fmt(this._obj), 'no se esperaba null'); });
-__getter('undefined', function () { return this._assert(this._obj === undefined, 'se esperaba undefined y llegó ' + __fmt(this._obj), 'no se esperaba undefined'); });
-__getter('NaN', function () { return this._assert(this._obj !== this._obj, 'se esperaba NaN', 'no se esperaba NaN'); });
-__getter('exist', function () { return this._assert(this._obj !== null && this._obj !== undefined, 'se esperaba que existiera un valor', 'se esperaba que no existiera y llegó ' + __fmt(this._obj)); });
+__getter('true', function () { return this._assert(this._obj === true, 'expected true but got ' + __fmt(this._obj), 'expected a value other than true'); });
+__getter('false', function () { return this._assert(this._obj === false, 'expected false but got ' + __fmt(this._obj), 'expected a value other than false'); });
+__getter('null', function () { return this._assert(this._obj === null, 'expected null but got ' + __fmt(this._obj), 'expected a value other than null'); });
+__getter('undefined', function () { return this._assert(this._obj === undefined, 'expected undefined but got ' + __fmt(this._obj), 'expected a value other than undefined'); });
+__getter('NaN', function () { return this._assert(this._obj !== this._obj, 'expected NaN', 'expected a value other than NaN'); });
+__getter('exist', function () { return this._assert(this._obj !== null && this._obj !== undefined, 'expected a value to exist', 'expected no value but got ' + __fmt(this._obj)); });
 __getter('empty', function () {
   var o = this._obj, e;
   if (typeof o === 'string' || Array.isArray(o)) e = o.length === 0;
   else if (o && typeof o === 'object') e = Object.keys(o).length === 0;
   else e = !o;
-  return this._assert(e, 'se esperaba que ' + __fmt(o) + ' estuviera vacío', 'se esperaba que ' + __fmt(o) + ' no estuviera vacío');
+  return this._assert(e, 'expected ' + __fmt(o) + ' to be empty', 'expected ' + __fmt(o) + ' not to be empty');
 });
 __getter('json', function () {
   var ok = true;
   try { this._obj.json(); } catch (e) { ok = false; }
-  return this._assert(ok, 'se esperaba un cuerpo JSON válido', 'no se esperaba un cuerpo JSON');
+  return this._assert(ok, 'expected a valid JSON body', 'expected a body that is not JSON');
 });
 __getter('withBody', function () {
   var t = this._isResp() ? this._obj.text() : this._obj;
-  return this._assert(t && t.length > 0, 'se esperaba un cuerpo', 'se esperaba un cuerpo vacío');
+  return this._assert(t && t.length > 0, 'expected a body', 'expected an empty body');
 });
 function __range(name, lo, hi) {
   __getter(name, function () {
     var c = this._obj.code;
-    return this._assert(c >= lo && c <= hi, 'se esperaba un estado ' + name + ' y llegó ' + c, 'no se esperaba un estado ' + name + ' y llegó ' + c);
+    return this._assert(c >= lo && c <= hi, 'expected a ' + name + ' status but got ' + c, 'expected a status other than ' + name + ' but got ' + c);
   });
 }
 __range('info', 100, 199);
@@ -231,29 +231,29 @@ __range('error', 400, 599);
 Assertion.prototype.a = Assertion.prototype.an = function (t) {
   var got = __type(this._obj);
   t = String(t).toLowerCase();
-  return this._assert(got === t, 'se esperaba que ' + __fmt(this._obj) + ' fuera de tipo ' + t + ' y es ' + got, 'se esperaba que ' + __fmt(this._obj) + ' no fuera de tipo ' + t);
+  return this._assert(got === t, 'expected ' + __fmt(this._obj) + ' to be of type ' + t + ' but it is ' + got, 'expected ' + __fmt(this._obj) + ' not to be of type ' + t);
 };
 Assertion.prototype.equal = Assertion.prototype.equals = Assertion.prototype.eq = function (v) {
   var ok = this._deep ? __deepEq(this._obj, v) : this._obj === v;
-  return this._assert(ok, 'se esperaba ' + __fmt(v) + ' y llegó ' + __fmt(this._obj), 'se esperaba algo distinto de ' + __fmt(v));
+  return this._assert(ok, 'expected ' + __fmt(v) + ' but got ' + __fmt(this._obj), 'expected something other than ' + __fmt(v));
 };
 Assertion.prototype.eql = function (v) {
-  return this._assert(__deepEq(this._obj, v), 'se esperaba ' + __fmt(v) + ' y llegó ' + __fmt(this._obj), 'se esperaba algo distinto de ' + __fmt(v));
+  return this._assert(__deepEq(this._obj, v), 'expected ' + __fmt(v) + ' but got ' + __fmt(this._obj), 'expected something other than ' + __fmt(v));
 };
 Assertion.prototype.above = Assertion.prototype.gt = Assertion.prototype.greaterThan = function (n) {
-  return this._assert(this._obj > n, 'se esperaba que ' + __fmt(this._obj) + ' fuera mayor que ' + n, 'se esperaba que ' + __fmt(this._obj) + ' no fuera mayor que ' + n);
+  return this._assert(this._obj > n, 'expected ' + __fmt(this._obj) + ' to be above ' + n, 'expected ' + __fmt(this._obj) + ' not to be above ' + n);
 };
 Assertion.prototype.below = Assertion.prototype.lt = Assertion.prototype.lessThan = function (n) {
-  return this._assert(this._obj < n, 'se esperaba que ' + __fmt(this._obj) + ' fuera menor que ' + n, 'se esperaba que ' + __fmt(this._obj) + ' no fuera menor que ' + n);
+  return this._assert(this._obj < n, 'expected ' + __fmt(this._obj) + ' to be below ' + n, 'expected ' + __fmt(this._obj) + ' not to be below ' + n);
 };
 Assertion.prototype.least = Assertion.prototype.gte = function (n) {
-  return this._assert(this._obj >= n, 'se esperaba que ' + __fmt(this._obj) + ' fuera al menos ' + n, 'se esperaba que ' + __fmt(this._obj) + ' fuera menor que ' + n);
+  return this._assert(this._obj >= n, 'expected ' + __fmt(this._obj) + ' to be at least ' + n, 'expected ' + __fmt(this._obj) + ' to be below ' + n);
 };
 Assertion.prototype.most = Assertion.prototype.lte = function (n) {
-  return this._assert(this._obj <= n, 'se esperaba que ' + __fmt(this._obj) + ' fuera como mucho ' + n, 'se esperaba que ' + __fmt(this._obj) + ' fuera mayor que ' + n);
+  return this._assert(this._obj <= n, 'expected ' + __fmt(this._obj) + ' to be at most ' + n, 'expected ' + __fmt(this._obj) + ' to be above ' + n);
 };
 Assertion.prototype.within = function (a, b) {
-  return this._assert(this._obj >= a && this._obj <= b, 'se esperaba que ' + __fmt(this._obj) + ' estuviera entre ' + a + ' y ' + b, 'se esperaba que ' + __fmt(this._obj) + ' no estuviera entre ' + a + ' y ' + b);
+  return this._assert(this._obj >= a && this._obj <= b, 'expected ' + __fmt(this._obj) + ' to be within ' + a + '..' + b, 'expected ' + __fmt(this._obj) + ' not to be within ' + a + '..' + b);
 };
 Assertion.prototype.include = Assertion.prototype.includes = Assertion.prototype.contain = Assertion.prototype.contains = function (v) {
   var o = this._obj, ok;
@@ -264,17 +264,17 @@ Assertion.prototype.include = Assertion.prototype.includes = Assertion.prototype
   } else if (o && typeof o === 'object' && v && typeof v === 'object') {
     ok = Object.keys(v).every(function (k) { return __deepEq(o[k], v[k]); });
   } else ok = false;
-  return this._assert(ok, 'se esperaba que ' + __fmt(o) + ' incluyera ' + __fmt(v), 'se esperaba que ' + __fmt(o) + ' no incluyera ' + __fmt(v));
+  return this._assert(ok, 'expected ' + __fmt(o) + ' to include ' + __fmt(v), 'expected ' + __fmt(o) + ' not to include ' + __fmt(v));
 };
 Assertion.prototype.property = function (name, val) {
   var o = this._obj;
   var has = o !== null && o !== undefined && (typeof o === 'object' || typeof o === 'function') ? name in o : (o !== null && o !== undefined && o[name] !== undefined);
   if (val === undefined || !has) {
-    this._assert(has, 'se esperaba que ' + __fmt(o) + ' tuviera la propiedad ' + __fmt(name), 'se esperaba que ' + __fmt(o) + ' no tuviera la propiedad ' + __fmt(name));
+    this._assert(has, 'expected ' + __fmt(o) + ' to have property ' + __fmt(name), 'expected ' + __fmt(o) + ' not to have property ' + __fmt(name));
   }
   if (val !== undefined && has) {
     var ok = this._deep ? __deepEq(o[name], val) : o[name] === val;
-    this._assert(ok, 'se esperaba que la propiedad ' + __fmt(name) + ' valiera ' + __fmt(val) + ' y vale ' + __fmt(o[name]), 'se esperaba que la propiedad ' + __fmt(name) + ' no valiera ' + __fmt(val));
+    this._assert(ok, 'expected property ' + __fmt(name) + ' to be ' + __fmt(val) + ' but it is ' + __fmt(o[name]), 'expected property ' + __fmt(name) + ' not to be ' + __fmt(val));
   }
   if (!this._neg && has) this._obj = o[name];
   return this;
@@ -282,78 +282,78 @@ Assertion.prototype.property = function (name, val) {
 Assertion.prototype.lengthOf = Assertion.prototype.length = function (n) {
   var o = this._obj;
   var len = o === null || o === undefined ? undefined : (o.length !== undefined ? o.length : (typeof o === 'object' ? Object.keys(o).length : undefined));
-  return this._assert(len === n, 'se esperaba largo ' + n + ' y es ' + len, 'se esperaba un largo distinto de ' + n);
+  return this._assert(len === n, 'expected length ' + n + ' but it is ' + len, 'expected a length other than ' + n);
 };
 Assertion.prototype.match = Assertion.prototype.matches = function (re) {
-  return this._assert(re.test(String(this._obj)), 'se esperaba que ' + __fmt(this._obj) + ' coincidiera con ' + re, 'se esperaba que ' + __fmt(this._obj) + ' no coincidiera con ' + re);
+  return this._assert(re.test(String(this._obj)), 'expected ' + __fmt(this._obj) + ' to match ' + re, 'expected ' + __fmt(this._obj) + ' not to match ' + re);
 };
 Assertion.prototype.string = function (s) {
-  return this._assert(String(this._obj).indexOf(s) >= 0, 'se esperaba que ' + __fmt(this._obj) + ' contuviera ' + __fmt(s), 'se esperaba que ' + __fmt(this._obj) + ' no contuviera ' + __fmt(s));
+  return this._assert(String(this._obj).indexOf(s) >= 0, 'expected ' + __fmt(this._obj) + ' to contain ' + __fmt(s), 'expected ' + __fmt(this._obj) + ' not to contain ' + __fmt(s));
 };
 Assertion.prototype.oneOf = function (list) {
   var o = this._obj;
   var ok = list.some(function (x) { return __deepEq(x, o); });
-  return this._assert(ok, 'se esperaba que ' + __fmt(o) + ' fuera uno de ' + __fmt(list), 'se esperaba que ' + __fmt(o) + ' no fuera uno de ' + __fmt(list));
+  return this._assert(ok, 'expected ' + __fmt(o) + ' to be one of ' + __fmt(list), 'expected ' + __fmt(o) + ' not to be one of ' + __fmt(list));
 };
 Assertion.prototype.keys = Assertion.prototype.key = function () {
   var ks = Array.isArray(arguments[0]) ? arguments[0] : Array.prototype.slice.call(arguments);
   var o = this._obj || {};
   var ok = ks.every(function (k) { return Object.prototype.hasOwnProperty.call(o, k); });
-  return this._assert(ok, 'se esperaba que ' + __fmt(o) + ' tuviera las claves ' + __fmt(ks), 'se esperaba que ' + __fmt(o) + ' no tuviera las claves ' + __fmt(ks));
+  return this._assert(ok, 'expected ' + __fmt(o) + ' to have keys ' + __fmt(ks), 'expected ' + __fmt(o) + ' not to have keys ' + __fmt(ks));
 };
 Assertion.prototype.members = function (list) {
   var o = this._obj || [];
   var ok = o.length === list.length && list.every(function (x) { return o.some(function (y) { return __deepEq(x, y); }); });
-  return this._assert(ok, 'se esperaba que ' + __fmt(o) + ' tuviera los elementos ' + __fmt(list), 'se esperaba que ' + __fmt(o) + ' no tuviera los elementos ' + __fmt(list));
+  return this._assert(ok, 'expected ' + __fmt(o) + ' to have members ' + __fmt(list), 'expected ' + __fmt(o) + ' not to have members ' + __fmt(list));
 };
 Assertion.prototype.satisfy = Assertion.prototype.satisfies = function (fn) {
-  return this._assert(fn(this._obj), 'se esperaba que ' + __fmt(this._obj) + ' cumpliera la condición', 'se esperaba que ' + __fmt(this._obj) + ' no cumpliera la condición');
+  return this._assert(fn(this._obj), 'expected ' + __fmt(this._obj) + ' to satisfy the condition', 'expected ' + __fmt(this._obj) + ' not to satisfy the condition');
 };
 Assertion.prototype.instanceOf = Assertion.prototype.instanceof = function (C) {
-  return this._assert(this._obj instanceof C, 'se esperaba una instancia de ' + (C && C.name), 'no se esperaba una instancia de ' + (C && C.name));
+  return this._assert(this._obj instanceof C, 'expected an instance of ' + (C && C.name), 'expected no instance of ' + (C && C.name));
 };
 Assertion.prototype.status = function (c) {
   var r = this._obj;
   if (typeof c === 'string') {
-    return this._assert(r.status === c, 'se esperaba el estado ' + __fmt(c) + ' y llegó ' + __fmt(r.status), 'no se esperaba el estado ' + __fmt(c));
+    return this._assert(r.status === c, 'expected status ' + __fmt(c) + ' but got ' + __fmt(r.status), 'expected a status other than ' + __fmt(c));
   }
-  return this._assert(r.code === c, 'se esperaba el estado ' + c + ' y llegó ' + r.code, 'no se esperaba el estado ' + c);
+  return this._assert(r.code === c, 'expected status ' + c + ' but got ' + r.code, 'expected a status other than ' + c);
 };
 Assertion.prototype.header = function (name, value) {
   var h = this._obj.headers;
   if (value === undefined) {
-    return this._assert(h.has(name), 'se esperaba el encabezado ' + __fmt(name), 'no se esperaba el encabezado ' + __fmt(name));
+    return this._assert(h.has(name), 'expected header ' + __fmt(name), 'expected no header ' + __fmt(name));
   }
   var got = h.get(name);
-  return this._assert(got === String(value), 'se esperaba que ' + name + ' fuera ' + __fmt(String(value)) + ' y es ' + __fmt(got), 'se esperaba que ' + name + ' no fuera ' + __fmt(String(value)));
+  return this._assert(got === String(value), 'expected ' + name + ' to be ' + __fmt(String(value)) + ' but it is ' + __fmt(got), 'expected ' + name + ' not to be ' + __fmt(String(value)));
 };
 Assertion.prototype.body = function (b) {
   var t = this._obj.text();
-  if (b === undefined) return this._assert(t.length > 0, 'se esperaba un cuerpo', 'se esperaba un cuerpo vacío');
-  if (b instanceof RegExp) return this._assert(b.test(t), 'se esperaba que el cuerpo coincidiera con ' + b, 'se esperaba que el cuerpo no coincidiera con ' + b);
+  if (b === undefined) return this._assert(t.length > 0, 'expected a body', 'expected an empty body');
+  if (b instanceof RegExp) return this._assert(b.test(t), 'expected the body to match ' + b, 'expected the body not to match ' + b);
   if (typeof b === 'object') {
     var j; try { j = this._obj.json(); } catch (e) { j = undefined; }
-    return this._assert(__deepEq(j, b), 'el cuerpo JSON no es el esperado', 'el cuerpo JSON no debía ser ese');
+    return this._assert(__deepEq(j, b), 'the JSON body is not the expected one', 'expected a different JSON body');
   }
-  return this._assert(t === String(b), 'se esperaba el cuerpo ' + __fmt(String(b)), 'no se esperaba ese cuerpo');
+  return this._assert(t === String(b), 'expected body ' + __fmt(String(b)), 'expected a different body');
 };
 Assertion.prototype.jsonBody = function (path, value) {
   var j = this._obj.json();
-  if (path === undefined) return this._assert(j !== undefined, 'se esperaba un cuerpo JSON', 'no se esperaba un cuerpo JSON');
+  if (path === undefined) return this._assert(j !== undefined, 'expected a JSON body', 'expected a body that is not JSON');
   var cur = j, found = true;
   String(path).replace(/\[(\d+)\]/g, '.$1').split('.').forEach(function (k) {
     if (!found || k === '') return;
     if (cur !== null && typeof cur === 'object' && k in cur) cur = cur[k]; else found = false;
   });
-  if (value === undefined) return this._assert(found, 'se esperaba que el JSON tuviera ' + path, 'se esperaba que el JSON no tuviera ' + path);
-  return this._assert(found && __deepEq(cur, value), 'se esperaba que ' + path + ' valiera ' + __fmt(value) + ' y vale ' + __fmt(found ? cur : undefined), 'se esperaba que ' + path + ' no valiera ' + __fmt(value));
+  if (value === undefined) return this._assert(found, 'expected the JSON to have ' + path, 'expected the JSON not to have ' + path);
+  return this._assert(found && __deepEq(cur, value), 'expected ' + path + ' to be ' + __fmt(value) + ' but it is ' + __fmt(found ? cur : undefined), 'expected ' + path + ' not to be ' + __fmt(value));
 };
 Assertion.prototype.responseTime = function () { return new Assertion(this._obj.responseTime, this._msg); };
 
 function __expect(v, msg) { return new Assertion(v, msg); }
-__expect.fail = function (msg) { throw new AssertionError(msg || 'falló'); };
+__expect.fail = function (msg) { throw new AssertionError(msg || 'failed'); };
 
-// ---------- petición y respuesta ----------
+// ---------- request and response ----------
 var __req = __in.request;
 function Url(raw) { this._raw = raw; }
 Url.prototype.toString = function () { return this._raw; };
@@ -395,7 +395,7 @@ function __makeResponse(__r) {
     json: function () {
       if (__jsonCache === undefined) {
         try { __jsonCache = JSON.parse(__r.body); }
-        catch (e) { throw new Error('JSONError: la respuesta no es JSON válido (' + e.message + ')'); }
+        catch (e) { throw new Error('JSONError: the response is not valid JSON (' + e.message + ')'); }
       }
       return __jsonCache;
     }
@@ -406,7 +406,7 @@ function __makeResponse(__r) {
 var __response = __in.response ? __makeResponse(__in.response) : null;
 
 // pm.sendRequest(url | {url, method, header, body}, callback?)
-// Sin callback devuelve una promesa. Las {{variables}} se reemplazan.
+// Without a callback it returns a promise. {{variables}} are replaced.
 function __sendRequest(req, cb) {
   var spec = typeof req === 'string' ? { url: req } : (req || {});
   var rep = function (v) { return pm.variables.replaceIn(String(v)); };
@@ -478,7 +478,7 @@ var pm = {
 pm.test.skip = function (name) { __out.tests.push({ name: String(name), passed: true, error: null, skipped: true }); };
 pm.environment.name = __in.environmentName;
 
-// ---------- API antigua (tests[...], responseBody, ...) ----------
+// ---------- legacy API (tests[...], responseBody, ...) ----------
 var tests = {};
 var environment = __environment.toObject();
 var globals = __globals.toObject();
@@ -492,7 +492,7 @@ if (__response) {
 
 function __finish() {
   Object.keys(tests).forEach(function (k) {
-    __out.tests.push({ name: k, passed: !!tests[k], error: tests[k] ? null : 'dio falso', skipped: false });
+    __out.tests.push({ name: k, passed: !!tests[k], error: tests[k] ? null : 'was false', skipped: false });
   });
   return JSON.stringify(__out);
 }

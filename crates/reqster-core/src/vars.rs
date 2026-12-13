@@ -1,6 +1,6 @@
-//! Sustitución de variables `{{nombre}}` con este orden de prioridad:
-//! entorno > colección > globales. También variables dinámicas como
-//! `{{$guid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}` y `{{$randomInt}}`.
+//! Replaces `{{name}}` variables with this priority order:
+//! environment > collection > globals. Also dynamic variables like
+//! `{{$guid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}` and `{{$randomInt}}`.
 
 use std::collections::HashMap;
 
@@ -16,8 +16,8 @@ impl VarScope {
         Self::default()
     }
 
-    /// Agrega una capa. Las capas posteriores pisan a las anteriores, así que
-    /// hay que agregarlas de menor a mayor prioridad.
+    /// Adds a layer. Later layers override earlier ones, so they have to be
+    /// added from lowest to highest priority.
     pub fn layer(mut self, kvs: &[KeyValue]) -> Self {
         for kv in kvs.iter().filter(|k| k.enabled && !k.key.is_empty()) {
             self.vars.insert(kv.key.clone(), kv.value.clone());
@@ -29,7 +29,7 @@ impl VarScope {
         self.vars.insert(key.into(), value.into());
     }
 
-    /// Variables definidas, ordenadas por nombre.
+    /// Defined variables, sorted by name.
     pub fn iter(&self) -> Vec<(&str, &str)> {
         let mut v: Vec<(&str, &str)> = self.vars.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
         v.sort();
@@ -40,7 +40,7 @@ impl VarScope {
         self.vars.get(key).map(|s| s.as_str())
     }
 
-    /// Ámbito para una petición: globales < colección < entorno activo.
+    /// Scope for a request: globals < collection < active environment.
     pub fn for_request(ws: &Workspace, collection: Option<uuid::Uuid>) -> Self {
         let mut s = VarScope::new().layer(&ws.globals);
         if let Some(c) = collection.and_then(|id| ws.collection(id)) {
@@ -52,8 +52,8 @@ impl VarScope {
         s
     }
 
-    /// Reemplaza `{{var}}`. Las variables sin definir se dejan como están.
-    /// Resuelve variables que a su vez contienen variables (hasta 10 niveles).
+    /// Replaces `{{var}}`. Undefined variables are left as they are.
+    /// Resolves variables that themselves contain variables (up to 10 levels).
     pub fn resolve(&self, input: &str) -> String {
         let mut cur = input.to_string();
         for _ in 0..10 {
@@ -102,7 +102,7 @@ impl VarScope {
         dynamic(name)
     }
 
-    /// Nombres `{{...}}` que siguen sin resolver en un texto.
+    /// `{{...}}` names that are still unresolved in a text.
     pub fn unresolved(&self, input: &str) -> Vec<String> {
         let resolved = self.resolve(input);
         let mut out = Vec::new();
@@ -124,7 +124,7 @@ impl VarScope {
     }
 }
 
-/// Nombres `{{...}}` que aparecen en un texto, sin resolver nada.
+/// `{{...}}` names that appear in a text, without resolving anything.
 pub fn names_in(input: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = input;

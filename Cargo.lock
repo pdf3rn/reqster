@@ -6935,6 +6935,7 @@ dependencies = [
  "serde_norway",
  "sha2 0.10.9",
  "shell-words",
+ "sys-locale",
  "thiserror 2.0.21",
  "tokio",
  "tokio-rustls",

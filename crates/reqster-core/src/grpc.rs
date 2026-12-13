@@ -1,6 +1,6 @@
-//! Cliente gRPC dinámico: no hace falta generar código. El esquema se obtiene
-//! del servidor (server reflection) o de archivos .proto (con protox), y los
-//! mensajes se escriben y se muestran en JSON (prost-reflect).
+//! Dynamic gRPC client: no code generation needed. The schema comes from the
+//! server (server reflection) or from .proto files (with protox), and
+//! messages are written and shown as JSON (prost-reflect).
 
 use std::collections::{BTreeMap, HashSet};
 use std::time::{Duration, Instant};
@@ -19,6 +19,7 @@ use tonic::Status;
 
 use crate::http::header_pairs;
 use crate::model::{Auth, GrpcConfig, Request, Settings};
+use crate::t;
 use crate::vars::VarScope;
 
 #[derive(Debug, Clone, thiserror::Error)]
@@ -29,9 +30,9 @@ fn err(s: impl Into<String>) -> GrpcError {
     GrpcError(s.into())
 }
 
-// ---------------------------------------------------------------- destino
+// ---------------------------------------------------------------- target
 
-/// Servidor y metadatos ya resueltos.
+/// Server and metadata already resolved.
 #[derive(Clone, Debug)]
 pub struct GrpcTarget {
     pub host: String,
@@ -41,9 +42,9 @@ pub struct GrpcTarget {
     pub timeout: Option<Duration>,
     pub connect_timeout: Duration,
     pub metadata: Vec<(String, String)>,
-    /// Proxy de Ajustes (vacío = el del sistema).
+    /// Proxy from Settings (empty = the system one).
     pub proxy: String,
-    /// Certificado de cliente que corresponde al servidor.
+    /// Client certificate that matches the server.
     pub client_cert: Option<crate::model::ClientCert>,
 }
 
@@ -61,28 +62,28 @@ impl GrpcTarget {
     }
 }
 
-/// Interpreta la dirección del servidor. Sin esquema o con `grpc://` /
-/// `http://` es sin cifrar; con `grpcs://` o `https://` usa TLS. El puerto
-/// por omisión es 443 con TLS y 80 sin TLS.
+/// Parses the server address. With no scheme, or with `grpc://` / `http://`,
+/// it is unencrypted; with `grpcs://` or `https://` it uses TLS. The default
+/// port is 443 with TLS and 80 without.
 pub fn parse_address(raw: &str) -> Result<(String, u16, bool), GrpcError> {
     let raw = raw.trim();
     if raw.is_empty() {
-        return Err(err("la dirección del servidor está vacía"));
+        return Err(err(t!("the server address is empty")));
     }
     let (tls, rest) = if let Some(r) = raw.strip_prefix("grpcs://").or_else(|| raw.strip_prefix("https://")) {
         (true, r)
     } else if let Some(r) = raw.strip_prefix("grpc://").or_else(|| raw.strip_prefix("http://")) {
         (false, r)
     } else if raw.contains("://") {
-        return Err(err(format!("esquema no válido para gRPC en «{raw}» (usá grpc:// o grpcs://)")));
+        return Err(err(t!("scheme not valid for gRPC in \"{raw}\" (use grpc:// or grpcs://)", raw = raw)));
     } else {
         (false, raw)
     };
     let rest = rest.split('/').next().unwrap_or("");
-    let u = url::Url::parse(&format!("http://{rest}")).map_err(|e| err(format!("dirección inválida «{raw}»: {e}")))?;
+    let u = url::Url::parse(&format!("http://{rest}")).map_err(|e| err(t!("invalid address \"{raw}\": {e}", raw = raw, e = e)))?;
     let host = u
         .host_str()
-        .ok_or_else(|| err(format!("falta el servidor en «{raw}»")))?
+        .ok_or_else(|| err(t!("the server is missing in \"{raw}\"", raw = raw)))?
         .trim_matches(|c| c == '[' || c == ']')
         .to_string();
     let port = u.port().unwrap_or(if tls { 443 } else { 80 });
@@ -97,7 +98,7 @@ pub fn prepare(
 ) -> Result<GrpcTarget, GrpcError> {
     let (host, port, tls) = parse_address(&scope.resolve(&req.url))?;
     let (mut metadata, query) = header_pairs(req, auth, scope).map_err(|e| err(e.to_string()))?;
-    // en gRPC no hay query: una API Key "en query" se manda como metadato
+    // gRPC has no query: an API key "in the query" is sent as metadata
     metadata.extend(query);
     let client_cert = if tls { crate::model::ClientCert::find(&settings.client_certs, &host, port).cloned() } else { None };
     Ok(GrpcTarget {
@@ -113,21 +114,21 @@ pub fn prepare(
     })
 }
 
-// ---------------------------------------------------------------- conexión
+// ---------------------------------------------------------------- connection
 
 trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
 
-/// Abre un canal HTTP/2. El TLS lo ponemos nosotros (rustls) para poder
-/// respetar la opción de no verificar certificados.
+/// Opens an HTTP/2 channel. We set up TLS ourselves (rustls) so the option to
+/// skip certificate verification is respected.
 pub async fn connect(target: &GrpcTarget) -> Result<Channel, GrpcError> {
     let scheme = if target.tls { "https" } else { "http" };
     let endpoint = Endpoint::from_shared(format!("http://{}", target.authority()))
-        .map_err(|e| err(format!("dirección inválida: {e}")))?
+        .map_err(|e| err(t!("invalid address: {e}", e = e)))?
         .origin(
             format!("{scheme}://{}", target.authority())
                 .parse()
-                .map_err(|e| err(format!("dirección inválida: {e}")))?,
+                .map_err(|e| err(t!("invalid address: {e}", e = e)))?,
         )
         .connect_timeout(target.connect_timeout)
         .user_agent(concat!("Reqster/", env!("CARGO_PKG_VERSION")))
@@ -164,13 +165,13 @@ pub async fn connect(target: &GrpcTarget) -> Result<Channel, GrpcError> {
     endpoint.connect_with_connector(svc).await.map_err(|e| {
         let detail = chain(&e);
         let hint = if detail.contains("certificate") {
-            ". El certificado no es de confianza; si es un servidor de prueba, desactivá la verificación TLS en Ajustes (o usá -k en la terminal)"
+            t!(". The certificate is not trusted; if it is a test server, turn off TLS verification in Settings (or use -k in the terminal)")
         } else if detail.contains("frame with invalid size") || detail.contains("HTTP/1") {
-            ". Puede que el servidor use TLS: probá con grpcs://"
+            t!(". The server may use TLS: try grpcs://")
         } else {
             ""
         };
-        err(format!("No se pudo conectar a {}: {detail}{hint}", target.display()))
+        err(t!("Could not connect to {target}: {detail}{hint}", target = target.display(), detail = detail, hint = hint))
     })
 }
 
@@ -188,11 +189,11 @@ fn chain(e: &dyn std::error::Error) -> String {
     s
 }
 
-// ---------------------------------------------------------------- esquema
+// ---------------------------------------------------------------- schema
 
 #[derive(Clone, Debug)]
 pub struct MethodInfo {
-    /// `paquete.Servicio/Metodo`
+    /// `package.Service/Method`
     pub full: String,
     pub client_streaming: bool,
     pub server_streaming: bool,
@@ -203,10 +204,10 @@ pub struct MethodInfo {
 impl MethodInfo {
     pub fn kind_label(&self) -> &'static str {
         match (self.client_streaming, self.server_streaming) {
-            (false, false) => "unario",
-            (false, true) => "stream del servidor",
-            (true, false) => "stream del cliente",
-            (true, true) => "bidireccional",
+            (false, false) => t!("unary"),
+            (false, true) => t!("server stream"),
+            (true, false) => t!("client stream"),
+            (true, true) => t!("bidirectional"),
         }
     }
 }
@@ -214,7 +215,7 @@ impl MethodInfo {
 #[derive(Clone, Debug)]
 pub struct GrpcSchema {
     pub pool: DescriptorPool,
-    /// De dónde salió: "reflexión" o la lista de archivos.
+    /// Where it came from: server reflection or the list of files.
     pub source: String,
 }
 
@@ -238,14 +239,14 @@ impl GrpcSchema {
         out
     }
 
-    /// Busca un método. Acepta `pkg.Svc/Metodo` y también `pkg.Svc.Metodo`.
+    /// Looks up a method. Accepts `pkg.Svc/Method` and also `pkg.Svc.Method`.
     pub fn find(&self, full: &str) -> Option<MethodDescriptor> {
         let full = full.trim().trim_start_matches('/');
         let (svc, m) = full.rsplit_once('/').or_else(|| full.rsplit_once('.'))?;
         self.pool.get_service_by_name(svc)?.methods().find(|x| x.name() == m)
     }
 
-    /// Ejemplo de mensaje de entrada en JSON, con todos los campos.
+    /// Example input message in JSON, with every field.
     pub fn template(&self, full: &str) -> Option<String> {
         let m = self.find(full)?;
         let v = example(&m.input(), 0);
@@ -294,7 +295,7 @@ fn scalar_example(kind: &Kind, depth: usize) -> serde_json::Value {
     match kind {
         Kind::Double | Kind::Float => json!(0.0),
         Kind::Int32 | Kind::Sint32 | Kind::Sfixed32 | Kind::Uint32 | Kind::Fixed32 => json!(0),
-        // en JSON los enteros de 64 bits van como texto
+        // in JSON, 64-bit integers go as strings
         Kind::Int64 | Kind::Sint64 | Kind::Sfixed64 | Kind::Uint64 | Kind::Fixed64 => json!("0"),
         Kind::Bool => json!(false),
         Kind::String => json!(""),
@@ -304,12 +305,12 @@ fn scalar_example(kind: &Kind, depth: usize) -> serde_json::Value {
     }
 }
 
-/// Compila archivos .proto. Las carpetas de los archivos se agregan solas a
-/// las rutas de importación.
+/// Compiles .proto files. The folders of the files are added to the import
+/// paths automatically.
 pub fn load_protos(files: &[String], import_paths: &[String]) -> Result<GrpcSchema, GrpcError> {
     let files: Vec<String> = files.iter().map(|f| f.trim().to_string()).filter(|f| !f.is_empty()).collect();
     if files.is_empty() {
-        return Err(err("No hay archivos .proto. Agregá uno o activá la reflexión del servidor."));
+        return Err(err(t!("There are no .proto files. Add one or turn on server reflection.")));
     }
     let mut includes: Vec<std::path::PathBuf> = import_paths
         .iter()
@@ -319,7 +320,7 @@ pub fn load_protos(files: &[String], import_paths: &[String]) -> Result<GrpcSche
         .collect();
     for f in &files {
         if !std::path::Path::new(f).exists() {
-            return Err(err(format!("No existe el archivo {f}")));
+            return Err(err(t!("The file {file} does not exist", file = f)));
         }
         if let Some(parent) = std::path::Path::new(f).parent() {
             let p = if parent.as_os_str().is_empty() { std::path::PathBuf::from(".") } else { parent.to_path_buf() };
@@ -328,15 +329,15 @@ pub fn load_protos(files: &[String], import_paths: &[String]) -> Result<GrpcSche
             }
         }
     }
-    let fds = protox::compile(&files, &includes).map_err(|e| err(format!("Error al compilar los .proto: {e}")))?;
-    let pool = DescriptorPool::from_file_descriptor_set(fds).map_err(|e| err(format!("Esquema inválido: {e}")))?;
+    let fds = protox::compile(&files, &includes).map_err(|e| err(t!("Error compiling the .proto files: {e}", e = e)))?;
+    let pool = DescriptorPool::from_file_descriptor_set(fds).map_err(|e| err(t!("Invalid schema: {e}", e = e)))?;
     Ok(GrpcSchema {
         pool,
         source: files.join(", "),
     })
 }
 
-/// Pide el esquema al servidor por reflexión (v1, y si no la tiene, v1alpha).
+/// Asks the server for the schema through reflection (v1, or v1alpha if it lacks v1).
 pub async fn load_reflection(channel: Channel, target: &GrpcTarget) -> Result<GrpcSchema, GrpcError> {
     let files = match reflect_v1::fetch(channel.clone(), target).await {
         Ok(f) => f,
@@ -348,19 +349,19 @@ pub async fn load_reflection(channel: Channel, target: &GrpcTarget) -> Result<Gr
     let pool = build_pool(files)?;
     Ok(GrpcSchema {
         pool,
-        source: "reflexión del servidor".into(),
+        source: t!("server reflection").into(),
     })
 }
 
 fn reflection_error(e: &Status) -> GrpcError {
     if e.code() == tonic::Code::Unimplemented {
-        err("El servidor no tiene reflexión activada. Cargá los archivos .proto del servicio.")
+        err(t!("The server does not have reflection turned on. Load the service's .proto files."))
     } else {
-        err(format!("No se pudo leer el esquema por reflexión: {}", status_text(e)))
+        err(t!("Could not read the schema through reflection: {e}", e = status_text(e)))
     }
 }
 
-/// Arma el pool agregando primero las dependencias.
+/// Builds the pool, adding the dependencies first.
 fn build_pool(files: BTreeMap<String, FileDescriptorProto>) -> Result<DescriptorPool, GrpcError> {
     let mut pool = DescriptorPool::new();
     let mut added: HashSet<String> = HashSet::new();
@@ -375,10 +376,10 @@ fn build_pool(files: BTreeMap<String, FileDescriptorProto>) -> Result<Descriptor
         }
         added.insert(name.to_string());
         let Some(fd) = files.get(name) else {
-            // las dependencias de Google suelen estar ya en el pool global
+            // Google's dependencies are usually already in the global pool
             if let Some(g) = DescriptorPool::global().get_file_by_name(name) {
                 pool.add_file_descriptor_proto(g.file_descriptor_proto().clone())
-                    .map_err(|e| err(format!("Esquema inválido: {e}")))?;
+                    .map_err(|e| err(t!("Invalid schema: {e}", e = e)))?;
                 return Ok(());
             }
             if name.starts_with("google/protobuf/") {
@@ -386,22 +387,22 @@ fn build_pool(files: BTreeMap<String, FileDescriptorProto>) -> Result<Descriptor
                     .include_imports(true)
                     .open_file(name)
                     .map(|c| c.file_descriptor_set())
-                    .map_err(|e| err(format!("Falta la dependencia {name}: {e}")))?;
+                    .map_err(|e| err(t!("Missing dependency {name}: {e}", name = name, e = e)))?;
                 for f in fds.file {
                     let n = f.name().to_string();
                     if pool.get_file_by_name(&n).is_none() {
-                        pool.add_file_descriptor_proto(f).map_err(|e| err(format!("Esquema inválido: {e}")))?;
+                        pool.add_file_descriptor_proto(f).map_err(|e| err(t!("Invalid schema: {e}", e = e)))?;
                     }
                 }
                 return Ok(());
             }
-            return Err(err(format!("El servidor no envió la dependencia {name}")));
+            return Err(err(t!("The server did not send the dependency {name}", name = name)));
         };
         for dep in &fd.dependency {
             add(dep, files, pool, added)?;
         }
         pool.add_file_descriptor_proto(fd.clone())
-            .map_err(|e| err(format!("Esquema inválido en {name}: {e}")))?;
+            .map_err(|e| err(t!("Invalid schema in {name}: {e}", name = name, e = e)))?;
         Ok(())
     }
     for name in files.keys() {
@@ -438,10 +439,10 @@ macro_rules! reflection_client {
                             Err(Status::new(tonic::Code::from_i32(e.error_code), e.error_message))
                         }
                         Some(m) => Ok(m),
-                        None => Err(Status::internal("respuesta vacía")),
+                        None => Err(Status::internal(crate::t!("empty response"))),
                     },
                     Some(Err(e)) => Err(e),
-                    None => Err(Status::internal("el servidor cerró la reflexión")),
+                    None => Err(Status::internal(crate::t!("the server closed the reflection stream"))),
                 }
             }
 
@@ -449,7 +450,7 @@ macro_rules! reflection_client {
                 if let MessageResponse::FileDescriptorResponse(fdr) = m {
                     for raw in fdr.file_descriptor_proto {
                         let fd = FileDescriptorProto::decode(raw.as_slice())
-                            .map_err(|e| Status::internal(format!("descriptor inválido: {e}")))?;
+                            .map_err(|e| Status::internal(crate::t!("invalid descriptor: {e}", e = e)))?;
                         files.insert(fd.name().to_string(), fd);
                     }
                 }
@@ -474,14 +475,14 @@ macro_rules! reflection_client {
                         host: host.clone(),
                         message_request: Some(m),
                     })
-                    .map_err(|_| Status::cancelled("canal cerrado"))
+                    .map_err(|_| Status::cancelled(crate::t!("channel closed")))
                 };
-                // el primer pedido tiene que estar listo antes de abrir el stream
+                // the first request must be ready before opening the stream
                 send(MessageRequest::ListServices(String::new()))?;
                 let mut stream = client.server_reflection_info(request).await?.into_inner();
                 let services = match next(&mut stream).await? {
                     MessageResponse::ListServicesResponse(l) => l.service.into_iter().map(|s| s.name).collect::<Vec<_>>(),
-                    _ => return Err(Status::internal("respuesta inesperada a la lista de servicios")),
+                    _ => return Err(Status::internal(crate::t!("unexpected response to the service list"))),
                 };
                 let mut files: BTreeMap<String, FileDescriptorProto> = BTreeMap::new();
                 for s in services.iter().filter(|s| !s.starts_with("grpc.reflection.")) {
@@ -489,7 +490,7 @@ macro_rules! reflection_client {
                     let m = next(&mut stream).await?;
                     absorb(m, &mut files)?;
                 }
-                // dependencias que el servidor no mandó junto con el archivo
+                // dependencies the server did not send along with the file
                 loop {
                     let missing: Vec<String> = files
                         .values()
@@ -507,7 +508,7 @@ macro_rules! reflection_client {
                                 absorb(m, &mut files)?;
                                 progressed |= files.len() > before;
                             }
-                            // si no la tiene, se intenta con las de Google más tarde
+                            // if it does not have it, Google's are tried later
                             Err(e) if e.code() == tonic::Code::NotFound => {}
                             Err(e) => return Err(e),
                         }
@@ -526,7 +527,7 @@ macro_rules! reflection_client {
 reflection_client!(reflect_v1, tonic_reflection::pb::v1);
 reflection_client!(reflect_v1alpha, tonic_reflection::pb::v1alpha);
 
-/// Carga el esquema según la configuración de la petición.
+/// Loads the schema according to the request's settings.
 pub async fn load_schema(cfg: &GrpcConfig, target: &GrpcTarget) -> Result<GrpcSchema, GrpcError> {
     if cfg.use_reflection {
         let ch = connect(target).await?;
@@ -536,7 +537,7 @@ pub async fn load_schema(cfg: &GrpcConfig, target: &GrpcTarget) -> Result<GrpcSc
     }
 }
 
-// ---------------------------------------------------------------- llamada
+// ---------------------------------------------------------------- call
 
 fn apply_metadata(map: &mut MetadataMap, pairs: &[(String, String)]) -> Result<(), GrpcError> {
     for (k, v) in pairs {
@@ -545,12 +546,12 @@ fn apply_metadata(map: &mut MetadataMap, pairs: &[(String, String)]) -> Result<(
             use base64::Engine;
             let bytes = base64::engine::general_purpose::STANDARD
                 .decode(v.trim())
-                .map_err(|_| err(format!("El metadato «{k}» termina en -bin y tiene que ir en base64")))?;
-            let key = MetadataKey::from_bytes(k.as_bytes()).map_err(|_| err(format!("Metadato inválido «{k}»")))?;
+                .map_err(|_| err(t!("The metadata \"{key}\" ends in -bin and must be base64", key = k)))?;
+            let key = MetadataKey::from_bytes(k.as_bytes()).map_err(|_| err(t!("Invalid metadata \"{key}\"", key = k)))?;
             map.append_bin(key, MetadataValue::from_bytes(&bytes));
         } else {
-            let key = MetadataKey::from_bytes(k.as_bytes()).map_err(|_| err(format!("Metadato inválido «{k}»")))?;
-            let val: MetadataValue<_> = v.parse().map_err(|_| err(format!("Valor inválido en el metadato «{k}»")))?;
+            let key = MetadataKey::from_bytes(k.as_bytes()).map_err(|_| err(t!("Invalid metadata \"{key}\"", key = k)))?;
+            let val: MetadataValue<_> = v.parse().map_err(|_| err(t!("Invalid value in the metadata \"{key}\"", key = k)))?;
             map.append(key, val);
         }
     }
@@ -561,7 +562,7 @@ fn metadata_pairs(map: &MetadataMap) -> Vec<(String, String)> {
     map.clone()
         .into_headers()
         .iter()
-        // el estado ya se muestra aparte
+        // the status is already shown separately
         .filter(|(k, _)| !matches!(k.as_str(), "grpc-status" | "grpc-message" | "grpc-status-details-bin"))
         .map(|(k, v)| (k.to_string(), String::from_utf8_lossy(v.as_bytes()).into_owned()))
         .collect()
@@ -620,21 +621,21 @@ impl GrpcStatus {
 
 #[derive(Clone, Debug)]
 pub enum GrpcEvent {
-    /// Metadatos de respuesta (headers) y cuánto tardaron.
+    /// Response metadata (headers) and how long they took.
     Headers(Vec<(String, String)>, f64),
-    /// Un mensaje de respuesta en JSON con sangría.
+    /// One response message as indented JSON.
     Message(String),
-    /// Fin de la llamada.
+    /// End of the call.
     Done(GrpcStatus),
 }
 
-/// Convierte el JSON del usuario en mensajes. Con streaming del cliente, un
-/// arreglo JSON es una lista de mensajes.
+/// Turns the user's JSON into messages. With client streaming, a JSON array
+/// is a list of messages.
 pub fn parse_messages(method: &MethodDescriptor, json: &str) -> Result<Vec<DynamicMessage>, GrpcError> {
     let input = method.input();
     let text = if json.trim().is_empty() { "{}" } else { json.trim() };
     let value: serde_json::Value =
-        serde_json::from_str(text).map_err(|e| err(format!("El mensaje no es JSON válido: {e}")))?;
+        serde_json::from_str(text).map_err(|e| err(t!("The message is not valid JSON: {e}", e = e)))?;
     let values = match value {
         serde_json::Value::Array(items) if method.is_client_streaming() => items,
         other => vec![other],
@@ -645,7 +646,7 @@ pub fn parse_messages(method: &MethodDescriptor, json: &str) -> Result<Vec<Dynam
         .map(|(i, v)| {
             DynamicMessage::deserialize(input.clone(), v).map_err(|e| {
                 let n = if method.is_client_streaming() { format!(" {}", i + 1) } else { String::new() };
-                err(format!("El mensaje{n} no coincide con {}: {e}", input.full_name()))
+                err(t!("The message{n} does not match {name}: {e}", n = n, name = input.full_name(), e = e))
             })
         })
         .collect()
@@ -657,12 +658,12 @@ pub fn to_json(msg: &DynamicMessage) -> String {
     let opts = SerializeOptions::new().skip_default_fields(false);
     match msg.serialize_with_options(&mut ser, &opts) {
         Ok(()) => String::from_utf8(out).unwrap_or_default(),
-        Err(e) => format!("(no se pudo mostrar el mensaje: {e})"),
+        Err(e) => t!("(could not show the message: {e})", e = e),
     }
 }
 
-/// Hace la llamada y va mandando eventos. Sirve para los cuatro tipos de
-/// método: todos viajan igual en HTTP/2.
+/// Makes the call and sends events as they come. Works for all four kinds
+/// of method: they all travel the same way over HTTP/2.
 pub async fn call(
     channel: Channel,
     method: MethodDescriptor,
@@ -684,7 +685,7 @@ pub async fn call(
     )) {
         Ok(p) => p,
         Err(e) => {
-            let _ = events.send(done(13, format!("ruta inválida: {e}"), vec![]));
+            let _ = events.send(done(13, t!("invalid path: {e}", e = e), vec![]));
             return;
         }
     };
@@ -698,7 +699,7 @@ pub async fn call(
     }
     let mut grpc = tonic::client::Grpc::new(channel);
     if let Err(e) = grpc.ready().await {
-        let _ = events.send(done(14, format!("El servidor no está disponible: {}", chain(&e)), vec![]));
+        let _ = events.send(done(14, t!("The server is not available: {e}", e = chain(&e)), vec![]));
         return;
     }
     let codec = DynCodec { output: method.output() };
@@ -735,7 +736,7 @@ pub async fn call(
     }
 }
 
-/// Resultado completo de una llamada (para la CLI y el ejecutor de colección).
+/// Full result of a call (for the CLI and the collection runner).
 #[derive(Clone, Debug)]
 pub struct GrpcResult {
     pub headers: Vec<(String, String)>,
@@ -743,7 +744,7 @@ pub struct GrpcResult {
     pub status: GrpcStatus,
 }
 
-/// Arma todo y hace la llamada de una petición, esperando el final.
+/// Builds everything and makes a request's call, waiting for the end.
 pub async fn invoke(
     req: &Request,
     auth: Option<&Auth>,
@@ -768,14 +769,14 @@ pub async fn invoke(
     let method_name = scope.resolve(&req.grpc.method);
     let method = schema
         .find(&method_name)
-        .ok_or_else(|| err(format!("No existe el método «{method_name}» en el esquema")))?;
+        .ok_or_else(|| err(t!("The method \"{method}\" does not exist in the schema", method = method_name)))?;
     let messages = parse_messages(&method, &scope.resolve(&req.grpc.message))?;
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     call(channel, method, messages, &target, tx).await;
     let mut result = GrpcResult {
         headers: vec![],
         messages: vec![],
-        status: GrpcStatus { code: 2, message: "la llamada terminó sin estado".into(), trailers: vec![], ms: 0.0 },
+        status: GrpcStatus { code: 2, message: t!("the call ended without a status").into(), trailers: vec![], ms: 0.0 },
     };
     while let Some(ev) = rx.recv().await {
         match ev {
@@ -787,10 +788,10 @@ pub async fn invoke(
     Ok(result)
 }
 
-// ---------------------------------------------------------------- códec
+// ---------------------------------------------------------------- codec
 
-/// Códec para mensajes dinámicos: codifica cualquier `DynamicMessage` y
-/// decodifica con el descriptor del tipo de salida.
+/// Codec for dynamic messages: encodes any `DynamicMessage` and decodes with
+/// the descriptor of the output type.
 #[derive(Clone)]
 struct DynCodec {
     output: MessageDescriptor,
@@ -818,7 +819,7 @@ impl Encoder for DynEncoder {
     type Error = Status;
 
     fn encode(&mut self, item: Self::Item, dst: &mut EncodeBuf<'_>) -> Result<(), Self::Error> {
-        item.encode(dst).map_err(|e| Status::internal(format!("no se pudo codificar: {e}")))
+        item.encode(dst).map_err(|e| Status::internal(t!("could not encode: {e}", e = e)))
     }
 }
 
@@ -831,6 +832,6 @@ impl Decoder for DynDecoder {
     fn decode(&mut self, src: &mut DecodeBuf<'_>) -> Result<Option<Self::Item>, Self::Error> {
         DynamicMessage::decode(self.0.clone(), src)
             .map(Some)
-            .map_err(|e| Status::internal(format!("respuesta inválida: {e}")))
+            .map_err(|e| Status::internal(t!("invalid response: {e}", e = e)))
     }
 }

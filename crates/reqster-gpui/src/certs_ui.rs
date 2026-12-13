@@ -1,5 +1,5 @@
-//! Certificados de cliente (mTLS): por dominio, con archivos PEM o un PFX.
-//! Valen para HTTP, WebSocket y gRPC, en la app y en reqster-cli.
+//! Client certificates (mTLS): per domain, with PEM files or a PFX.
+//! They apply to HTTP, WebSocket and gRPC, in the app and in reqster-cli.
 
 use std::sync::Arc;
 
@@ -13,21 +13,21 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use reqster_core::{tls, ClientCert, HttpClient};
+use reqster_core::{t, tls, ClientCert, HttpClient};
 
 use crate::app::Reqster;
 use crate::ui::{act, field_label};
 
 type Cx<'a> = Context<'a, Reqster>;
 
-/// Campos del formulario para agregar un certificado.
+/// Form fields to add a certificate.
 pub struct CertForm {
     pub host: Entity<InputState>,
     pub cert: Entity<InputState>,
     pub key: Entity<InputState>,
     pub pfx: Entity<InputState>,
     pub pass: Entity<InputState>,
-    /// Último error al validar, o vacío.
+    /// Last validation error, or empty.
     pub error: String,
 }
 
@@ -38,11 +38,11 @@ impl CertForm {
             cx.new(|cx| InputState::new(window, cx).placeholder(ph))
         };
         CertForm {
-            host: mk("api.ejemplo.com, *.ejemplo.com o localhost:8443", window, cx),
-            cert: mk("cliente.crt o cliente.pem", window, cx),
-            key: mk("cliente.key (si no está dentro del certificado)", window, cx),
-            pfx: mk("cliente.pfx o cliente.p12", window, cx),
-            pass: cx.new(|cx| InputState::new(window, cx).placeholder("Contraseña del PFX").masked(true)),
+            host: mk(t!("api.example.com, *.example.com or localhost:8443"), window, cx),
+            cert: mk(t!("client.crt or client.pem"), window, cx),
+            key: mk(t!("client.key (if it is not inside the certificate)"), window, cx),
+            pfx: mk(t!("client.pfx or client.p12"), window, cx),
+            pass: cx.new(|cx| InputState::new(window, cx).placeholder(t!("PFX password")).masked(true)),
             error: String::new(),
         }
     }
@@ -73,13 +73,13 @@ impl Reqster {
         let view = cx.entity().downgrade();
         window.open_dialog(cx, move |d, _, cx| {
             let Some(this) = view.upgrade() else { return d };
-            d.title("Certificados de cliente")
+            d.title(t!("Client certificates"))
                 .w(px(680.))
                 .child(this.update(cx, |this, cx| this.render_certs(cx).into_any_element()))
         });
     }
 
-    /// Guarda la lista y rehace el cliente HTTP para que la use.
+    /// Saves the list and rebuilds the HTTP client so it uses it.
     fn store_certs(&mut self, certs: Vec<ClientCert>, window: &mut Window, cx: &mut Cx) {
         let mut s = self.ws.settings.clone();
         s.client_certs = certs;
@@ -90,18 +90,18 @@ impl Reqster {
                 self.ws.settings = s;
                 self.persist();
             }
-            Err(e) => window.push_notification(format!("No se pudo aplicar: {e}"), cx),
+            Err(e) => window.push_notification(t!("Could not apply: {e}", e = e), cx),
         }
         cx.notify();
     }
 
     fn pick_file(&mut self, which: usize, window: &mut Window, cx: &mut Cx) {
         let (title, exts): (&str, &[&str]) = match which {
-            1 => ("Certificado", &["crt", "pem", "cer", "der"]),
-            2 => ("Clave privada", &["key", "pem", "der"]),
-            _ => ("Archivo PFX", &["pfx", "p12"]),
+            1 => (t!("Certificate"), &["crt", "pem", "cer", "der"]),
+            2 => (t!("Private key"), &["key", "pem", "der"]),
+            _ => (t!("PFX file"), &["pfx", "p12"]),
         };
-        let Some(path) = rfd::FileDialog::new().add_filter(title, exts).add_filter("Todos", &["*"]).pick_file() else {
+        let Some(path) = rfd::FileDialog::new().add_filter(title, exts).add_filter(t!("All"), &["*"]).pick_file() else {
             return;
         };
         let p = path.display().to_string();
@@ -127,11 +127,11 @@ impl Reqster {
             passphrase: f.pass.read(cx).value().to_string(),
         };
         let error = if c.host.is_empty() {
-            Some("Escribí el dominio donde se usa el certificado.".to_string())
+            Some(t!("Type the domain where the certificate is used.").to_string())
         } else if c.pfx_path.is_empty() && c.cert_path.is_empty() {
-            Some("Elegí un certificado (CRT o PEM) o un archivo PFX.".to_string())
+            Some(t!("Choose a certificate (CRT or PEM) or a PFX file.").to_string())
         } else {
-            // Se prueba ya, así el error aparece acá y no al enviar.
+            // Tried right away, so the error shows here and not when sending.
             tls::load_identity(&c).err()
         };
         if let Some(e) = error {
@@ -150,7 +150,7 @@ impl Reqster {
         for e in ids {
             e.update(cx, |s, cx| s.set_value("", window, cx));
         }
-        window.push_notification("Certificado agregado.", cx);
+        window.push_notification(t!("Certificate added."), cx);
     }
 
     fn toggle_cert(&mut self, ix: usize, on: bool, window: &mut Window, cx: &mut Cx) {
@@ -176,7 +176,7 @@ impl Reqster {
         let certs = self.ws.settings.client_certs.clone();
         let mut list = v_flex().gap_1();
         if certs.is_empty() {
-            list = list.child(div().text_sm().text_color(muted).child("Todavía no hay certificados."));
+            list = list.child(div().text_sm().text_color(muted).child(t!("No certificates yet.")));
         }
         for (ix, c) in certs.iter().enumerate() {
             let files = if !c.pfx_path.is_empty() {
@@ -211,19 +211,19 @@ impl Reqster {
                             .child(div().text_xs().text_color(muted).truncate().child(files)),
                     )
                     .child(
-                        crate::ui::boton(SharedString::from(format!("cert-del-{ix}")))
+                        crate::ui::btn(SharedString::from(format!("cert-del-{ix}")))
                             .icon(Lucide::Trash)
                             .xsmall()
                             .ghost()
-                            .tooltip("Quitar")
+                            .tooltip(t!("Remove"))
                             .on_click(act(&view, move |this, w, cx| this.remove_cert(ix, w, cx))),
                     ),
             );
         }
-        let f = self.cert_form.as_ref().expect("formulario");
+        let f = self.cert_form.as_ref().expect("form");
         let pick = |id: &'static str, which: usize| {
-            crate::ui::boton(id)
-                .label("Elegir…")
+            crate::ui::btn(id)
+                .label(t!("Choose…"))
                 .small()
                 .outline()
                 .on_click(act(&view, move |this, w, cx| this.pick_file(which, w, cx)))
@@ -239,35 +239,35 @@ impl Reqster {
             .p_3()
             .rounded(px(8.))
             .bg(theme.muted.opacity(0.4))
-            .child(div().text_sm().font_weight(FontWeight::MEDIUM).child("Agregar certificado"))
-            .child(v_flex().gap_1().child(field_label("Dominio", cx)).child(Input::new(&f.host).small()))
+            .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(t!("Add certificate")))
+            .child(v_flex().gap_1().child(field_label(t!("Domain"), cx)).child(Input::new(&f.host).small()))
             .child(
                 h_flex()
                     .gap_3()
                     .items_start()
-                    .child(div().flex_1().child(file_row("Certificado (CRT o PEM)", &f.cert, "cert-pick-crt", 1, cx)))
-                    .child(div().flex_1().child(file_row("Clave privada (KEY)", &f.key, "cert-pick-key", 2, cx))),
+                    .child(div().flex_1().child(file_row(t!("Certificate (CRT or PEM)"), &f.cert, "cert-pick-crt", 1, cx)))
+                    .child(div().flex_1().child(file_row(t!("Private key (KEY)"), &f.key, "cert-pick-key", 2, cx))),
             )
-            .child(div().text_xs().text_color(muted).child("O un solo archivo PFX/P12 con su contraseña:"))
+            .child(div().text_xs().text_color(muted).child(t!("Or a single PFX/P12 file with its password:")))
             .child(
                 h_flex()
                     .gap_3()
                     .items_end()
-                    .child(div().flex_1().child(file_row("Archivo PFX", &f.pfx, "cert-pick-pfx", 3, cx)))
+                    .child(div().flex_1().child(file_row(t!("PFX file"), &f.pfx, "cert-pick-pfx", 3, cx)))
                     .child(
                         v_flex()
                             .gap_1()
                             .w(px(200.))
-                            .child(field_label("Contraseña", cx))
+                            .child(field_label(t!("Password"), cx))
                             .child(Input::new(&f.pass).small().mask_toggle()),
                     ),
             )
             .when(!f.error.is_empty(), |d| d.child(div().text_sm().text_color(theme.danger).child(f.error.clone())))
             .child(
                 h_flex().justify_end().child(
-                    crate::ui::boton("cert-add")
+                    crate::ui::btn("cert-add")
                         .icon(Lucide::Plus)
-                        .label("Agregar")
+                        .label(t!("Add"))
                         .small()
                         .primary()
                         .on_click(act(&view, |this, w, cx| this.add_cert(w, cx))),
@@ -277,7 +277,7 @@ impl Reqster {
             .gap_3()
             .child(
                 div().text_xs().text_color(muted).child(
-                    "Se presentan al servidor cuando pide uno (TLS mutuo), en HTTPS, WebSocket seguro y gRPC con TLS. Sin puerto, el dominio vale para cualquier puerto. Las claves con contraseña tienen que venir en un PFX.",
+                    t!("They are presented to the server when it asks for one (mutual TLS), in HTTPS, secure WebSocket and gRPC with TLS. Without a port, the domain applies to any port. Keys with a password have to come in a PFX."),
                 ),
             )
             .child(list)

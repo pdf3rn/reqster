@@ -1,9 +1,9 @@
-//! WebSocket, eventos del servidor (SSE) y gRPC en la app: conexión,
-//! mensajes, esquema y llamadas.
+//! WebSocket, server-sent events (SSE) and gRPC in the app: connection,
+//! messages, schema and calls.
 
 use std::sync::Arc;
 
-use reqster_core::{grpc, sse, ws, HistoryEntry, RequestKind};
+use reqster_core::{grpc, sse, t, ws, HistoryEntry, RequestKind};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::*;
 use uuid::Uuid;
@@ -35,7 +35,7 @@ impl Reqster {
         }
         t.req.kind = kind;
         t.dirty = true;
-        // una conexión WebSocket abierta no tiene sentido en otro tipo
+        // an open WebSocket connection makes no sense in another kind
         t.ws_tx = None;
         self.req_section = 0;
         self.resp_section = 0;
@@ -50,7 +50,7 @@ impl Reqster {
             return;
         }
         if self.tab().req.url.trim().is_empty() {
-            window.push_notification("Escribí la URL del WebSocket (ws:// o wss://).", cx);
+            window.push_notification(t!("Type the WebSocket URL (ws:// or wss://)."), cx);
             return;
         }
         let (req, coll, uid) = {
@@ -74,13 +74,13 @@ impl Reqster {
         self.follow_stream(uid, cmd_tx, ev_rx, window, cx);
     }
 
-    /// Escucha eventos del servidor (SSE). Usa la misma vista que el WebSocket.
+    /// Listens to server-sent events (SSE). Uses the same view as WebSocket.
     pub fn sse_connect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.tab().ws_open() {
             return;
         }
         if self.tab().req.url.trim().is_empty() {
-            window.push_notification("Escribí la URL que envía los eventos.", cx);
+            window.push_notification(t!("Type the URL that sends the events."), cx);
             return;
         }
         let (req, coll, uid) = {
@@ -96,7 +96,7 @@ impl Reqster {
         self.follow_stream(uid, cmd_tx, ev_rx, window, cx);
     }
 
-    /// Lleva los eventos de una conexión (WebSocket o SSE) a su pestaña.
+    /// Carries the events of a connection (WebSocket or SSE) to its tab.
     fn follow_stream(
         &mut self,
         uid: Uuid,
@@ -159,7 +159,7 @@ impl Reqster {
                     return;
                 }
             }
-            // el canal se cerró sin aviso (por ejemplo, se cerró la pestaña)
+            // the channel closed without notice (for example, the tab closed)
             let _ = this.update(cx, |this, cx| {
                 if let Some(t) = this.tab_by_uid(uid) {
                     if matches!(t.ws_info, WsInfo::Connecting | WsInfo::Open { .. }) {
@@ -184,11 +184,11 @@ impl Reqster {
         let coll = self.tab().coll;
         let text = self.scope(coll).resolve(&text);
         let Some(tx) = self.tab().ws_tx.clone() else {
-            window.push_notification("Primero conectate al servidor.", cx);
+            window.push_notification(t!("Connect to the server first."), cx);
             return;
         };
         if !matches!(self.tab().ws_info, WsInfo::Open { .. }) {
-            window.push_notification("La conexión todavía se está abriendo.", cx);
+            window.push_notification(t!("The connection is still opening."), cx);
             return;
         }
         let _ = tx.send(ws::WsCommand::Text(text));
@@ -197,7 +197,7 @@ impl Reqster {
     pub fn ws_send_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.tab().req.ws.message.clone();
         if text.is_empty() {
-            window.push_notification("El mensaje está vacío.", cx);
+            window.push_notification(t!("The message is empty."), cx);
             return;
         }
         self.ws_send_text(text, window, cx);
@@ -221,7 +221,7 @@ impl Reqster {
         let t = self.tab_mut();
         let m = t.req.ws.message.clone();
         if m.trim().is_empty() {
-            window.push_notification("El mensaje está vacío.", cx);
+            window.push_notification(t!("The message is empty."), cx);
             return;
         }
         if !t.req.ws.saved.contains(&m) {
@@ -256,7 +256,7 @@ impl Reqster {
             })
             .collect();
         cx.write_to_clipboard(ClipboardItem::new_string(text));
-        window.push_notification("Mensajes copiados.", cx);
+        window.push_notification(t!("Messages copied."), cx);
     }
 
     // ================= gRPC =================
@@ -288,14 +288,14 @@ impl Reqster {
         cx.notify();
     }
 
-    /// Carga los métodos (por reflexión o de los .proto).
+    /// Loads the methods (by reflection or from the .proto files).
     pub fn grpc_load_schema(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (req, coll, uid) = {
             let t = self.tab();
             (t.req.clone(), t.coll, t.uid)
         };
         if req.grpc.use_reflection && req.url.trim().is_empty() {
-            window.push_notification("Escribí la dirección del servidor (por ejemplo localhost:50051).", cx);
+            window.push_notification(t!("Type the server address (for example localhost:50051)."), cx);
             return;
         }
         let auth = self.effective_auth_for(&req, coll);
@@ -338,7 +338,7 @@ impl Reqster {
         let active = self.is_active(uid);
         let Some(t) = self.tab_by_uid(uid) else { return };
         t.schema = SchemaState::Ready(schema.clone());
-        // si no hay método elegido, se toma el primero y se arma el ejemplo
+        // with no method chosen, take the first one and build the example
         let need_method = t.req.grpc.method.trim().is_empty() || schema.find(&t.req.grpc.method).is_none();
         if need_method {
             if let Some(m) = schema.methods().first() {
@@ -360,7 +360,7 @@ impl Reqster {
         };
         t.req.grpc.method = full;
         t.dirty = true;
-        // se reemplaza el mensaje si estaba vacío o era el ejemplo del método anterior
+        // replace the message if it was empty or the previous method's example
         let msg = t.req.grpc.message.trim().to_string();
         if msg.is_empty() || msg == "{}" || old_template.map(|o| o.trim() == msg).unwrap_or(false) {
             self.grpc_fill_template(window, cx);
@@ -371,11 +371,11 @@ impl Reqster {
     pub fn grpc_fill_template(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let t = self.tab_mut();
         let SchemaState::Ready(schema) = &t.schema else {
-            window.push_notification("Cargá los métodos para armar el ejemplo.", cx);
+            window.push_notification(t!("Load the methods to build the example."), cx);
             return;
         };
         let Some(tpl) = schema.template(&t.req.grpc.method) else {
-            window.push_notification("Elegí un método primero.", cx);
+            window.push_notification(t!("Pick a method first."), cx);
             return;
         };
         t.req.grpc.message = tpl.clone();
@@ -393,14 +393,14 @@ impl Reqster {
             (t.req.clone(), t.coll, t.uid)
         };
         if req.url.trim().is_empty() {
-            window.push_notification("Escribí la dirección del servidor (por ejemplo localhost:50051).", cx);
+            window.push_notification(t!("Type the server address (for example localhost:50051)."), cx);
             return;
         }
         if req.grpc.method.trim().is_empty() {
             if matches!(self.tab().schema, SchemaState::Ready(_)) {
-                window.push_notification("Elegí un método.", cx);
+                window.push_notification(t!("Pick a method."), cx);
             } else {
-                // primero hay que saber qué métodos hay
+                // first we need to know which methods exist
                 self.grpc_load_schema(window, cx);
             }
             return;
@@ -449,10 +449,10 @@ impl Reqster {
             };
             let name = scope.resolve(&req2.grpc.method);
             if name.trim().is_empty() {
-                return fail("Elegí un método de la lista.".into());
+                return fail(t!("Pick a method from the list.").into());
             }
             let Some(method) = schema.find(&name) else {
-                return fail(format!("No existe el método «{name}» en el esquema."));
+                return fail(t!("The method '{name}' does not exist in the schema.", name = name));
             };
             let messages = match grpc::parse_messages(&method, &scope.resolve(&req2.grpc.message)) {
                 Ok(m) => m,

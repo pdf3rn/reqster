@@ -1,4 +1,4 @@
-//! Estado de la aplicación y lógica (sin dibujo).
+//! Application state and logic (no drawing).
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -8,7 +8,7 @@ use std::sync::Arc;
 use reqster_core::{
     Auth, BodyMode, Collection, Environment, Folder, FormField, FormFieldKind,
     HistoryEntry, HttpClient, Item, KeyValue, Method, RawLang, Request, RequestKind, ResponseData,
-    VarScope, Workspace, codegen, curl, grpc, intercambio, script, store, ws,
+    VarScope, Workspace, codegen, curl, grpc, interchange, script, store, t, ws,
 };
 use gpui_kit::component::{
     WindowExt as _,
@@ -27,7 +27,7 @@ actions!(
     ]
 );
 
-/// Acción que corre al apretar Enter en el campo de un diálogo.
+/// Action that runs when Enter is pressed in a dialog field.
 pub type EnterAction = Rc<dyn Fn(&mut Reqster, &mut Window, &mut Context<Reqster>) -> bool>;
 
 pub enum RespState {
@@ -36,7 +36,7 @@ pub enum RespState {
     Cancelled,
 }
 
-/// Estado de la conexión WebSocket de una pestaña.
+/// State of a tab's WebSocket connection.
 pub enum WsInfo {
     Idle,
     Connecting,
@@ -52,7 +52,7 @@ pub enum WsInfo {
     Failed(String),
 }
 
-/// Estado del esquema gRPC (métodos disponibles) de una pestaña.
+/// State of a tab's gRPC schema (available methods).
 pub enum SchemaState {
     Idle,
     Loading,
@@ -60,7 +60,7 @@ pub enum SchemaState {
     Failed(String),
 }
 
-/// Resultado (parcial o final) de una llamada gRPC.
+/// Result (partial or final) of a gRPC call.
 #[derive(Default)]
 pub struct GrpcView {
     pub headers: Vec<(String, String)>,
@@ -78,18 +78,18 @@ pub struct Tab {
     pub sending: bool,
     pub job: Option<tokio::task::AbortHandle>,
     pub response: Option<RespState>,
-    /// Scripts y pruebas del último envío (sin el cuerpo de la respuesta).
+    /// Scripts and tests of the last send (without the response body).
     pub exchange: Option<Box<script::Exchange>>,
     // WebSocket
     pub ws_tx: Option<tokio::sync::mpsc::UnboundedSender<ws::WsCommand>>,
     pub ws_info: WsInfo,
     pub ws_log: Vec<ws::WsMessage>,
-    /// Encabezados de la última conexión; se conservan después de cerrar.
+    /// Headers of the last connection; kept after it closes.
     pub ws_handshake: Vec<(String, String)>,
     // gRPC
     pub schema: SchemaState,
     pub grpc: Option<GrpcView>,
-    /// Nombre del ejemplo que se está mostrando en lugar de una respuesta real.
+    /// Name of the example shown in place of a real response.
     pub example_view: Option<String>,
 }
 
@@ -134,18 +134,18 @@ pub struct RunRow {
     pub method: Method,
     pub kind: RequestKind,
     pub status: Option<u16>,
-    /// Código de estado gRPC (0 = OK).
+    /// gRPC status code (0 = OK).
     pub grpc_code: Option<i32>,
     pub skipped: bool,
     pub ms: f64,
     pub error: Option<String>,
-    /// Vuelta (desde 0) cuando se recorre varias veces.
+    /// Round (from 0) when running several times.
     pub iteration: usize,
     pub passed: usize,
     pub failed: usize,
-    /// Pruebas que fallaron, con su mensaje.
+    /// Tests that failed, with their message.
     pub failures: Vec<String>,
-    /// Cambios de variables que dejaron los scripts, para guardarlos.
+    /// Variable changes left by the scripts, to save them.
     pub changes: Vec<script::VarChange>,
 }
 
@@ -167,7 +167,7 @@ pub struct Runner {
     pub done: bool,
 }
 
-/// Qué edita el diálogo de entorno.
+/// What the environment dialog edits.
 #[derive(Clone, Copy, PartialEq)]
 pub enum EnvTarget {
     New,
@@ -176,7 +176,7 @@ pub enum EnvTarget {
     CollectionVars(Uuid),
 }
 
-/// Lo último que se borró, para poder deshacerlo.
+/// The last deleted thing, so it can be undone.
 pub enum Trashed {
     Collection { coll: Collection, pos: usize },
     Item { cid: Uuid, parent: Option<Uuid>, pos: usize, item: Item },
@@ -186,9 +186,9 @@ pub struct Reqster {
     pub focus: FocusHandle,
     pub ws: Workspace,
     pub ws_path: PathBuf,
-    /// Falso si el archivo de datos no se pudo leer ni apartar: no se guarda encima.
+    /// False if the data file could not be read or moved aside: nothing is saved over it.
     pub ws_writable: bool,
-    /// Aviso de recuperación para mostrar al abrir.
+    /// Recovery notice to show on start.
     pub startup_notice: Option<String>,
     pub rt: Arc<tokio::runtime::Runtime>,
     pub client: Arc<HttpClient>,
@@ -200,14 +200,14 @@ pub struct Reqster {
     pub resp_section: usize,
     pub side_section: usize,
     pub collapsed: HashSet<Uuid>,
-    /// Búsqueda de la barra lateral.
+    /// Sidebar search.
     pub side_search: Entity<InputState>,
-    /// Pestañas cerradas, para volver a abrirlas (la última al final).
+    /// Closed tabs, to reopen them (the latest at the end).
     pub closed_tabs: Vec<(Request, Option<Uuid>, bool)>,
-    /// Lo último borrado y las pestañas que quedaron sueltas por eso.
+    /// The last deleted thing and the tabs it left detached.
     pub trash: Option<(Trashed, Vec<Uuid>)>,
 
-    // Editores ligados a la pestaña activa
+    // Editors bound to the active tab
     pub url: Entity<InputState>,
     pub params: Entity<KvEditor>,
     pub path_vars: Entity<KvEditor>,
@@ -217,18 +217,18 @@ pub struct Reqster {
     pub binary: Entity<InputState>,
     pub gql_query: Entity<EditorState>,
     pub gql_vars: Entity<EditorState>,
-    /// Un campo por cada dato de autorización (ver `AUTH_FIELD_LABELS`).
+    /// One field per authorization value (see `AUTH_FIELD_LABELS`).
     pub auth_inputs: Vec<(&'static str, Entity<InputState>)>,
-    /// Colección o carpeta cuya autorización se edita en su diálogo.
-    pub auth_target: Option<crate::autorizacion_ui::AuthTarget>,
-    /// Formulario del diálogo de certificados de cliente (se crea al abrirlo).
-    pub cert_form: Option<crate::certificados_ui::CertForm>,
-    /// Esquemas de GraphQL leídos y el que usa el autocompletado.
+    /// Collection or folder whose authorization is edited in its dialog.
+    pub auth_target: Option<crate::auth_ui::AuthTarget>,
+    /// Form of the client certificates dialog (created when it opens).
+    pub cert_form: Option<crate::certs_ui::CertForm>,
+    /// GraphQL schemas read, and the one used for autocomplete.
     pub gql: crate::graphql_ui::GqlState,
-    /// Se está pidiendo un token de OAuth 2.0.
+    /// An OAuth 2.0 token is being requested.
     pub oauth_busy: bool,
     pub resp_body: Entity<EditorState>,
-    /// Código generado en el diálogo "Generar código".
+    /// Code generated in the "Generate code" dialog.
     pub code_view: Entity<EditorState>,
     pub code_lang: codegen::Lang,
     pub ws_msg: Entity<EditorState>,
@@ -237,14 +237,14 @@ pub struct Reqster {
     pub grpc_imports: Entity<TextareaState>,
     pub pre_script: Entity<EditorState>,
     pub test_script: Entity<EditorState>,
-    /// Descripción de la petición (Markdown), para la documentación.
+    /// Request description (Markdown), for the documentation.
     pub req_desc: Entity<EditorState>,
-    /// Descripción de la colección en el diálogo de documentación.
+    /// Collection description in the documentation dialog.
     pub dlg_md: Entity<EditorState>,
-    /// 0 = script previo, 1 = pruebas.
+    /// 0 = pre-request script, 1 = tests.
     pub script_section: usize,
 
-    // Entradas de los diálogos
+    // Dialog inputs
     pub dlg_name: Entity<InputState>,
     pub dlg_name2: Entity<InputState>,
     pub dlg_text: Entity<TextareaState>,
@@ -254,8 +254,10 @@ pub struct Reqster {
     pub dlg_flag_a: bool,
     pub dlg_flag_b: bool,
     pub dlg_flag_c: bool,
-    /// Versión nueva publicada, si la hay.
-    pub update: Option<reqster_core::actualizacion::Release>,
+    /// Language picked in the settings dialog: "", "en" or "es".
+    pub dlg_lang: String,
+    /// New published version, if any.
+    pub update: Option<reqster_core::update_check::Release>,
     pub dlg_pre: Entity<EditorState>,
     pub dlg_test: Entity<EditorState>,
     pub dlg_rounds: Entity<InputState>,
@@ -263,26 +265,26 @@ pub struct Reqster {
     pub dlg_enter: Option<EnterAction>,
 
     pub runner: Option<Runner>,
-    /// Espacios de trabajo y el activo.
-    pub espacios: reqster_core::espacios::Indice,
-    /// Cuándo se guardó el último cambio (para esperar antes de sincronizar).
+    /// Workspaces and the active one.
+    pub spaces: reqster_core::spaces::SpaceIndex,
+    /// When the last change was saved (to wait before syncing).
     pub changed_at: std::cell::Cell<std::time::Instant>,
-    pub sync: crate::espacios_ui::SyncUi,
-    /// Buscador rápido (Ctrl+K).
+    pub sync: crate::spaces_ui::SyncUi,
+    /// Quick search (Ctrl+K).
     pub palette_input: Entity<InputState>,
     pub palette_sel: usize,
     pub palette_scroll: ScrollHandle,
-    pub palette_cache: std::cell::RefCell<crate::buscador_ui::PaletteCache>,
-    /// Desplazamiento del árbol de colecciones.
+    pub palette_cache: std::cell::RefCell<crate::quick_search_ui::PaletteCache>,
+    /// Scroll of the collections tree.
     pub side_tree_scroll: UniformListScrollHandle,
-    /// Respuesta JSON vista como árbol (se arma al mostrarla).
-    pub jt: Option<crate::vista_json_ui::JsonTree>,
-    /// Filtro del árbol de la respuesta.
+    /// JSON response viewed as a tree (built when shown).
+    pub jt: Option<crate::json_view_ui::JsonTree>,
+    /// Filter of the response tree.
     pub jt_filter: Entity<InputState>,
     pub jt_scroll: UniformListScrollHandle,
-    pub tree_cache: std::cell::RefCell<crate::arbol_ui::TreeCache>,
-    /// Dónde caería lo que se arrastra en el árbol.
-    pub drop_hint: Option<crate::arbol_ui::DropHint>,
+    pub tree_cache: std::cell::RefCell<crate::tree_ui::TreeCache>,
+    /// Where the item being dragged in the tree would land.
+    pub drop_hint: Option<crate::tree_ui::DropHint>,
     _subs: Vec<Subscription>,
 }
 
@@ -298,10 +300,11 @@ fn editor(window: &mut Window, cx: &mut App, lang: &str) -> Entity<EditorState> 
 
 impl Reqster {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let espacios = reqster_core::espacios::load_index();
-        // Guarda la lista la primera vez, así «Personal» conserva su id.
-        let _ = reqster_core::espacios::save_index(&espacios);
-        let ws_path = espacios.active().workspace_file();
+        let spaces = reqster_core::spaces::load_index();
+        reqster_core::i18n::set_language(reqster_core::i18n::resolve(&spaces.language));
+        // Save the list the first time, so "Personal" keeps its id.
+        let _ = reqster_core::spaces::save_index(&spaces);
+        let ws_path = spaces.active().workspace_file();
         let loaded = store::load_or_recover(&ws_path);
         if let Some(n) = &loaded.notice {
             eprintln!("{n}");
@@ -315,22 +318,22 @@ impl Reqster {
                 .worker_threads(2)
                 .enable_all()
                 .build()
-                .expect("runtime de tokio"),
+                .expect("tokio runtime"),
         );
         let client = {
             let _g = rt.enter();
             Arc::new(HttpClient::new(&ws.settings).unwrap_or_else(|_| {
-                HttpClient::new(&Default::default()).expect("cliente HTTP")
+                HttpClient::new(&Default::default()).expect("HTTP client")
             }))
         };
 
-        let url = input(window, cx, "https://api.ejemplo.com/recurso o {{base_url}}/ruta");
-        let params = cx.new(|cx| KvEditor::new("params", "Clave", "Valor", window, cx));
-        let path_vars = cx.new(|cx| KvEditor::new("path-vars", "Variable", "Valor", window, cx).fixed_keys());
-        let headers = cx.new(|cx| KvEditor::new("headers", "Encabezado", "Valor", window, cx));
-        let form = cx.new(|cx| KvEditor::new("form", "Campo", "Valor (@ruta para archivo)", window, cx));
+        let url = input(window, cx, t!("https://api.example.com/resource or {{base_url}}/path"));
+        let params = cx.new(|cx| KvEditor::new("params", t!("Key"), t!("Value"), window, cx));
+        let path_vars = cx.new(|cx| KvEditor::new("path-vars", t!("Variable"), t!("Value"), window, cx).fixed_keys());
+        let headers = cx.new(|cx| KvEditor::new("headers", t!("Header"), t!("Value"), window, cx));
+        let form = cx.new(|cx| KvEditor::new("form", t!("Field"), t!("Value (@path for a file)"), window, cx));
         let raw = editor(window, cx, "json");
-        let binary = input(window, cx, "Ruta del archivo a enviar");
+        let binary = input(window, cx, t!("Path of the file to send"));
         let gql_query = editor(window, cx, "graphql");
         let gql = crate::graphql_ui::GqlState::default();
         {
@@ -340,7 +343,7 @@ impl Reqster {
             });
         }
         let gql_vars = editor(window, cx, "json");
-        let auth_inputs = crate::autorizacion_ui::auth_inputs(window, cx);
+        let auth_inputs = crate::auth_ui::auth_inputs(window, cx);
         let resp_body = editor(window, cx, "json");
         let code_view = cx.new(|cx| {
             let mut s = EditorState::new(window, cx).language("bash");
@@ -356,31 +359,31 @@ impl Reqster {
         let dlg_md = editor(window, cx, "markdown");
         let dlg_test = editor(window, cx, "javascript");
         let dlg_rounds = input(window, cx, "1");
-        let dlg_data = input(window, cx, "Archivo CSV o JSON (opcional)");
+        let dlg_data = input(window, cx, t!("CSV or JSON file (optional)"));
         let grpc_protos = cx.new(|cx| {
-            TextareaState::new(window, cx).rows(3).placeholder("/ruta/al/servicio.proto (uno por línea)")
+            TextareaState::new(window, cx).rows(3).placeholder(t!("/path/to/service.proto (one per line)"))
         });
         let grpc_imports = cx.new(|cx| {
-            TextareaState::new(window, cx).rows(2).placeholder("Carpetas para los import (una por línea, opcional)")
+            TextareaState::new(window, cx).rows(2).placeholder(t!("Folders for imports (one per line, optional)"))
         });
-        let side_search = input(window, cx, "Buscar peticiones");
-        let jt_filter = input(window, cx, "Filtrar por clave o valor");
-        let palette_input = input(window, cx, "Buscar peticiones por nombre, dirección o colección");
-        let dlg_name = input(window, cx, "Nombre");
+        let side_search = input(window, cx, t!("Search requests"));
+        let jt_filter = input(window, cx, t!("Filter by key or value"));
+        let palette_input = input(window, cx, t!("Search requests by name, URL or collection"));
+        let dlg_name = input(window, cx, t!("Name"));
         let dlg_name2 = input(window, cx, "");
         let dlg_text = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .rows(12)
-                .placeholder("Pegá aquí el JSON de una colección o un entorno, o un comando cURL")
+                .placeholder(t!("Paste the JSON of a collection or an environment here, or a cURL command"))
         });
-        let dlg_kv = cx.new(|cx| KvEditor::new("dlgkv", "Variable", "Valor", window, cx).for_variables(window, cx));
+        let dlg_kv = cx.new(|cx| KvEditor::new("dlgkv", t!("Variable"), t!("Value"), window, cx).for_variables(window, cx));
 
         let mut subs = Vec::new();
         subs.push(cx.subscribe_in(&url, window, |this, st, ev: &InputEvent, window, cx| match ev {
             InputEvent::Change => {
                 let v = st.read(cx).value().to_string();
-                // Un comando cURL pegado de golpe se convierte en la petición
-                // completa. Al escribirlo letra por letra no se toca nada.
+                // A cURL command pasted at once becomes the whole request.
+                // Typing it letter by letter changes nothing.
                 let pasted = v.len() > this.tab().req.url.len() + 8;
                 if pasted && curl::looks_like_curl(&v) && this.apply_pasted_curl(&v, window, cx) {
                     return;
@@ -399,8 +402,8 @@ impl Reqster {
                 cx.notify();
             }
             InputEvent::PressEnter { .. } => {
-                // Un comando cURL escrito a mano se convierte con Enter en vez
-                // de mandarse como dirección.
+                // A cURL command typed by hand is converted with Enter instead
+                // of being sent as a URL.
                 let v = st.read(cx).value().to_string();
                 if !(curl::looks_like_curl(&v) && this.apply_pasted_curl(&v, window, cx)) {
                     this.send(window, cx);
@@ -416,7 +419,7 @@ impl Reqster {
         }));
         subs.push(cx.subscribe_in(&side_search, window, |this, _, ev: &InputEvent, window, cx| match ev {
             InputEvent::Change => {
-                // Al cambiar el filtro, la lista vuelve al principio.
+                // When the filter changes, the list goes back to the top.
                 this.side_tree_scroll.scroll_to_item(0, ScrollStrategy::Top);
                 cx.notify();
             }
@@ -541,7 +544,7 @@ impl Reqster {
                     let tab = this.tab_mut();
                     f(&mut tab.req, lines);
                     tab.dirty = true;
-                    // el esquema cargado ya no corresponde
+                    // the loaded schema no longer applies
                     if !tab.req.grpc.use_reflection {
                         tab.schema = SchemaState::Idle;
                     }
@@ -605,6 +608,7 @@ impl Reqster {
             dlg_flag_a: false,
             dlg_flag_b: false,
             dlg_flag_c: false,
+            dlg_lang: String::new(),
             update: None,
             dlg_pre,
             dlg_test,
@@ -612,7 +616,7 @@ impl Reqster {
             dlg_data,
             dlg_enter: None,
             runner: None,
-            espacios,
+            spaces,
             changed_at: std::cell::Cell::new(std::time::Instant::now()),
             sync: Default::default(),
             palette_input,
@@ -645,20 +649,20 @@ impl Reqster {
     }
 
     pub fn persist(&self) {
-        // El árbol y el buscador se vuelven a armar con lo que cambió.
+        // The tree and the search are rebuilt with what changed.
         self.forget_palette_index();
         if !self.ws_writable {
             return;
         }
         self.changed_at.set(std::time::Instant::now());
         if let Err(e) = store::save(&self.ws_path, &self.ws) {
-            eprintln!("no se pudo guardar el espacio de trabajo: {e}");
+            eprintln!("could not save the workspace: {e}");
         }
     }
 
-    /// Copia la petición de la pestaña activa a los editores (sin disparar eventos).
+    /// Copies the active tab's request into the editors (without firing events).
     pub fn load_editors(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // Peticiones guardadas antes de que existieran las variables de ruta.
+        // Requests saved before path variables existed.
         self.tab_mut().req.sync_path_vars_from_url();
         let req = self.tab().req.clone();
         self.url.update(cx, |s, cx| s.set_value(req.url.clone(), window, cx));
@@ -674,7 +678,7 @@ impl Reqster {
         self.pre_script.update(cx, |s, cx| s.set_value(req.scripts.pre_request.clone(), window, cx));
         self.test_script.update(cx, |s, cx| s.set_value(req.scripts.tests.clone(), window, cx));
         self.req_desc.update(cx, |s, cx| s.set_value(req.description.clone(), window, cx));
-        // Mostrar primero el script que tenga algo (las pruebas si están los dos o ninguno).
+        // Show first the script that has something (the tests if both or neither do).
         self.script_section = if !req.scripts.pre_request.trim().is_empty() && req.scripts.tests.trim().is_empty() { 0 } else { 1 };
         self.show_response(window, cx);
         cx.notify();
@@ -698,7 +702,7 @@ impl Reqster {
     }
 
     pub fn show_response(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // El árbol se vuelve a armar con la respuesta nueva.
+        // The tree is rebuilt with the new response.
         self.jt = None;
         let max = self.ws.settings.max_display_mb.max(1) * 1024 * 1024;
         if self.tab().req.kind == RequestKind::Grpc {
@@ -723,7 +727,8 @@ impl Reqster {
                         cut -= 1;
                     }
                     t.truncate(cut);
-                    t.push_str("\n\n… (respuesta recortada para mostrarla; guardala en un archivo para verla entera)");
+                    t.push_str("\n\n");
+                    t.push_str(t!("… (response cut to display it; save it to a file to see all of it)"));
                 }
                 t
             }
@@ -735,7 +740,7 @@ impl Reqster {
         });
     }
 
-    // ---------- pestañas ----------
+    // ---------- tabs ----------
 
     pub fn select_tab(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         if ix < self.tabs.len() && ix != self.active {
@@ -755,7 +760,7 @@ impl Reqster {
                 return;
             }
         }
-        // Reusar una pestaña vacía y sin cambios
+        // Reuse an empty, untouched tab
         if self.active_is_blank() {
             let ix = self.active;
             self.tabs[ix] = Tab::new(req, coll);
@@ -766,13 +771,13 @@ impl Reqster {
         self.load_editors(window, cx);
     }
 
-    /// Si cerrar la pestaña perdería algo escrito.
+    /// Whether closing the tab would lose something written.
     pub fn tab_needs_save(t: &Tab) -> bool {
         t.dirty && (t.coll.is_some() || !t.req.url.trim().is_empty())
     }
 
-    /// Cierra sin preguntar. La pestaña queda en la lista de cerradas.
-    /// La pestaña activa está vacía y sin tocar: se puede reemplazar.
+    /// Closes without asking. The tab goes to the closed list.
+    /// The active tab is empty and untouched: it can be replaced.
     fn active_is_blank(&self) -> bool {
         let t = self.tab();
         !t.dirty && t.coll.is_none() && t.req.url.is_empty() && t.response.is_none() && !t.sending && !t.ws_open()
@@ -797,7 +802,7 @@ impl Reqster {
         if let Some(job) = t.job.take() {
             job.abort();
         }
-        // Cerrar la conexión en vivo, si había.
+        // Close the live connection, if any.
         t.ws_tx = None;
         let empty = t.coll.is_none() && t.req.url.trim().is_empty() && !t.dirty;
         if !empty {
@@ -808,7 +813,7 @@ impl Reqster {
         }
     }
 
-    /// Cierra varias pestañas a la vez, sin preguntar.
+    /// Closes several tabs at once, without asking.
     pub fn close_tabs(&mut self, uids: &[Uuid], window: &mut Window, cx: &mut Context<Self>) {
         let active_uid = self.tab().uid;
         let mut ix = self.tabs.len();
@@ -827,10 +832,10 @@ impl Reqster {
 
     pub fn reopen_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((req, coll, dirty)) = self.closed_tabs.pop() else {
-            window.push_notification("No hay pestañas cerradas para volver a abrir.", cx);
+            window.push_notification(t!("There are no closed tabs to reopen."), cx);
             return;
         };
-        // Si viene de una colección y sigue ahí abierta, solo se muestra.
+        // If it comes from a collection and is still open, just show it.
         if coll.is_some() {
             if let Some(ix) = self.tabs.iter().position(|t| t.coll == coll && t.req.id == req.id) {
                 self.select_tab(ix, window, cx);
@@ -854,7 +859,7 @@ impl Reqster {
         let Some(t) = self.tabs.get(ix) else { return };
         let mut req = t.req.clone();
         req.id = Uuid::new_v4();
-        req.name = format!("{} (copia)", t.title());
+        req.name = t!("{name} (copy)", name = t.title());
         let mut nt = Tab::new(req, None);
         nt.dirty = true;
         self.tabs.insert(ix + 1, nt);
@@ -870,7 +875,7 @@ impl Reqster {
         }
     }
 
-    /// Abre la primera petición que coincide con la búsqueda de la barra lateral.
+    /// Opens the first request that matches the sidebar search.
     pub fn open_first_match(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let q = reqster_core::fold_text(self.side_search.read(cx).value().trim());
         if q.is_empty() {
@@ -887,7 +892,7 @@ impl Reqster {
         }
     }
 
-    // ---------- edición de la petición ----------
+    // ---------- request editing ----------
 
     pub fn set_method(&mut self, m: Method, window: &mut Window, cx: &mut Context<Self>) {
         let t = self.tab_mut();
@@ -931,7 +936,7 @@ impl Reqster {
         VarScope::for_request(&self.ws, coll)
     }
 
-    // ---------- envío ----------
+    // ---------- sending ----------
 
     pub fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.tab().req.kind {
@@ -961,7 +966,7 @@ impl Reqster {
             return;
         }
         if self.tab().req.url.trim().is_empty() {
-            window.push_notification("Escribí una URL antes de enviar.", cx);
+            window.push_notification(t!("Type a URL before sending."), cx);
             return;
         }
         let (req, coll, uid) = {
@@ -1016,15 +1021,15 @@ impl Reqster {
         .detach();
     }
 
-    /// Scripts de la colección y de las carpetas por encima de la petición,
-    /// solo si está guardada en esa colección.
+    /// Scripts of the collection and of the folders above the request,
+    /// only if it is saved in that collection.
     pub fn parent_scripts(&self, req: &Request, coll: Option<Uuid>) -> Vec<(String, reqster_core::Scripts)> {
         coll.and_then(|c| self.ws.collection(c))
             .map(|c| c.parent_scripts(req.id))
             .unwrap_or_default()
     }
 
-    /// Guarda las variables que cambiaron los scripts (entorno, colección y globales).
+    /// Saves the variables changed by the scripts (environment, collection and globals).
     pub fn save_script_changes(&mut self, coll: Option<Uuid>, changes: &[script::VarChange]) {
         if !changes.is_empty() && script::apply_to_workspace(&mut self.ws, coll, changes) > 0 {
             self.persist();
@@ -1036,7 +1041,7 @@ impl Reqster {
         cx.notify();
     }
 
-    /// Agrega un fragmento de código al final del script que se está viendo.
+    /// Appends a code snippet to the end of the script being viewed.
     pub fn insert_snippet(&mut self, code: &str, window: &mut Window, cx: &mut Context<Self>) {
         let ed = if self.script_section == 0 { self.pre_script.clone() } else { self.test_script.clone() };
         let cur = ed.read(cx).value().to_string();
@@ -1057,7 +1062,7 @@ impl Reqster {
         cx.notify();
     }
 
-    /// Guarda los scripts del diálogo en la colección o en una de sus carpetas.
+    /// Saves the dialog's scripts in the collection or one of its folders.
     pub fn save_scripts(&mut self, cid: Uuid, folder: Option<Uuid>, cx: &mut Context<Self>) {
         let pre = self.dlg_pre.read(cx).value().to_string();
         let tests = self.dlg_test.read(cx).value().to_string();
@@ -1078,9 +1083,9 @@ impl Reqster {
         cx.notify();
     }
 
-    /// Crea una carpeta vacía al final de la colección y devuelve su id.
+    /// Creates an empty folder at the end of the collection and returns its id.
     pub fn new_folder(&mut self, cid: Uuid, name: String, cx: &mut Context<Self>) -> Option<Uuid> {
-        let name = if name.trim().is_empty() { "Nueva carpeta".to_string() } else { name.trim().to_string() };
+        let name = if name.trim().is_empty() { t!("New folder").to_string() } else { name.trim().to_string() };
         let folder = Folder::new(name);
         let id = folder.id;
         let c = self.ws.collection_mut(cid)?;
@@ -1102,7 +1107,7 @@ impl Reqster {
         cx.notify();
     }
 
-    /// Agrega una petición nueva dentro de una carpeta y la abre.
+    /// Adds a new request inside a folder and opens it.
     pub fn add_request_to_folder(&mut self, cid: Uuid, fid: Uuid, window: &mut Window, cx: &mut Context<Self>) {
         let req = Request::default();
         if let Some(Item::Folder(f)) = self.ws.collection_mut(cid).and_then(|c| c.find_mut(fid)) {
@@ -1157,10 +1162,10 @@ impl Reqster {
         let auth = self.effective_auth(&req, coll);
         let s = curl::to_curl(&req, &auth, &self.scope(coll));
         cx.write_to_clipboard(ClipboardItem::new_string(s));
-        window.push_notification("Comando cURL copiado.", cx);
+        window.push_notification(t!("cURL command copied."), cx);
     }
 
-    /// Código para repetir la petición de la pestaña activa.
+    /// Code that repeats the active tab's request.
     pub fn generated_code(&self, lang: codegen::Lang) -> String {
         let (req, coll) = (self.tab().req.clone(), self.tab().coll);
         let auth = self.effective_auth(&req, coll);
@@ -1184,15 +1189,15 @@ impl Reqster {
     pub fn copy_code(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let code = self.generated_code(self.code_lang);
         cx.write_to_clipboard(ClipboardItem::new_string(code));
-        window.push_notification(format!("Código en {} copiado.", self.code_lang.label()), cx);
+        window.push_notification(t!("{lang} code copied.", lang = self.code_lang.label()), cx);
     }
 
-    /// Guarda el código generado en un archivo con la extensión del lenguaje.
+    /// Saves the generated code to a file with the language's extension.
     pub fn save_code(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let lang = self.code_lang;
         let code = self.generated_code(lang);
         let file = if lang == codegen::Lang::JavaHttpClient {
-            // Java pide que el archivo se llame como la clase pública.
+            // Java wants the file named after the public class.
             "Main.java".to_string()
         } else {
             let base: String = self
@@ -1203,18 +1208,18 @@ impl Reqster {
                 .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
                 .collect();
             let base = base.trim_matches('_');
-            format!("{}.{}", if base.is_empty() { "peticion" } else { base }, lang.extension())
+            format!("{}.{}", if base.is_empty() { "request" } else { base }, lang.extension())
         };
         if let Some(path) = rfd::FileDialog::new().set_file_name(file).save_file() {
             match std::fs::write(&path, code) {
-                Ok(_) => window.push_notification(format!("Código guardado en {}", path.display()), cx),
-                Err(e) => window.push_notification(format!("No se pudo guardar: {e}"), cx),
+                Ok(_) => window.push_notification(t!("Code saved to {path}", path = path.display()), cx),
+                Err(e) => window.push_notification(t!("Could not save: {e}", e = e), cx),
             }
         }
     }
 
-    /// Cambia entre ver la respuesta con formato y colores o tal cual llegó.
-    /// La elección se recuerda para las próximas respuestas.
+    /// Switches between the formatted, colored response and the raw one.
+    /// The choice is remembered for the next responses.
     pub fn set_pretty_response(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.ws.settings.pretty_response == on {
             return;
@@ -1225,7 +1230,7 @@ impl Reqster {
         cx.notify();
     }
 
-    /// Pone la respuesta al costado de la petición o abajo. Se recuerda.
+    /// Puts the response beside the request or below it. It is remembered.
     pub fn toggle_response_beside(&mut self, cx: &mut Context<Self>) {
         self.ws.settings.response_beside = !self.ws.settings.response_beside;
         self.persist();
@@ -1236,24 +1241,24 @@ impl Reqster {
         if let Some(RespState::Ok(r)) = &self.tab().response {
             let text = if self.ws.settings.pretty_response { r.pretty_body() } else { r.body_text() };
             cx.write_to_clipboard(ClipboardItem::new_string(text));
-            window.push_notification("Respuesta copiada.", cx);
+            window.push_notification(t!("Response copied."), cx);
         }
     }
 
     pub fn save_response_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(RespState::Ok(r)) = &self.tab().response else { return };
         let body = r.body.clone();
-        if let Some(path) = rfd::FileDialog::new().set_file_name("respuesta").save_file() {
+        if let Some(path) = rfd::FileDialog::new().set_file_name("response").save_file() {
             match std::fs::write(&path, body) {
-                Ok(_) => window.push_notification(format!("Guardada en {}", path.display()), cx),
-                Err(e) => window.push_notification(format!("No se pudo guardar: {e}"), cx),
+                Ok(_) => window.push_notification(t!("Saved to {path}", path = path.display()), cx),
+                Err(e) => window.push_notification(t!("Could not save: {e}", e = e), cx),
             }
         }
     }
 
-    // ---------- colecciones ----------
+    // ---------- collections ----------
 
-    /// Guarda la pestaña activa en su colección. Devuelve false si no tiene.
+    /// Saves the active tab in its collection. Returns false if it has none.
     pub fn save_in_place(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let (req, coll) = (self.tab().req.clone(), self.tab().coll);
         let Some(cid) = coll else { return false };
@@ -1264,7 +1269,7 @@ impl Reqster {
         }
         self.tab_mut().dirty = false;
         self.persist();
-        window.push_notification("Petición guardada.", cx);
+        window.push_notification(t!("Request saved."), cx);
         cx.notify();
         true
     }
@@ -1273,7 +1278,7 @@ impl Reqster {
         let cid = match cid {
             Some(c) => c,
             None => {
-                let n = if new_coll.trim().is_empty() { "Mi colección".to_string() } else { new_coll.trim().to_string() };
+                let n = if new_coll.trim().is_empty() { t!("My collection").to_string() } else { new_coll.trim().to_string() };
                 let c = Collection::new(n);
                 let id = c.id;
                 self.ws.collections.push(c);
@@ -1281,7 +1286,7 @@ impl Reqster {
             }
         };
         let mut req = self.tab().req.clone();
-        // Si viene de otra colección o del historial, es una copia nueva.
+        // If it comes from another collection or from history, it is a new copy.
         if self.tab().coll != Some(cid) {
             req.id = Uuid::new_v4();
         }
@@ -1295,7 +1300,7 @@ impl Reqster {
     }
 
     pub fn new_collection(&mut self, name: String, cx: &mut Context<Self>) {
-        let n = if name.trim().is_empty() { "Nueva colección".into() } else { name.trim().to_string() };
+        let n = if name.trim().is_empty() { t!("New collection").into() } else { name.trim().to_string() };
         self.ws.collections.push(Collection::new(n));
         self.persist();
         cx.notify();
@@ -1321,9 +1326,9 @@ impl Reqster {
         self.open_request(req, Some(cid), window, cx);
     }
 
-    // ---------- borrar y deshacer ----------
+    // ---------- delete and undo ----------
 
-    /// Ids de todas las peticiones dentro de un ítem.
+    /// Ids of every request inside an item.
     fn request_ids(it: &Item, out: &mut Vec<Uuid>) {
         match it {
             Item::Request(r) => out.push(r.id),
@@ -1331,7 +1336,7 @@ impl Reqster {
         }
     }
 
-    /// Deja como sueltas las pestañas de esas peticiones y devuelve cuáles eran.
+    /// Detaches the tabs of those requests and returns which they were.
     fn detach_tabs(&mut self, cid: Uuid, ids: &[Uuid]) -> Vec<Uuid> {
         let mut out = Vec::new();
         for t in &mut self.tabs {
@@ -1347,15 +1352,15 @@ impl Reqster {
         let Some(pos) = self.ws.collections.iter().position(|c| c.id == cid) else { return };
         let coll = self.ws.collections.remove(pos);
         let tabs = self.detach_tabs(cid, &[]);
-        let msg = format!("Colección «{}» eliminada.", coll.name);
+        let msg = t!("Collection '{name}' deleted.", name = coll.name);
         self.trash = Some((Trashed::Collection { coll, pos }, tabs));
         self.persist();
         self.notify_deleted(msg, window, cx);
         cx.notify();
     }
 
-    /// Borra una petición o carpeta con todo lo que tiene. Las pestañas
-    /// abiertas quedan como peticiones sueltas, sin perder lo escrito.
+    /// Deletes a request or folder with everything in it. Open tabs stay
+    /// as detached requests, without losing what was written.
     pub fn delete_item(&mut self, cid: Uuid, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
         let Some(c) = self.ws.collection_mut(cid) else { return };
         let Some(parent) = c.parent_of(id) else { return };
@@ -1366,11 +1371,11 @@ impl Reqster {
         Self::request_ids(&item, &mut ids);
         let tabs = self.detach_tabs(cid, &ids);
         let msg = match &item {
-            Item::Request(r) => format!("Petición «{}» eliminada.", r.name),
+            Item::Request(r) => t!("Request '{name}' deleted.", name = r.name),
             Item::Folder(f) => match ids.len() {
-                0 => format!("Carpeta «{}» eliminada.", f.name),
-                1 => format!("Carpeta «{}» eliminada, con 1 petición.", f.name),
-                n => format!("Carpeta «{}» eliminada, con {n} peticiones.", f.name),
+                0 => t!("Folder '{name}' deleted.", name = f.name),
+                1 => t!("Folder '{name}' deleted, with 1 request.", name = f.name),
+                n => t!("Folder '{name}' deleted, with {n} requests.", name = f.name, n = n),
             },
         };
         self.trash = Some((Trashed::Item { cid, parent, pos, item }, tabs));
@@ -1385,8 +1390,8 @@ impl Reqster {
             .message(msg)
             .action(move |_, _, cx| {
                 let view = view.clone();
-                crate::ui::boton("undo-delete")
-                    .label("Deshacer")
+                crate::ui::btn("undo-delete")
+                    .label(t!("Undo"))
                     .on_click(cx.listener(move |note, _, w, cx| {
                         let _ = view.update(cx, |this, cx| this.undo_delete(w, cx));
                         note.dismiss(w, cx);
@@ -1396,13 +1401,13 @@ impl Reqster {
         window.push_notification(note, cx);
     }
 
-    /// Vuelve a poner lo último que se borró, en el mismo lugar.
+    /// Puts back the last deleted thing, in the same place.
     pub fn undo_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((what, tabs)) = self.trash.take() else { return };
         let name = match &what {
-            Trashed::Collection { coll, .. } => format!("la colección «{}»", coll.name),
-            Trashed::Item { item: Item::Folder(f), .. } => format!("la carpeta «{}»", f.name),
-            Trashed::Item { item, .. } => format!("«{}»", item.name()),
+            Trashed::Collection { coll, .. } => t!("Collection '{name}' is back.", name = coll.name),
+            Trashed::Item { item: Item::Folder(f), .. } => t!("Folder '{name}' is back.", name = f.name),
+            Trashed::Item { item, .. } => t!("'{name}' is back.", name = item.name()),
         };
         let cid = match what {
             Trashed::Collection { coll, pos } => {
@@ -1413,7 +1418,7 @@ impl Reqster {
             }
             Trashed::Item { cid, parent, pos, item } => {
                 let Some(c) = self.ws.collection_mut(cid) else {
-                    window.push_notification("La colección ya no existe; no se pudo deshacer.", cx);
+                    window.push_notification(t!("The collection no longer exists; it could not be undone."), cx);
                     return;
                 };
                 let list = match c.children_mut(parent) {
@@ -1431,7 +1436,7 @@ impl Reqster {
             }
         }
         self.persist();
-        window.push_notification(format!("Volvió {name}."), cx);
+        window.push_notification(name, cx);
         cx.notify();
     }
 
@@ -1440,22 +1445,22 @@ impl Reqster {
         let Some(Item::Request(r)) = c.find(id).cloned() else { return };
         let mut copy = r.clone();
         copy.id = Uuid::new_v4();
-        copy.name = format!("{} (copia)", r.name);
+        copy.name = t!("{name} (copy)", name = r.name);
         c.insert_after(id, Item::Request(copy.clone()));
         self.persist();
         self.open_request(copy, Some(cid), window, cx);
     }
 
-    /// Copia como cURL una petición guardada, sin abrirla.
+    /// Copies a saved request as cURL, without opening it.
     pub fn copy_curl_of(&mut self, cid: Uuid, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Item::Request(req)) = self.ws.collection(cid).and_then(|c| c.find(id)).cloned() else { return };
         let auth = self.effective_auth(&req, Some(cid));
         let s = curl::to_curl(&req, &auth, &self.scope(Some(cid)));
         cx.write_to_clipboard(ClipboardItem::new_string(s));
-        window.push_notification("Comando cURL copiado.", cx);
+        window.push_notification(t!("cURL command copied."), cx);
     }
 
-    /// Cambia el nombre de una petición guardada y de sus pestañas abiertas.
+    /// Renames a saved request and its open tabs.
     pub fn rename_request(&mut self, cid: Uuid, rid: Uuid, name: String, cx: &mut Context<Self>) {
         let name = name.trim().to_string();
         if name.is_empty() {
@@ -1473,9 +1478,9 @@ impl Reqster {
         cx.notify();
     }
 
-    /// Mueve una petición o carpeta a otra carpeta (o a la raíz de una colección).
+    /// Moves a request or folder to another folder (or to a collection's root).
     pub fn move_item(&mut self, cid: Uuid, id: Uuid, to_coll: Uuid, to_folder: Option<Uuid>, window: &mut Window, cx: &mut Context<Self>) {
-        // Una carpeta no puede ir dentro de sí misma.
+        // A folder cannot go inside itself.
         if let Some(dest) = to_folder {
             if dest == id {
                 return;
@@ -1484,7 +1489,7 @@ impl Reqster {
                 if let Some(Item::Folder(f)) = self.ws.collection(cid).and_then(|c| c.find(id)) {
                     let inner = Collection { items: f.items.clone(), ..Collection::new("") };
                     if inner.find(dest).is_some() {
-                        window.push_notification("Una carpeta no puede ir dentro de sí misma.", cx);
+                        window.push_notification(t!("A folder cannot go inside itself."), cx);
                         return;
                     }
                 }
@@ -1526,11 +1531,11 @@ impl Reqster {
             None => self.ws.collection(to_coll).map(|c| c.name.clone()),
         }
         .unwrap_or_default();
-        window.push_notification(format!("«{name}» movida a «{dest}»."), cx);
+        window.push_notification(t!("'{name}' moved to '{dest}'.", name = name, dest = dest), cx);
         cx.notify();
     }
 
-    /// Da formato al cuerpo de la pestaña activa: JSON, XML o HTML.
+    /// Formats the active tab's body: JSON, XML or HTML.
     pub fn format_body(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (mode, lang, target) = {
             let b = &self.tab().req.body;
@@ -1541,15 +1546,15 @@ impl Reqster {
             }
         };
         let result = match lang {
-            RawLang::Json => reqster_core::formato::pretty_json(&target),
-            RawLang::Xml => reqster_core::formato::pretty_markup(&target, true),
-            RawLang::Html => reqster_core::formato::pretty_markup(&target, false),
+            RawLang::Json => reqster_core::formatting::pretty_json(&target),
+            RawLang::Xml => reqster_core::formatting::pretty_markup(&target, true),
+            RawLang::Html => reqster_core::formatting::pretty_markup(&target, false),
             _ => return,
         };
         match result {
             Ok(pretty) => {
                 if pretty == target {
-                    window.push_notification(format!("El {} ya tiene formato.", lang.label()), cx);
+                    window.push_notification(t!("The {lang} is already formatted.", lang = lang.label()), cx);
                     return;
                 }
                 let t = self.tab_mut();
@@ -1570,27 +1575,26 @@ impl Reqster {
 
     pub fn export_collection(&mut self, cid: Uuid, window: &mut Window, cx: &mut Context<Self>) {
         let Some(c) = self.ws.collection(cid) else { return };
-        let json = intercambio::export_collection(c);
+        let json = interchange::export_collection(c);
         let file = format!("{}.collection.json", c.name);
         if let Some(path) = rfd::FileDialog::new().set_file_name(file).save_file() {
             match std::fs::write(&path, json) {
-                Ok(_) => window.push_notification(format!("Exportada a {}", path.display()), cx),
-                Err(e) => window.push_notification(format!("No se pudo exportar: {e}"), cx),
+                Ok(_) => window.push_notification(t!("Exported to {path}", path = path.display()), cx),
+                Err(e) => window.push_notification(t!("Could not export: {e}", e = e), cx),
             }
         }
     }
 
-    /// Reemplaza la petición de la pestaña activa por la de un comando cURL
-    /// pegado en la barra de dirección. Conserva el nombre, la descripción y
-    /// los scripts de la pestaña, y ofrece deshacer. Devuelve false si el
-    /// texto no se pudo leer como cURL.
+    /// Replaces the active tab's request with the one from a cURL command
+    /// pasted in the URL bar. Keeps the tab's name, description and scripts,
+    /// and offers undo. Returns false if the text could not be read as cURL.
     pub fn apply_pasted_curl(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.tab().ws_open() {
             return false;
         }
-        // Un campo de una línea borra los saltos de línea al pegar, también los
-        // que están dentro del cuerpo. Si el portapapeles tiene el mismo
-        // comando, se lee de ahí para conservar el cuerpo tal como venía.
+        // A one-line field removes line breaks on paste, including those
+        // inside the body. If the clipboard holds the same command, it is
+        // read from there to keep the body as it was.
         let original = cx
             .read_from_clipboard()
             .and_then(|c| c.text())
@@ -1606,18 +1610,26 @@ impl Reqster {
         parsed.scripts = before.scripts.clone();
         let mut parts = Vec::new();
         if !parsed.headers.is_empty() {
-            parts.push(format!("{} encabezado{}", parsed.headers.len(), if parsed.headers.len() == 1 { "" } else { "s" }));
+            parts.push(match parsed.headers.len() {
+                1 => t!("1 header").to_string(),
+                n => t!("{n} headers", n = n),
+            });
         }
         if parsed.body.mode != BodyMode::None {
-            parts.push("el cuerpo".to_string());
+            parts.push(t!("the body").to_string());
         }
         if !matches!(parsed.auth, Auth::Inherit | Auth::None) {
-            parts.push("la autorización".to_string());
+            parts.push(t!("the authorization").to_string());
         }
         let msg = match parts.len() {
-            0 => format!("cURL convertido: {} {}.", parsed.method.as_str(), parsed.url),
-            1 => format!("cURL convertido: {} con {}.", parsed.method.as_str(), parts[0]),
-            n => format!("cURL convertido: {} con {} y {}.", parsed.method.as_str(), parts[..n - 1].join(", "), parts[n - 1]),
+            0 => t!("cURL converted: {method} {url}.", method = parsed.method.as_str(), url = parsed.url),
+            1 => t!("cURL converted: {method} with {part}.", method = parsed.method.as_str(), part = parts[0]),
+            n => t!(
+                "cURL converted: {method} with {parts} and {last}.",
+                method = parsed.method.as_str(),
+                parts = parts[..n - 1].join(", "),
+                last = parts[n - 1]
+            ),
         };
         {
             let t = self.tab_mut();
@@ -1631,8 +1643,8 @@ impl Reqster {
             .action(move |_, _, cx| {
                 let view = view.clone();
                 let before = before.clone();
-                crate::ui::boton("undo-curl")
-                    .label("Deshacer")
+                crate::ui::btn("undo-curl")
+                    .label(t!("Undo"))
                     .on_click(cx.listener(move |note, _, w, cx| {
                         let before = before.clone();
                         let _ = view.update(cx, |this, cx| {
@@ -1654,28 +1666,28 @@ impl Reqster {
         true
     }
 
-    // ---------- importar ----------
+    // ---------- import ----------
 
     pub fn import_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) -> Result<(), String> {
         let t = text.trim();
         if t.is_empty() {
-            return Err("No hay nada para importar.".into());
+            return Err(t!("There is nothing to import.").into());
         }
         if t.starts_with("curl") {
             let req = curl::from_curl(t).map_err(|e| e.to_string())?;
             self.open_request(req, None, window, cx);
-            window.push_notification("cURL importado en una pestaña nueva.", cx);
+            window.push_notification(t!("cURL imported into a new tab."), cx);
             return Ok(());
         }
-        match intercambio::import(t).map_err(|e| e.to_string())? {
-            intercambio::Imported::Collection(c) => {
-                let msg = format!("Colección «{}» importada con {} peticiones.", c.name, c.requests().len());
+        match interchange::import(t).map_err(|e| e.to_string())? {
+            interchange::Imported::Collection(c) => {
+                let msg = t!("Collection '{name}' imported with {n} requests.", name = c.name, n = c.requests().len());
                 self.ws.collections.push(c);
                 self.side_section = 0;
                 window.push_notification(msg, cx);
             }
-            intercambio::Imported::Environment(e) => {
-                let msg = format!("Entorno «{}» importado.", e.name);
+            interchange::Imported::Environment(e) => {
+                let msg = t!("Environment '{name}' imported.", name = e.name);
                 self.ws.environments.push(e);
                 self.side_section = 1;
                 window.push_notification(msg, cx);
@@ -1686,12 +1698,12 @@ impl Reqster {
         Ok(())
     }
 
-    /// Elige un archivo y lo importa directo, sin pasarlo por el cuadro de
-    /// texto (una especificación grande lo volvería lento).
+    /// Picks a file and imports it directly, without going through the text
+    /// box (a large spec would make it slow).
     pub fn pick_import_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(path) = rfd::FileDialog::new()
-            .add_filter("Colección, entorno u OpenAPI", &["json", "yaml", "yml"])
-            .add_filter("Todos los archivos", &["*"])
+            .add_filter(t!("Collection, environment or OpenAPI"), &["json", "yaml", "yml"])
+            .add_filter(t!("All files"), &["*"])
             .pick_file()
         else {
             return;
@@ -1699,13 +1711,13 @@ impl Reqster {
         match std::fs::read_to_string(&path) {
             Ok(text) => match self.import_text(&text, window, cx) {
                 Ok(()) => window.close_dialog(cx),
-                Err(e) => window.push_notification(format!("No se pudo importar: {e}"), cx),
+                Err(e) => window.push_notification(t!("Could not import: {e}", e = e), cx),
             },
-            Err(e) => window.push_notification(format!("No se pudo leer el archivo: {e}"), cx),
+            Err(e) => window.push_notification(t!("Could not read the file: {e}", e = e), cx),
         }
     }
 
-    // ---------- entornos ----------
+    // ---------- environments ----------
 
     pub fn env_vars(&self, target: EnvTarget) -> (String, Vec<KeyValue>) {
         match target {
@@ -1717,7 +1729,7 @@ impl Reqster {
                 .find(|e| e.id == id)
                 .map(|e| (e.name.clone(), e.variables.clone()))
                 .unwrap_or_default(),
-            EnvTarget::Globals => ("Variables globales".into(), self.ws.globals.clone()),
+            EnvTarget::Globals => (t!("Global variables").into(), self.ws.globals.clone()),
             EnvTarget::CollectionVars(id) => self
                 .ws
                 .collection(id)
@@ -1729,7 +1741,7 @@ impl Reqster {
     pub fn save_env(&mut self, target: EnvTarget, name: String, vars: Vec<KeyValue>, cx: &mut Context<Self>) {
         match target {
             EnvTarget::New => {
-                let mut e = Environment::new(if name.trim().is_empty() { "Nuevo entorno".into() } else { name.trim().to_string() });
+                let mut e = Environment::new(if name.trim().is_empty() { t!("New environment").into() } else { name.trim().to_string() });
                 e.variables = vars;
                 if self.ws.active_environment.is_none() {
                     self.ws.active_environment = Some(e.id);
@@ -1758,10 +1770,10 @@ impl Reqster {
         cx.notify();
     }
 
-    /// Copia un entorno con todas sus variables, con el nombre «… (copia)».
+    /// Copies an environment with all its variables, named "… (copy)".
     pub fn duplicate_env(&mut self, id: Uuid, cx: &mut Context<Self>) {
         let Some(src) = self.ws.environments.iter().find(|e| e.id == id) else { return };
-        let mut copy = Environment::new(format!("{} (copia)", src.name));
+        let mut copy = Environment::new(t!("{name} (copy)", name = src.name));
         copy.variables = src.variables.clone();
         let pos = self.ws.environments.iter().position(|e| e.id == id).map(|p| p + 1).unwrap_or(self.ws.environments.len());
         self.ws.environments.insert(pos, copy);
@@ -1771,12 +1783,12 @@ impl Reqster {
 
     pub fn export_env(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
         let Some(e) = self.ws.environments.iter().find(|e| e.id == id) else { return };
-        let json = intercambio::export_environment(e);
+        let json = interchange::export_environment(e);
         let file = format!("{}.environment.json", e.name);
         if let Some(path) = rfd::FileDialog::new().set_file_name(file).save_file() {
             match std::fs::write(&path, json) {
-                Ok(_) => window.push_notification(format!("Entorno exportado a {}", path.display()), cx),
-                Err(e) => window.push_notification(format!("No se pudo exportar: {e}"), cx),
+                Ok(_) => window.push_notification(t!("Environment exported to {path}", path = path.display()), cx),
+                Err(e) => window.push_notification(t!("Could not export: {e}", e = e), cx),
             }
         }
     }
@@ -1796,10 +1808,10 @@ impl Reqster {
         cx.notify();
     }
 
-    // ---------- versión nueva ----------
+    // ---------- new version ----------
 
-    /// Consulta la última publicación. Al abrir (`manual` en falso) espera
-    /// unos segundos y no avisa si falla o si ya está al día.
+    /// Checks the latest release. On start (`manual` false) it waits a few
+    /// seconds and says nothing if it fails or is already up to date.
     pub fn check_for_update(&mut self, manual: bool, window: &mut Window, cx: &mut Context<Self>) {
         let client = self.client.clone();
         let (tx, rx) = tokio::sync::oneshot::channel();
@@ -1814,18 +1826,18 @@ impl Reqster {
             let _ = this.update_in(cx, |this, window, cx| {
                 let current = env!("CARGO_PKG_VERSION");
                 match res {
-                    Ok(Some(r)) if reqster_core::actualizacion::is_newer(current, &r.version) => {
+                    Ok(Some(r)) if reqster_core::update_check::is_newer(current, &r.version) => {
                         window.push_notification(
-                            format!("Reqster {} ya está disponible. Tenés la {current}.", r.version),
+                            t!("Reqster {new} is available. You have {current}.", new = r.version, current = current),
                             cx,
                         );
                         this.update = Some(r);
                     }
                     Ok(_) if manual => {
-                        window.push_notification(format!("Tenés la última versión ({current})."), cx)
+                        window.push_notification(t!("You have the latest version ({current}).", current = current), cx)
                     }
                     Err(e) if manual => {
-                        window.push_notification(format!("No se pudo consultar si hay una versión nueva: {e}"), cx)
+                        window.push_notification(t!("Could not check for a new version: {e}", e = e), cx)
                     }
                     _ => {}
                 }
@@ -1835,7 +1847,7 @@ impl Reqster {
         .detach();
     }
 
-    // ---------- ajustes ----------
+    // ---------- settings ----------
 
     pub fn apply_settings(
         &mut self,
@@ -1855,23 +1867,28 @@ impl Reqster {
         s.verify_tls = verify;
         s.follow_redirects = follow;
         s.check_updates = check_updates;
+        if self.spaces.language != self.dlg_lang {
+            self.spaces.language = self.dlg_lang.clone();
+            let _ = reqster_core::spaces::save_index(&self.spaces);
+            reqster_core::i18n::set_language(reqster_core::i18n::resolve(&self.spaces.language));
+        }
         let _g = self.rt.enter();
         match HttpClient::new(&s) {
             Ok(c) => {
                 self.client = Arc::new(c);
                 self.ws.settings = s;
                 self.persist();
-                window.push_notification("Ajustes guardados.", cx);
+                window.push_notification(t!("Settings saved."), cx);
             }
-            Err(e) => window.push_notification(format!("Ajustes inválidos: {e}"), cx),
+            Err(e) => window.push_notification(t!("Invalid settings: {e}", e = e), cx),
         }
         cx.notify();
     }
 
-    // ---------- ejecutar colección ----------
+    // ---------- run collection ----------
 
-    /// Ejecuta la colección `rounds` veces, o una vez por fila de `data`.
-    /// Los scripts encadenan variables entre peticiones y vueltas.
+    /// Runs the collection `rounds` times, or once per row of `data`.
+    /// Scripts chain variables between requests and rounds.
     pub fn run_collection(
         &mut self,
         cid: Uuid,
@@ -1943,7 +1960,7 @@ impl Reqster {
                                 .filter(|t| !t.passed)
                                 .map(|t| format!("{}: {}", t.name, t.error.as_deref().unwrap_or("")))
                                 .collect();
-                            failures.extend(ex.script_errors().map(|(src, e)| format!("error en el script de la {src}: {e}")));
+                            failures.extend(ex.script_errors().map(|(src, e)| t!("script error in the {src}: {e}", src = src, e = e)));
                             let mut row = RunRow {
                                 passed: ex.passed(),
                                 failed: ex.failed(),
@@ -2016,7 +2033,7 @@ impl Reqster {
     }
 }
 
-/// Texto de la respuesta gRPC: un mensaje tal cual, varios como arreglo JSON.
+/// Text of the gRPC response: one message as is, several as a JSON array.
 pub fn grpc_text(v: &GrpcView) -> String {
     match v.messages.len() {
         0 => String::new(),

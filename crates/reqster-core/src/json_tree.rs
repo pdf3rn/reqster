@@ -1,11 +1,11 @@
-//! Vista de árbol de un JSON: las filas visibles según qué nodos están
-//! plegados y un filtro opcional por clave o valor.
+//! Tree view of a JSON value: the visible rows given which nodes are
+//! collapsed, and an optional filter by key or value.
 
 use std::collections::HashSet;
 
 use serde_json::Value;
 
-/// Tipo del valor de una fila, para darle color.
+/// Type of a row's value, used to color it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Object,
@@ -16,25 +16,25 @@ pub enum Kind {
     Null,
 }
 
-/// Una fila visible del árbol.
+/// One visible row of the tree.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
     pub depth: usize,
-    /// Clave del objeto o posición en la lista; vacía en la raíz.
+    /// Object key or position in the list; empty at the root.
     pub label: String,
-    /// La etiqueta es una posición de lista (`0`, `1`…), no una clave.
+    /// The label is a list position (`0`, `1`…), not a key.
     pub index: bool,
     pub kind: Kind,
-    /// Valor ya escrito para mostrar (los textos van entre comillas). En
-    /// objetos y listas, la cantidad de elementos.
+    /// Value already written for display (strings in quotes). For objects
+    /// and lists, the number of items.
     pub preview: String,
-    /// Puntero JSON (RFC 6901) para buscar el valor: `/usuarios/0/nombre`.
+    /// JSON Pointer (RFC 6901) to look up the value: `/users/0/name`.
     pub pointer: String,
-    /// Acceso en JavaScript desde la raíz: `usuarios[0].nombre`.
+    /// JavaScript access from the root: `users[0].name`.
     pub path: String,
     pub expandable: bool,
     pub expanded: bool,
-    /// La clave o el valor coincide con el filtro.
+    /// The key or the value matches the filter.
     pub hit: bool,
 }
 
@@ -52,12 +52,12 @@ fn kind(v: &Value) -> Kind {
 fn preview(v: &Value) -> String {
     match v {
         Value::Object(m) => match m.len() {
-            1 => "1 campo".into(),
-            n => format!("{n} campos"),
+            1 => crate::t!("1 field").into(),
+            n => crate::t!("{n} fields", n = n),
         },
         Value::Array(a) => match a.len() {
-            1 => "1 elemento".into(),
-            n => format!("{n} elementos"),
+            1 => crate::t!("1 item").into(),
+            n => crate::t!("{n} items", n = n),
         },
         Value::String(s) => {
             let mut out = serde_json::to_string(s).unwrap_or_default();
@@ -79,7 +79,7 @@ fn is_ident(k: &str) -> bool {
     chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
 }
 
-/// Agrega una clave al acceso en JavaScript.
+/// Appends a key to the JavaScript access path.
 pub fn join_path(base: &str, key: &str) -> String {
     if is_ident(key) {
         if base.is_empty() {
@@ -104,7 +104,7 @@ fn text_matches(v: &Value, needle: &str) -> bool {
     }
 }
 
-/// ¿El nodo o alguno de sus descendientes coincide con el filtro?
+/// Does the node or any of its descendants match the filter?
 fn subtree_matches(label: &str, v: &Value, needle: &str) -> bool {
     if label.to_lowercase().contains(needle) || text_matches(v, needle) {
         return true;
@@ -116,8 +116,8 @@ fn subtree_matches(label: &str, v: &Value, needle: &str) -> bool {
     }
 }
 
-/// Todos los punteros de objetos y listas que tienen contenido, salvo la
-/// raíz: sirve para «Contraer todo».
+/// Every pointer to an object or list with content, except the root:
+/// used for "Collapse all".
 pub fn container_pointers(v: &Value) -> HashSet<String> {
     fn walk(v: &Value, ptr: &str, out: &mut HashSet<String>) {
         match v {
@@ -145,9 +145,9 @@ pub fn container_pointers(v: &Value) -> HashSet<String> {
     out
 }
 
-/// Filas visibles. `collapsed` tiene los punteros plegados. Con filtro se
-/// muestran solo los nodos que coinciden y el camino hasta ellos, todo
-/// desplegado, y `limit` corta la lista para no colgar la vista.
+/// Visible rows. `collapsed` holds the collapsed pointers. With a filter,
+/// only matching nodes and the path to them are shown, fully expanded, and
+/// `limit` cuts the list so the view does not hang.
 pub fn rows(root: &Value, collapsed: &HashSet<String>, filter: &str, limit: usize) -> Vec<Row> {
     let needle = filter.trim().to_lowercase();
     let mut out = Vec::new();
@@ -212,7 +212,7 @@ pub fn rows(root: &Value, collapsed: &HashSet<String>, filter: &str, limit: usiz
         }
     }
     let cx = Ctx { collapsed, needle: &needle, limit };
-    // La raíz no se muestra como fila: sus hijos empiezan en profundidad 0.
+    // The root is not shown as a row: its children start at depth 0.
     match root {
         Value::Object(m) => {
             for (k, c) in m {
@@ -244,8 +244,8 @@ pub fn rows(root: &Value, collapsed: &HashSet<String>, filter: &str, limit: usiz
     out
 }
 
-/// Texto para copiar el valor de un puntero: los textos sin comillas y el
-/// resto como JSON con formato.
+/// Text to copy for the value at a pointer: strings without quotes and
+/// everything else as formatted JSON.
 pub fn value_text(root: &Value, pointer: &str) -> Option<String> {
     let v = root.pointer(pointer)?;
     Some(match v {
@@ -262,9 +262,9 @@ mod tests {
 
     fn sample() -> Value {
         json!({
-            "usuarios": [
-                {"id": 1, "nombre": "Ana", "activo": true},
-                {"id": 2, "nombre": "Luis", "dato-raro": null}
+            "users": [
+                {"id": 1, "name": "Ana", "active": true},
+                {"id": 2, "name": "Luis", "odd-field": null}
             ],
             "total": 2,
             "a/b": "x"
@@ -272,33 +272,33 @@ mod tests {
     }
 
     #[test]
-    fn filas_desplegadas_y_plegadas() {
+    fn rows_expanded_and_collapsed() {
         let v = sample();
         let all = rows(&v, &HashSet::new(), "", 1000);
         let labels: Vec<_> = all.iter().map(|r| (r.depth, r.label.as_str())).collect();
         assert_eq!(
             labels,
             vec![
-                (0, "usuarios"),
+                (0, "users"),
                 (1, "0"),
                 (2, "id"),
-                (2, "nombre"),
-                (2, "activo"),
+                (2, "name"),
+                (2, "active"),
                 (1, "1"),
                 (2, "id"),
-                (2, "nombre"),
-                (2, "dato-raro"),
+                (2, "name"),
+                (2, "odd-field"),
                 (0, "total"),
                 (0, "a/b"),
             ]
         );
-        assert_eq!(all[0].preview, "2 elementos");
+        assert_eq!(all[0].preview, "2 items");
         assert_eq!(all[3].preview, "\"Ana\"");
-        assert_eq!(all[3].path, "usuarios[0].nombre");
-        assert_eq!(all[8].path, "usuarios[1][\"dato-raro\"]");
+        assert_eq!(all[3].path, "users[0].name");
+        assert_eq!(all[8].path, "users[1][\"odd-field\"]");
         assert_eq!(all[10].pointer, "/a~1b");
 
-        let collapsed: HashSet<String> = ["/usuarios/0".to_string()].into();
+        let collapsed: HashSet<String> = ["/users/0".to_string()].into();
         let some = rows(&v, &collapsed, "", 1000);
         assert_eq!(some.len(), 8);
         assert!(!some[1].expanded && some[1].expandable);
@@ -308,35 +308,35 @@ mod tests {
     }
 
     #[test]
-    fn filtro_por_clave_o_valor() {
+    fn filter_by_key_or_value() {
         let v = sample();
-        // Aunque esté plegado, el filtro muestra el camino hasta lo que coincide.
+        // Even when collapsed, the filter shows the path to what matches.
         let collapsed = container_pointers(&v);
         let r = rows(&v, &collapsed, "luis", 1000);
         let labels: Vec<_> = r.iter().map(|r| r.label.as_str()).collect();
-        assert_eq!(labels, vec!["usuarios", "1", "nombre"]);
+        assert_eq!(labels, vec!["users", "1", "name"]);
         assert!(r[2].hit && !r[0].hit);
 
         let r = rows(&v, &HashSet::new(), "TOTAL", 1000);
         assert_eq!(r.len(), 1);
         assert!(r[0].hit);
 
-        assert!(rows(&v, &HashSet::new(), "nada que ver", 1000).is_empty());
+        assert!(rows(&v, &HashSet::new(), "nothing matches", 1000).is_empty());
         assert_eq!(rows(&v, &HashSet::new(), "", 4).len(), 4);
     }
 
     #[test]
-    fn copiar_valores() {
+    fn copies_values() {
         let v = sample();
-        assert_eq!(value_text(&v, "/usuarios/0/nombre").as_deref(), Some("Ana"));
+        assert_eq!(value_text(&v, "/users/0/name").as_deref(), Some("Ana"));
         assert_eq!(value_text(&v, "/total").as_deref(), Some("2"));
-        assert!(value_text(&v, "/usuarios/1").unwrap().contains("\"Luis\""));
+        assert!(value_text(&v, "/users/1").unwrap().contains("\"Luis\""));
         assert_eq!(value_text(&v, "/no"), None);
         assert_eq!(join_path("", "1abc"), "[\"1abc\"]");
     }
 
     #[test]
-    fn raiz_simple() {
+    fn simple_root() {
         let r = rows(&json!(42), &HashSet::new(), "", 10);
         assert_eq!(r.len(), 1);
         assert_eq!(r[0].preview, "42");

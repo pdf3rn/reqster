@@ -1,18 +1,20 @@
-//! Dar formato a un cuerpo JSON sin cambiar el orden de las claves ni la
-//! forma de los números, y respetando las variables `{{nombre}}` escritas
-//! fuera de comillas (por ejemplo `"id": {{id}}`).
+//! Formats a JSON body without changing the order of the keys or the form of
+//! the numbers, and keeping `{{name}}` variables written outside quotes (for
+//! example `"id": {{id}}`).
 
-/// Devuelve el JSON con sangría de dos espacios, o un mensaje que dice en
-/// qué línea y columna está el error.
+use crate::t;
+
+/// Returns the JSON indented with two spaces, or a message that says on
+/// which line and column the error is.
 pub fn pretty_json(src: &str) -> Result<String, String> {
     if src.trim().is_empty() {
-        return Err("El cuerpo está vacío.".into());
+        return Err(t!("The body is empty.").into());
     }
     validate(src)?;
     Ok(reindent(src))
 }
 
-/// Revisa que sea JSON válido, tomando cada variable suelta como un valor.
+/// Checks that it is valid JSON, taking each bare variable as a value.
 fn validate(src: &str) -> Result<(), String> {
     let mut probe = String::with_capacity(src.len());
     let mut chars = src.char_indices().peekable();
@@ -35,7 +37,7 @@ fn validate(src: &str) -> Result<(), String> {
             probe.push(c);
         } else if c == '{' && src[i..].starts_with("{{") {
             if let Some(end) = src[i + 2..].find("}}") {
-                // Mismo largo que la variable, para que la columna del error sirva.
+                // Same length as the variable, so the error column is useful.
                 let len = end + 4;
                 probe.push('0');
                 for _ in 1..len {
@@ -59,16 +61,16 @@ fn validate(src: &str) -> Result<(), String> {
         Ok(_) => Ok(()),
         Err(e) => {
             let why = if after_comma(&probe, e.line(), e.column()) && !e.is_eof() {
-                "sobra una coma antes de cerrar".to_string()
+                t!("there is an extra comma before the closing bracket").to_string()
             } else {
                 describe(&e)
             };
-            Err(format!("No es JSON válido (línea {}, columna {}): {why}", e.line(), e.column()))
+            Err(t!("Not valid JSON (line {line}, column {column}): {why}", line = e.line(), column = e.column(), why = why))
         }
     }
 }
 
-/// Si lo último antes del error (sin contar espacios) es una coma.
+/// Whether the last thing before the error (ignoring spaces) is a comma.
 fn after_comma(text: &str, line: usize, column: usize) -> bool {
     let mut offset = 0;
     for (n, l) in text.split_inclusive('\n').enumerate() {
@@ -89,15 +91,15 @@ fn describe(e: &serde_json::Error) -> String {
     let msg = e.to_string();
     let base = msg.split(" at line").next().unwrap_or(&msg);
     match base {
-        b if b.starts_with("trailing comma") => "sobra una coma".into(),
-        b if b.starts_with("expected `,` or `}`") => "falta una coma o una llave de cierre".into(),
-        b if b.starts_with("expected `,` or `]`") => "falta una coma o un corchete de cierre".into(),
-        b if b.starts_with("expected `:`") => "falta los dos puntos después de la clave".into(),
-        b if b.starts_with("key must be a string") => "las claves van entre comillas dobles".into(),
-        b if b.starts_with("EOF while parsing") => "el texto termina antes de cerrar todo".into(),
-        b if b.starts_with("trailing characters") => "hay texto de más al final".into(),
-        b if b.starts_with("expected value") => "se esperaba un valor".into(),
-        b if b.starts_with("control character") => "hay un salto de línea dentro de un texto".into(),
+        b if b.starts_with("trailing comma") => t!("there is an extra comma").into(),
+        b if b.starts_with("expected `,` or `}`") => t!("a comma or a closing brace is missing").into(),
+        b if b.starts_with("expected `,` or `]`") => t!("a comma or a closing bracket is missing").into(),
+        b if b.starts_with("expected `:`") => t!("the colon after the key is missing").into(),
+        b if b.starts_with("key must be a string") => t!("keys go in double quotes").into(),
+        b if b.starts_with("EOF while parsing") => t!("the text ends before everything is closed").into(),
+        b if b.starts_with("trailing characters") => t!("there is extra text at the end").into(),
+        b if b.starts_with("expected value") => t!("a value was expected").into(),
+        b if b.starts_with("control character") => t!("there is a line break inside a string").into(),
         b => b.to_string(),
     }
 }
@@ -129,7 +131,7 @@ fn reindent(src: &str) -> String {
                 }
             }
             '{' if chars.peek() == Some(&'{') => {
-                // Variable suelta: se copia tal cual.
+                // Bare variable: copied as is.
                 out.push('{');
                 let mut prev = '{';
                 for d in chars.by_ref() {
@@ -171,8 +173,8 @@ fn reindent(src: &str) -> String {
     out
 }
 
-/// Lenguaje de un texto para el resaltado de sintaxis: el nombre que usa el
-/// editor ("json", "html", "javascript", "css", "yaml" o "text").
+/// Language of a text for syntax highlighting: the name the editor uses
+/// ("json", "html", "javascript", "css", "yaml" or "text").
 pub fn syntax_for(content_type: &str, text: &str) -> &'static str {
     let ct = content_type.to_ascii_lowercase();
     let head = text.trim_start();
@@ -195,10 +197,10 @@ pub fn syntax_for(content_type: &str, text: &str) -> &'static str {
     }
 }
 
-/// Da formato a XML o HTML: una etiqueta por línea con sangría de 2
-/// espacios. Un elemento con texto corto queda en una sola línea, y el
-/// contenido de `script`, `style`, `pre` y `textarea` se copia tal cual. Con
-/// `strict` (XML) avisa si las etiquetas no cierran bien.
+/// Formats XML or HTML: one tag per line indented with 2 spaces. An element
+/// with short text stays on one line, and the content of `script`, `style`,
+/// `pre` and `textarea` is copied as is. With `strict` (XML) it reports tags
+/// that do not close properly.
 pub fn pretty_markup(src: &str, strict: bool) -> Result<String, String> {
     let tokens = markup_tokens(src)?;
     let mut out = String::with_capacity(src.len() + src.len() / 4);
@@ -227,11 +229,11 @@ pub fn pretty_markup(src: &str, strict: bool) -> Result<String, String> {
             Tok::Close(name, raw) => {
                 if let Some(pos) = stack.iter().rposition(|n| n.eq_ignore_ascii_case(name)) {
                     if strict && pos + 1 != stack.len() {
-                        return Err(format!("La etiqueta <{}> no está cerrada antes de </{name}>.", stack[stack.len() - 1]));
+                        return Err(t!("The tag <{open}> is not closed before </{name}>.", open = stack[stack.len() - 1], name = name));
                     }
                     stack.truncate(pos);
                 } else if strict {
-                    return Err(format!("Sobra </{name}>: no hay una etiqueta abierta con ese nombre."));
+                    return Err(t!("Extra </{name}>: there is no open tag with that name.", name = name));
                 }
                 line(&mut out, stack.len(), raw);
             }
@@ -241,7 +243,7 @@ pub fn pretty_markup(src: &str, strict: bool) -> Result<String, String> {
                 if *self_closing || void {
                     line(&mut out, stack.len(), raw);
                 } else if !strict && RAW_TEXT.contains(&lname.as_str()) {
-                    // contenido copiado tal cual hasta el cierre
+                    // content copied as is until the closing tag
                     line(&mut out, stack.len(), raw);
                     let mut j = i + 1;
                     let mut inner = String::new();
@@ -267,7 +269,7 @@ pub fn pretty_markup(src: &str, strict: bool) -> Result<String, String> {
                     i = j + 1;
                     continue;
                 } else if let (Some(Tok::Text(t)), Some(Tok::Close(n, close))) = (tokens.get(i + 1), tokens.get(i + 2)) {
-                    // <a>texto corto</a> en una línea
+                    // <a>short text</a> on one line
                     let t = t.trim();
                     if n.eq_ignore_ascii_case(name) && !t.contains('\n') && t.len() <= 80 {
                         line(&mut out, stack.len(), &format!("{raw}{t}{close}"));
@@ -294,7 +296,7 @@ pub fn pretty_markup(src: &str, strict: bool) -> Result<String, String> {
     }
     if strict {
         if let Some(open) = stack.last() {
-            return Err(format!("Falta cerrar la etiqueta <{open}>."));
+            return Err(t!("The tag <{open}> is not closed.", open = open));
         }
     }
     Ok(out)
@@ -307,7 +309,7 @@ const RAW_TEXT: [&str; 4] = ["script", "style", "pre", "textarea"];
 
 enum Tok {
     Text(String),
-    /// Comentario, CDATA, doctype o instrucción `<?...?>`.
+    /// Comment, CDATA, doctype or `<?...?>` instruction.
     Other(String),
     Open { name: String, raw: String, self_closing: bool },
     Close(String, String),
@@ -352,7 +354,7 @@ fn markup_tokens(src: &str) -> Result<Vec<Tok>, String> {
             rest = &rest[end..];
             continue;
         }
-        // etiqueta: buscar el '>' que no esté entre comillas
+        // tag: look for the '>' that is not inside quotes
         let mut quote: Option<char> = None;
         let mut end = None;
         for (ix, c) in rest.char_indices().skip(1) {
@@ -369,7 +371,7 @@ fn markup_tokens(src: &str) -> Result<Vec<Tok>, String> {
             }
         }
         let Some(end) = end else {
-            // un '<' suelto: se trata como texto
+            // a stray '<': treated as text
             toks.push(Tok::Text(rest[..1].to_string()));
             rest = &rest[1..];
             continue;
@@ -404,33 +406,33 @@ mod tests {
             out,
             "{\n  \"z\": 1.50,\n  \"a\": [\n    1,\n    2,\n    {}\n  ],\n  \"id\": {{id}},\n  \"t\": \"a, b: {c}\",\n  \"e\": []\n}"
         );
-        // Darle formato dos veces no cambia nada.
+        // Formatting twice changes nothing.
         assert_eq!(pretty_json(&out).unwrap(), out);
     }
 
     #[test]
     fn explains_errors() {
         let e = pretty_json("{\n  \"a\": 1,\n}").unwrap_err();
-        assert!(e.contains("línea 3"), "{e}");
-        assert!(e.contains("sobra una coma"), "{e}");
+        assert!(e.contains("line 3"), "{e}");
+        assert!(e.contains("extra comma"), "{e}");
         assert!(pretty_json("   ").is_err());
-        assert!(pretty_json("{\"a\" 1}").unwrap_err().contains("dos puntos"));
+        assert!(pretty_json("{\"a\" 1}").unwrap_err().contains("colon"));
     }
 
     #[test]
     fn formats_xml_and_html() {
-        let x = pretty_markup("<?xml version=\"1.0\"?><a x=\"1>2\"><b>hola</b><c/><d><e>1</e></d><!-- nota --></a>", true).unwrap();
+        let x = pretty_markup("<?xml version=\"1.0\"?><a x=\"1>2\"><b>hello</b><c/><d><e>1</e></d><!-- note --></a>", true).unwrap();
         assert_eq!(
             x,
-            "<?xml version=\"1.0\"?>\n<a x=\"1>2\">\n  <b>hola</b>\n  <c/>\n  <d>\n    <e>1</e>\n  </d>\n  <!-- nota -->\n</a>"
+            "<?xml version=\"1.0\"?>\n<a x=\"1>2\">\n  <b>hello</b>\n  <c/>\n  <d>\n    <e>1</e>\n  </d>\n  <!-- note -->\n</a>"
         );
         assert!(pretty_markup("<a><b></a>", true).is_err());
         assert!(pretty_markup("<a>", true).is_err());
-        let h = pretty_markup("<html><head><meta charset=utf-8><script>if (a<b) {x()}</script></head><body><p>Hola<br>mundo</p></body></html>", false).unwrap();
+        let h = pretty_markup("<html><head><meta charset=utf-8><script>if (a<b) {x()}</script></head><body><p>Hello<br>world</p></body></html>", false).unwrap();
         assert!(h.contains("  <head>\n    <meta charset=utf-8>\n    <script>if (a<b) {x()}</script>"), "{h}");
         assert!(h.contains("<br>"));
         assert_eq!(syntax_for("application/xml; charset=utf-8", ""), "html");
         assert_eq!(syntax_for("", "  {\"a\":1}"), "json");
-        assert_eq!(syntax_for("text/plain", "hola"), "text");
+        assert_eq!(syntax_for("text/plain", "hello"), "text");
     }
 }

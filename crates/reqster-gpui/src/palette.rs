@@ -1,10 +1,10 @@
-//! Colores propios de Reqster.
+//! Reqster's own colors.
 //!
-//! Los métodos, estados y tipos de petición tienen un tono fijo, pero el brillo
-//! cambia con el tema: sobre fondo oscuro se usan tonos claros y sobre fondo
-//! claro tonos profundos, así el texto se lee bien en los dos (contraste 4,5:1
-//! o más). La interfaz usa dos capas de gris: el fondo de trabajo y una capa
-//! apenas distinta para la barra lateral, la barra superior y las pestañas.
+//! Methods, states and request types have a fixed hue, but the lightness
+//! changes with the theme: light tones on a dark background and deep tones on
+//! a light one, so the text reads well on both (contrast of 4.5:1 or more).
+//! The UI uses two layers of gray: the work background and a slightly
+//! different layer for the sidebar, the top bar and the tabs.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -45,13 +45,13 @@ pub fn violet() -> Hsla {
     pick(0xa78bfa, 0x6d28d9)
 }
 
-/// Color de acento de Reqster: botón principal, foco, selección y pestaña activa.
+/// Reqster accent color: main button, focus, selection and active tab.
 pub fn accent() -> Hsla {
     pick(0x6366f1, 0x4f46e5)
 }
 
-/// Registra la tipografía Inter que viaja dentro del programa, así la app
-/// se ve igual aunque el sistema no la tenga instalada.
+/// Registers the Inter typeface bundled with the program, so the app looks
+/// the same even if the system does not have it installed.
 pub fn load_fonts(cx: &mut App) {
     let fonts: Vec<std::borrow::Cow<'static, [u8]>> = vec![
         std::borrow::Cow::Borrowed(include_bytes!("../assets/fonts/Inter-Regular.otf").as_slice()),
@@ -60,11 +60,11 @@ pub fn load_fonts(cx: &mut App) {
         std::borrow::Cow::Borrowed(include_bytes!("../assets/fonts/Inter-Bold.otf").as_slice()),
     ];
     if let Err(e) = cx.text_system().add_fonts(fonts) {
-        eprintln!("No se pudo cargar la tipografía Inter: {e}");
+        eprintln!("Could not load the Inter typeface: {e}");
     }
 }
 
-/// Cambia al tema pedido y le aplica la paleta de Reqster encima.
+/// Switches to the requested theme and applies the Reqster palette on top.
 pub fn set_mode(dark: bool, window: Option<&mut Window>, cx: &mut App) {
     DARK.store(dark, Ordering::Relaxed);
     let mode = if dark { ThemeMode::Dark } else { ThemeMode::Light };
@@ -77,7 +77,7 @@ pub fn set_mode(dark: bool, window: Option<&mut Window>, cx: &mut App) {
         let h = |v: u32| -> Hsla { rgb(v).into() };
         let white = h(0xffffff);
         if dark {
-            // Lienzo, tarjeta y bordes.
+            // Canvas, card and borders.
             c.background = h(0x16171b);
             c.foreground = h(0xededf0);
             c.border = h(0x27292f);

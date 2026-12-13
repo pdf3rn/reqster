@@ -1,428 +1,444 @@
-<img src="crates/reqster-gpui/assets/icon/reqster-128.png" width="96" alt="Ícono de Reqster">
+<img src="crates/reqster-gpui/assets/icon/reqster-128.png" width="96" alt="Reqster icon">
 
 # Reqster
 
-Cliente de APIs de escritorio hecho en Rust.
-La interfaz usa **GPUI** (el framework con aceleración por GPU del editor Zed)
-a través de `gpui-kit` / `gpui-component`. No usa navegador embebido ni
-recolector de basura.
+A desktop API client written in Rust.
+The interface uses **GPUI** (the GPU-accelerated framework behind the Zed
+editor) through `gpui-kit` / `gpui-component`. There is no embedded browser
+and no garbage collector.
 
-![Petición enviada](docs/captura-peticion.png)
+The app is available in English and Spanish. It follows the system language
+by default, and you can pick one in Settings.
 
-Con el tema claro (se cambia con el botón de sol o luna arriba a la derecha):
+![Sent request](docs/screenshot-request.png)
 
-![Tema claro](docs/captura-modo-claro.png)
+With the light theme (switch it with the sun or moon button at the top right):
 
-## Qué incluye
+![Light theme](docs/screenshot-light-theme.png)
 
-**Peticiones**
-- Métodos GET, POST, PUT, PATCH, DELETE, HEAD y OPTIONS.
-- URL con params sincronizados en las dos direcciones.
-- Variables de ruta: cada `/:nombre` de la URL (por ejemplo
-  `/usuarios/:id/posts/:post`) aparece en Params con su valor, y se reemplaza
-  al enviar, en el código generado y al importar o exportar colecciones.
-- Encabezados, cada uno se puede activar o desactivar.
-- Cuerpo: raw (JSON, texto, XML, HTML, JavaScript), x-www-form-urlencoded,
-  form-data (con archivos usando `@ruta`), binario y GraphQL.
-- Autorización: Bearer, Basic, API Key (encabezado o query), Digest (MD5 y
-  SHA-256), AWS Signature v4 y "heredar" de la colección o carpeta.
-  La autorización de una colección o carpeta se edita desde su menú, y en una
-  petición que hereda se ve de dónde sale, con un botón para editarla.
-- Certificados de cliente (TLS mutuo) por dominio en Ajustes: un certificado
-  PEM con su clave, o un archivo PFX/P12 con contraseña. Se usan en HTTPS,
-  WebSocket seguro y gRPC con TLS.
-- OAuth 2.0 con código de autorización (abre el navegador y recibe la
-  respuesta en una dirección local, con PKCE), credenciales del cliente y
-  usuario y contraseña. El token se guarda con su vencimiento, se renueva
-  solo al enviar si hay token de renovación, y con credenciales del cliente
-  se pide solo cuando hace falta.
-- Varias pestañas, envío con Ctrl+Enter, cancelar un envío en curso.
-- Botón «Código» junto a Guardar (o Ctrl+Shift+C) para generar la petición en
-  16 lenguajes y herramientas: cURL, wget, HTTPie, PowerShell, JavaScript
-  (fetch), Node.js (axios), Python (requests y http.client), Go (net/http),
+## Features
+
+**Requests**
+- GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS methods.
+- URL and params kept in sync both ways.
+- Path variables: every `/:name` in the URL (for example
+  `/users/:id/posts/:post`) shows up in Params with its value, and is
+  replaced when sending, in generated code and when importing or exporting
+  collections.
+- Headers, each one can be turned on or off.
+- Body: raw (JSON, text, XML, HTML, JavaScript), x-www-form-urlencoded,
+  form-data (with files using `@path`), binary and GraphQL.
+- Authorization: Bearer, Basic, API Key (header or query), Digest (MD5 and
+  SHA-256), AWS Signature v4 and "inherit" from the collection or folder.
+  A collection's or folder's authorization is edited from its menu, and a
+  request that inherits shows where it comes from, with a button to edit it.
+- Client certificates (mutual TLS) per domain in Settings: a PEM certificate
+  with its key, or a PFX/P12 file with a password. They are used for HTTPS,
+  secure WebSocket and gRPC with TLS.
+- OAuth 2.0 with authorization code (opens the browser and receives the
+  reply on a local address, with PKCE), client credentials and password.
+  The token is stored with its expiry, renewed on send when there is a
+  refresh token, and with client credentials it is only requested when
+  needed.
+- Multiple tabs, send with Ctrl+Enter, cancel a request in flight.
+- A "Code" button next to Save (or Ctrl+Shift+C) generates the request in
+  16 languages and tools: cURL, wget, HTTPie, PowerShell, JavaScript
+  (fetch), Node.js (axios), Python (requests and http.client), Go (net/http),
   Rust (reqwest), Java (HttpClient), Kotlin (OkHttp), C# (HttpClient), PHP
-  (cURL), Ruby (Net::HTTP) y Swift (URLSession). Sale con las variables y la
-  autorización ya puestas, con colores, y se puede copiar o guardar en un
-  archivo con la extensión que corresponde. La app recuerda el último lenguaje.
-- Colores de sintaxis en el cuerpo según el tipo elegido (JSON, XML, HTML o
-  JavaScript) y en las consultas GraphQL.
-- Autocompletar en GraphQL: «Cargar esquema» lo pide al servidor por
-  introspección (con la autorización y los encabezados de la petición) y
-  después sugiere campos, argumentos, tipos y valores de enumeraciones
-  mientras se escribe, o con Ctrl+Espacio.
-- Ejemplos de respuesta: «Guardar como ejemplo» guarda la respuesta actual
-  con un nombre. La pestaña Docs de la petición muestra su descripción en
-  Markdown y sus ejemplos, que se abren con un clic. Se importan y exportan
-  con las colecciones y salen de las respuestas de una especificación OpenAPI.
-- Botón "Dar formato" para el cuerpo en JSON, XML o HTML. En JSON respeta el
-  orden de las claves y las variables sueltas como `"id": {{id}}`, y si hay un
-  error dice en qué línea está y qué falta. En XML avisa si una etiqueta quedó
-  sin cerrar.
+  (cURL), Ruby (Net::HTTP) and Swift (URLSession). Variables and
+  authorization are filled in, the code is highlighted, and it can be copied
+  or saved to a file with the right extension. The app remembers the last
+  language.
+- Syntax highlighting in the body for the chosen type (JSON, XML, HTML or
+  JavaScript) and in GraphQL queries.
+- GraphQL autocomplete: "Load schema" fetches it from the server by
+  introspection (with the request's authorization and headers) and then
+  suggests fields, arguments, types and enum values as you type, or with
+  Ctrl+Space.
+- Response examples: "Save as example" keeps the current response under a
+  name. The request's Docs tab shows its Markdown description and its
+  examples, which open with a click. They are imported and exported with
+  collections and come from the responses in an OpenAPI spec.
+- A "Format" button for JSON, XML or HTML bodies. For JSON it keeps the key
+  order and bare variables like `"id": {{id}}`, and on an error it says which
+  line and what is missing. For XML it warns about unclosed tags.
 
-**Comodidad**
-- Pegar un comando cURL en la barra de dirección (por ejemplo, el que copia
-  el navegador con "Copiar como cURL") lo convierte en la petición completa:
-  método, dirección, encabezados, cuerpo y autorización. El aviso que aparece
-  tiene un botón para deshacerlo. Si lo escribís a mano, se convierte al
-  apretar Enter.
-- Buscador rápido (Ctrl+K, o la caja de búsqueda de arriba): busca en todas
-  las colecciones por nombre, dirección, método, colección o carpeta, muestra
-  primero las usadas hace poco y se maneja con flechas y Enter.
-- Buscador en la barra lateral (Ctrl+Shift+K): filtra por nombre, dirección o
-  método, sin importar mayúsculas ni acentos. Enter abre el primer resultado.
-- Menú con clic derecho en cada petición: abrir, renombrar, duplicar, copiar
-  como cURL, mover a otra carpeta o colección y eliminar. Doble clic para
-  renombrar colecciones, carpetas y peticiones.
-- Antes de eliminar una colección, carpeta o petición se pide confirmación,
-  y el aviso que aparece después tiene un botón para deshacerlo.
-- Pestañas: punto naranja si hay cambios sin guardar, aviso al cerrar una
-  con cambios, clic del medio para cerrar, menú para cerrar las demás o las
-  de la derecha, duplicar una pestaña y volver a abrir la última cerrada
-  (Ctrl+Shift+T).
-- Botón del ojo arriba a la derecha: muestra las variables que usa la
-  petición, con su valor y de dónde sale (entorno, colección o globales), y
-  marca las que no tienen valor.
-- Ayuda con todos los atajos de teclado (Ctrl+/ o el botón del teclado).
-- El cursor del mouse muestra la mano en todo lo que se puede presionar
-  (botones, pestañas, casillas y menús) y la barra de texto en los campos.
+**Convenience**
+- Pasting a cURL command into the address bar (for example, the one a
+  browser copies with "Copy as cURL") turns it into the full request:
+  method, address, headers, body and authorization. The notification that
+  shows up has a button to undo it. If you type it by hand, it is converted
+  when you press Enter.
+- Quick search (Ctrl+K, or the search box at the top): searches every
+  collection by name, address, method, collection or folder, shows recently
+  used requests first, and works with the arrow keys and Enter.
+- Sidebar filter (Ctrl+Shift+K): filters by name, address or method,
+  ignoring case and accents. Enter opens the first result.
+- Right-click menu on every request: open, rename, duplicate, copy as cURL,
+  move to another folder or collection, and delete. Double-click to rename
+  collections, folders and requests.
+- Deleting a collection, folder or request asks for confirmation, and the
+  notification that follows has a button to undo it.
+- Tabs: an orange dot for unsaved changes, a warning when closing one with
+  changes, middle click to close, a menu to close the others or the ones to
+  the right, duplicate a tab and reopen the last closed one (Ctrl+Shift+T).
+- The eye button at the top right shows the variables the request uses,
+  with their value and where it comes from (environment, collection or
+  globals), and marks the ones without a value.
+- Help with every keyboard shortcut (Ctrl+/ or the keyboard button).
+- The mouse cursor shows the hand on everything that can be pressed
+  (buttons, tabs, checkboxes and menus) and the text cursor in fields.
 
-![Mover una petición](docs/captura-mover-peticion.png)
+![Move a request](docs/screenshot-move-request.png)
 
-![Atajos de teclado](docs/captura-atajos.png)
+![Keyboard shortcuts](docs/screenshot-shortcuts.png)
 
-![Generar código](docs/captura-generar-codigo.png)
+![Generate code](docs/screenshot-generate-code.png)
 
-**Respuesta**
-- Estado, tiempo total, tamaño y versión HTTP. Al tocar el tiempo se ve
-  cuánto tardó cada parte: búsqueda DNS, conexión TCP y TLS, espera del
-  servidor y descarga (o si se reutilizó una conexión abierta).
-- Cuerpo con formato y colores según su tipo: JSON, XML y HTML con sangría,
-  y también JavaScript, CSS y YAML. Encabezados, cookies y la petición
-  tal como salió (con las variables ya reemplazadas).
-- "Con formato" o "Tal cual": la respuesta se ve ordenada y con colores por
-  defecto, y con un toque se ve el texto exacto que mandó el servidor. La
-  elección se recuerda.
-- "Árbol" para respuestas JSON: se pliegan y despliegan los objetos y listas,
-  se filtra por clave o valor, y en cada fila se copia el valor o su ruta
-  (por ejemplo `usuarios[0].nombre`).
-- Buscar dentro de la respuesta con Ctrl+F o la lupa, con anterior y
-  siguiente.
-- La respuesta se puede ver abajo o al costado de la petición, con el botón
-  de la derecha de las pestañas. La elección se recuerda.
-- Los errores se explican en palabras simples, con qué revisar (servidor
-  apagado, dominio mal escrito, HTTPS en un puerto HTTP, certificado vencido
-  o de otro dominio, proxy, tiempo agotado), y el detalle técnico debajo.
-- Copiar o guardar la respuesta en un archivo. Las binarias se detectan.
+**Response**
+- Status, total time, size and HTTP version. Clicking the time shows how
+  long each part took: DNS lookup, TCP and TLS connection, server wait and
+  download (or whether an open connection was reused).
+- Body formatted and highlighted by type: JSON, XML and HTML indented, plus
+  JavaScript, CSS and YAML. Headers, cookies and the request exactly as it
+  went out (with variables already replaced).
+- "Pretty" or "Raw": the response is shown tidy and colored by default, and
+  one click shows the exact text the server sent. The choice is remembered.
+- "Tree" for JSON responses: fold and unfold objects and lists, filter by
+  key or value, and copy the value or its path on each row (for example
+  `users[0].name`).
+- Search inside the response with Ctrl+F or the magnifier, with previous and
+  next.
+- The response can be shown below or beside the request, with the button to
+  the right of the tabs. The choice is remembered.
+- Errors are explained in plain words, with what to check (server down,
+  misspelled domain, HTTPS on an HTTP port, expired certificate or one for
+  another domain, proxy, timeout), and the technical details below.
+- Copy the response or save it to a file. Binary responses are detected.
 
 **WebSocket**
-- Conectar a `ws://` o `wss://` con encabezados, autorización y params.
-- Enviar texto, guardar mensajes frecuentes y reenviarlos con un toque.
-- Registro de mensajes enviados y recibidos con la hora, más el código y el
-  motivo de cierre.
+- Connect to `ws://` or `wss://` with headers, authorization and params.
+- Send text, save frequent messages and resend them with one click.
+- Log of sent and received messages with the time, plus the close code and
+  reason.
 
-![WebSocket](docs/captura-websocket.png)
+![WebSocket](docs/screenshot-websocket.png)
 
-**Eventos del servidor (SSE)**
-- Escuchar una URL que responde con `text/event-stream`, con cualquier método,
-  encabezados, cuerpo y autorización.
-- Cada evento aparece con la hora, su nombre (si no es el común), su id y los
-  datos de varias líneas. Se puede detener cuando quieras.
+**Server-sent events (SSE)**
+- Listen to a URL that answers with `text/event-stream`, with any method,
+  headers, body and authorization.
+- Each event shows the time, its name (if it is not the default), its id and
+  multi-line data. You can stop whenever you want.
 
-![Eventos del servidor](docs/captura-eventos-sse.png)
+![Server-sent events](docs/screenshot-sse-events.png)
 
 **gRPC**
-- Lista de métodos pedida al servidor (reflexión) o leída de archivos `.proto`.
-- Los cuatro tipos de llamada: unaria, stream del servidor, stream del
-  cliente (un arreglo JSON, un mensaje por elemento) y bidireccional.
-- Mensajes en JSON con un ejemplo armado a partir del esquema.
-- Metadatos, autorización, TLS (`grpcs://`) y código de estado con su nombre,
-  metadatos de respuesta y trailers.
+- Method list fetched from the server (reflection) or read from `.proto`
+  files.
+- All four call types: unary, server streaming, client streaming (a JSON
+  array, one message per element) and bidirectional.
+- JSON messages with a sample built from the schema.
+- Metadata, authorization, TLS (`grpcs://`) and the status code with its
+  name, response metadata and trailers.
 
-![gRPC](docs/captura-grpc.png)
+![gRPC](docs/screenshot-grpc.png)
 
-**Scripts y pruebas**
-- Script "antes de enviar" y script de pruebas en cada petición, con la
-  API `pm`: `pm.test`, `pm.expect`, `pm.response.to.have.status`,
+**Scripts and tests**
+- A pre-request script and a tests script on every request, with the `pm`
+  API: `pm.test`, `pm.expect`, `pm.response.to.have.status`,
   `pm.response.json()`, `pm.environment.set`, `pm.collectionVariables`,
   `pm.globals`, `pm.variables`, `pm.request.headers.upsert`,
-  `pm.execution.skipRequest` y más. También la forma vieja con
-  `tests["..."]`, `responseBody` y `responseCode`.
-- `pm.sendRequest` para hacer otra petición desde un script (por ejemplo,
-  pedir un token antes de enviar), con callback o con una promesa (`.then`).
-- Scripts a nivel de colección y de carpeta, que corren antes que los de la
-  petición. Los dos se editan desde el menú de la colección y el menú (clic
-  derecho) de cada carpeta.
-- Resultados en la pestaña **Pruebas** de la respuesta: cada prueba con su
-  error, las variables que se guardaron y la consola (`console.log`).
-- Las variables que guarda un script quedan en el entorno o la colección, así
-  se pueden encadenar peticiones (por ejemplo, un login que guarda el token).
-- Menú de fragmentos con los casos más comunes y resaltado de sintaxis para
-  JavaScript y JSON.
-- Se importan y exportan junto con las colecciones.
-- El motor es [Boa](https://boajs.dev), escrito en Rust, con límites para que
-  un bucle infinito no cuelgue la app.
+  `pm.execution.skipRequest` and more. Also the older style with
+  `tests["..."]`, `responseBody` and `responseCode`.
+- `pm.sendRequest` to make another request from a script (for example, to
+  fetch a token before sending), with a callback or a promise (`.then`).
+- Collection and folder scripts, which run before the request's own. Both
+  are edited from the collection menu and from each folder's right-click
+  menu.
+- Results in the response's **Tests** tab: each test with its error, the
+  variables that were saved and the console (`console.log`).
+- Variables a script saves stay in the environment or collection, so
+  requests can be chained (for example, a login that saves the token).
+- A snippets menu with the most common cases, and syntax highlighting for
+  JavaScript and JSON.
+- They are imported and exported along with collections.
+- The engine is [Boa](https://boajs.dev), written in Rust, with limits so an
+  infinite loop cannot hang the app.
 
-![Scripts y pruebas](docs/captura-pruebas.png)
+![Scripts and tests](docs/screenshot-tests.png)
 
-**Organización**
-- Colecciones con carpetas, variables y autorización propias. Las carpetas se
-  crean, renombran y borran desde la app.
-- Arrastrar peticiones y carpetas en el árbol para ordenarlas, meterlas en
-  otra carpeta o pasarlas a otra colección.
-- Entornos y variables globales; `{{variable}}` en URL, encabezados, cuerpo
-  y autorización. Variables dinámicas: `{{$guid}}`, `{{$timestamp}}`,
+**Organization**
+- Collections with their own folders, variables and authorization. Folders
+  are created, renamed and deleted from the app.
+- Drag requests and folders in the tree to reorder them, move them into
+  another folder or to another collection.
+- Environments and global variables; `{{variable}}` in the URL, headers,
+  body and authorization. Dynamic variables: `{{$guid}}`, `{{$timestamp}}`,
   `{{$isoTimestamp}}`, `{{$randomInt}}`, `{{$randomBoolean}}`.
-- Ventana de entornos con buscador, contador, variables secretas (el valor se
-  oculta y se ve con el ojo; al exportar quedan marcadas como `secret`) y
-  avisos de nombres repetidos o escritos con llaves. Los entornos se pueden
-  duplicar, exportar y eliminar con confirmación.
-- Edición en bloque en parámetros, encabezados, formularios y variables:
-  una línea `clave: valor` por par, y `//` adelante para desactivarla.
-- Historial de envíos.
-- Ejecutar una colección entera y ver el resultado de cada petición y de
-  sus pruebas, con varias vueltas y un archivo de datos CSV o JSON (una fila
-  por vuelta, disponible en `pm.iterationData` y como `{{variable}}`).
-  Las de gRPC se ejecutan; las de WebSocket y SSE se saltean.
-- Importar colecciones y entornos en el formato JSON v2.0 y v2.1, y comandos cURL.
-- Importar especificaciones OpenAPI 3 y Swagger 2, en JSON o YAML: una
-  carpeta por etiqueta, una petición por operación con sus parámetros, un
-  cuerpo de ejemplo armado desde el esquema y la autenticación declarada.
-  La dirección base queda en la variable `{{baseUrl}}` de la colección.
-- Exportar colecciones al formato JSON v2.1 (ese formato no tiene
-  WebSocket ni gRPC, así que esas peticiones quedan afuera del archivo).
-- Documentación de la colección: con la descripción de la colección, de sus
-  carpetas y de cada petición, sus parámetros, encabezados, cuerpo, un
-  ejemplo en cURL y las respuestas de ejemplo. Se abre en el navegador o se
-  exporta como HTML o Markdown. Los valores secretos no se incluyen.
-- Cookies que se mantienen entre peticiones.
-- Ajustes: tiempo máximo, proxy, verificación TLS, seguir redirecciones y
-  certificados de cliente.
-- Aviso de versión nueva: al abrir consulta la última publicación en GitHub
-  y, si hay una más nueva, muestra un botón que lleva a la descarga. Se
-  puede apagar en Ajustes.
-  El proxy (o `HTTPS_PROXY` / `NO_PROXY` del sistema) vale también para
-  WebSocket y gRPC.
-- Guardado seguro: el archivo se escribe completo antes de reemplazar al
-  anterior, y cada 10 minutos de uso queda una copia en `respaldos/` (se
-  guardan las últimas 20). Si el archivo de datos aparece dañado, la app lo
-  aparta y abre el respaldo más reciente que esté sano.
-- Tema oscuro y claro.
-- Ícono propio en la ventana y el menú de aplicaciones, e íconos en pestañas,
-  botones y menús.
+- Environment dialog with search, a counter, secret variables (the value is
+  hidden and shown with the eye; on export they are marked as `secret`) and
+  warnings for repeated names or names written with braces. Environments can
+  be duplicated, exported and deleted with confirmation.
+- Bulk edit for params, headers, forms and variables: one `key: value` line
+  per pair, and `//` in front to disable it.
+- Request history.
+- Run a whole collection and see the result of each request and its tests,
+  with several iterations and a CSV or JSON data file (one row per
+  iteration, available in `pm.iterationData` and as `{{variable}}`).
+  gRPC requests run; WebSocket and SSE requests are skipped.
+- Import collections and environments in the JSON v2.0 and v2.1 format, and
+  cURL commands.
+- Import OpenAPI 3 and Swagger 2 specs, in JSON or YAML: one folder per tag,
+  one request per operation with its parameters, a sample body built from
+  the schema and the declared authentication. The base address goes in the
+  collection's `{{baseUrl}}` variable.
+- Export collections to the JSON v2.1 format (that format has no WebSocket
+  or gRPC, so those requests are left out of the file).
+- Collection documentation: with the description of the collection, its
+  folders and each request, its parameters, headers, body, a cURL example
+  and the response examples. It opens in the browser or is exported as HTML
+  or Markdown. Secret values are not included.
+- Cookies kept between requests.
+- Settings: language, timeout, proxy, TLS verification, follow redirects and
+  client certificates.
+- New version notice: on start it checks the latest GitHub release and, if
+  there is a newer one, shows a button that leads to the download. It can be
+  turned off in Settings.
+  The proxy (or the system's `HTTPS_PROXY` / `NO_PROXY`) also applies to
+  WebSocket and gRPC.
+- Safe saving: the file is written in full before replacing the previous
+  one, and every 10 minutes of use a copy is kept in `backups/` (the last 20
+  are kept). If the data file turns out damaged, the app sets it aside and
+  opens the most recent healthy backup.
+- Dark and light themes.
+- Its own icon in the window and the applications menu, and icons on tabs,
+  buttons and menus.
 
-![Ejecutar una colección](docs/captura-ejecutar-coleccion.png)
+![Run a collection](docs/screenshot-run-collection.png)
 
-**Terminal** (`reqster-cli`): mismas funciones de envío para scripts y CI.
+**Terminal** (`reqster-cli`): the same sending features for scripts and CI.
 
-## Descargar
+**Workspaces**
+- Each workspace has its own collections, environments, global variables
+  and history. The first one is called "Personal"; switch, create, rename or
+  delete them from the selector next to the logo. The terminal uses the
+  active workspace.
+- A workspace can be synced with a Git repo (https, ssh or a folder). Each
+  collection and each environment goes in its own JSON file, so changes by
+  two people to different things merge on their own. With automatic sync,
+  changes are pushed a few seconds after saving and new commits from the
+  repo are pulled every two minutes; the cloud icon next to the workspace
+  name shows the status and syncs when clicked. If both sides changed the
+  same thing, the app tells you and lets you keep yours or take the repo's.
+  It uses the machine's git credentials and does not push the values of
+  variables marked as secret.
 
-En [Releases](https://github.com/pdf3rn/reqster/releases) hay versiones listas:
+## Download
 
-- **Windows:** `Reqster-<versión>-windows-x86_64.zip` (trae `reqster.exe` y
-  `reqster-cli.exe`) o el `.exe` suelto.
-- **Debian, Ubuntu y derivadas:** `reqster_<versión>_amd64.deb`. Se instala con
-  `sudo apt install ./reqster_<versión>_amd64.deb` y deja Reqster en el menú.
-- **Cualquier Linux:** `Reqster-<versión>-x86_64.AppImage`. Se marca como
-  ejecutable (`chmod +x`) y se abre con doble clic.
+[Releases](https://github.com/pdf3rn/reqster/releases) has ready-made builds:
 
-`SHA256SUMS.txt` tiene las sumas para verificar las descargas.
+- **Windows:** `Reqster-<version>-windows-x86_64.zip` (with `reqster.exe` and
+  `reqster-cli.exe`) or the standalone `.exe`.
+- **Debian, Ubuntu and derivatives:** `reqster_<version>_amd64.deb`. Install
+  it with `sudo apt install ./reqster_<version>_amd64.deb` and Reqster shows
+  up in the menu.
+- **Any Linux:** `Reqster-<version>-x86_64.AppImage`. Mark it as executable
+  (`chmod +x`) and open it with a double click.
 
-### Publicar una versión nueva
+`SHA256SUMS.txt` has the checksums to verify the downloads.
 
-El flujo `.github/workflows/release.yml` compila para Windows y Linux en
-GitHub Actions. Al subir una etiqueta que empiece con `v` arma el `.zip`, el
-`.deb` y el AppImage y crea el release con todo adjunto:
+### Publishing a new version
+
+The `.github/workflows/release.yml` workflow builds for Windows and Linux on
+GitHub Actions. Pushing a tag that starts with `v` builds the `.zip`, the
+`.deb` and the AppImage and creates the release with everything attached:
 
 ```bash
 git tag v0.2.0
 git push origin v0.2.0
 ```
 
-Desde la pestaña Actions, con «Run workflow», compila lo mismo sin publicar
-nada: los archivos quedan como artefactos de esa ejecución. Para armar los
-paquetes de Linux en tu máquina: `packaging/linux/empaquetar.sh target/release
-0.2.0 dist` (el AppImage necesita `appimagetool`).
+From the Actions tab, "Run workflow" builds the same without publishing
+anything: the files stay as artifacts of that run. To build the Linux
+packages on your machine: `packaging/linux/package.sh target/release 0.2.0
+dist` (the AppImage needs `appimagetool`).
 
-## Cómo compilar
+## Building
 
-Requiere un Rust estable reciente (probado con 1.100; `rustup update stable`).
+Requires a recent stable Rust (tested with 1.100; `rustup update stable`).
 
-En Linux hacen falta las bibliotecas de desarrollo de xkbcommon y un driver
-Vulkan (cualquier GPU moderna lo tiene):
+On Linux you need the xkbcommon development libraries and a Vulkan driver
+(any modern GPU has one):
 
 ```bash
 sudo apt install libxkbcommon-dev libxkbcommon-x11-dev libvulkan1 mesa-vulkan-drivers
 ```
 
-Se compila en Linux y Windows (ver el flujo de releases). GPUI también corre en macOS, pero ahí todavía no lo probé.
+It builds on Linux and Windows (see the release workflow). GPUI also runs on
+macOS, but it has not been tested there yet.
 
 ```bash
 cargo build --release
 ```
 
-Los binarios quedan en `target/release/`:
+The binaries end up in `target/release/`:
 
-- `reqster`: la aplicación de escritorio.
-- `reqster-cli`: la herramienta de terminal.
+- `reqster`: the desktop application.
+- `reqster-cli`: the terminal tool.
 
-### Instalar en Linux con ícono y acceso en el menú
+### Installing on Linux with an icon and a menu entry
 
 ```bash
 cargo build --release
-./packaging/linux/instalar.sh
+./packaging/linux/install.sh
 ```
 
-Copia el binario a `~/.local/bin`, el ícono a `~/.local/share/icons` y el
-archivo `.desktop` a `~/.local/share/applications`, así Reqster aparece en el
-menú de aplicaciones y en la barra de tareas con su ícono. No pide permisos de
-administrador. La ventana también trae el ícono adentro, así que en X11 se ve
-aunque no lo instales.
+It copies the binary to `~/.local/bin`, the icon to `~/.local/share/icons`
+and the `.desktop` file to `~/.local/share/applications`, so Reqster shows
+up in the applications menu and on the taskbar with its icon. It does not
+need administrator rights. The window also carries the icon, so on X11 it
+shows even if you do not install it.
 
-Los íconos están en `crates/reqster-gpui/assets/icon/`: el original en SVG,
-PNG de 16 a 512 px y un `.ico` para Windows.
+The icons are in `crates/reqster-gpui/assets/icon/`: the SVG original, PNGs
+from 16 to 512 px and an `.ico` for Windows.
 
-**Espacios de trabajo**
-- Cada espacio tiene sus propias colecciones, entornos, variables globales e
-  historial. El primero se llama «Personal»; se cambia, crea, renombra o
-  elimina desde el selector junto al logo. La terminal usa el espacio activo.
-- Un espacio se puede sincronizar con un repo Git (https, ssh o una carpeta).
-  Cada colección y cada entorno va en su propio archivo JSON, así los cambios
-  de dos personas en cosas distintas se juntan solos. Con la sincronización
-  automática, los cambios se suben unos segundos después de guardarlos y lo
-  nuevo del repo se trae cada dos minutos; el ícono de nube junto al nombre del
-  espacio muestra cómo va y sincroniza al tocarlo. Si los dos cambiaron lo
-  mismo, la app avisa y deja elegir entre quedarse con lo propio o traer lo
-  del repo. Usa las credenciales de git del equipo y no sube los valores de
-  las variables marcadas como secretas.
-
-## Uso de la aplicación
+## Using the app
 
 ```bash
 ./target/release/reqster
 ```
 
-Atajos principales (Cmd en macOS):
+Main shortcuts (Cmd on macOS):
 
-| Teclas | Qué hace |
+| Keys | What it does |
 |---|---|
-| Ctrl+Enter | Enviar la petición |
-| Ctrl+S | Guardar |
-| Ctrl+T / Ctrl+W | Abrir / cerrar pestaña |
-| Ctrl+Shift+T | Volver a abrir la última pestaña cerrada |
-| Ctrl+Tab / Ctrl+Shift+Tab | Pestaña siguiente / anterior |
-| Ctrl+K o Ctrl+P | Buscador rápido: abrir cualquier petición del espacio |
-| Ctrl+Shift+K | Filtrar la barra lateral |
-| Ctrl+L | Ir a la dirección |
-| Ctrl+Shift+F | Dar formato al cuerpo (JSON, XML o HTML) |
-| Ctrl+Shift+C | Generar código de la petición |
-| Ctrl+, | Ajustes |
-| Ctrl+/ o F1 | Ver todos los atajos |
+| Ctrl+Enter | Send the request |
+| Ctrl+S | Save |
+| Ctrl+T / Ctrl+W | Open / close a tab |
+| Ctrl+Shift+T | Reopen the last closed tab |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
+| Ctrl+K or Ctrl+P | Quick search: open any request in the workspace |
+| Ctrl+Shift+K | Filter the sidebar |
+| Ctrl+L | Go to the address |
+| Ctrl+Shift+F | Format the body (JSON, XML or HTML) |
+| Ctrl+Shift+C | Generate code for the request |
+| Ctrl+, | Settings |
+| Ctrl+/ or F1 | Show every shortcut |
 
-Los datos (colecciones, entornos, historial, ajustes) se guardan en un solo
-archivo `workspace.json`:
+Data (collections, environments, history, settings) is stored in a single
+`workspace.json` file:
 
 - Linux: `~/.local/share/reqster/`
 - macOS: `~/Library/Application Support/dev.reqster.reqster/`
 - Windows: `%APPDATA%\reqster\reqster\data\`
 
-La variable `REQSTER_DATA_DIR` permite usar otra carpeta. Al lado del
-archivo queda la carpeta `respaldos/` con copias anteriores; para volver a una,
-cerrá la app y copiala encima de `workspace.json`.
+The `REQSTER_DATA_DIR` variable lets you use another folder. Next to the
+file is the `backups/` folder with earlier copies; to go back to one, close
+the app and copy it over `workspace.json`.
 
-## Uso de la terminal
+## Using the terminal
 
 ```bash
-# Petición simple
-reqster-cli send https://api.ejemplo.com/usuarios -i
+# Simple request
+reqster-cli send https://api.example.com/users -i
 
-# POST con encabezado, cuerpo y variables de un entorno en JSON
-reqster-cli send '{{base}}/usuarios' -X POST \
-  -H 'Content-Type: application/json' -d '{"nombre":"Ana"}' \
-  -e entorno.json --var base=https://api.ejemplo.com
+# POST with a header, a body and variables from a JSON environment
+reqster-cli send '{{base}}/users' -X POST \
+  -H 'Content-Type: application/json' -d '{"name":"Ana"}' \
+  -e environment.json --var base=https://api.example.com
 
-# Ejecutar un comando cURL tal cual
-reqster-cli curl "curl -u ana:secreto https://api.ejemplo.com/me" -i
+# Run a cURL command as is
+reqster-cli curl "curl -u ana:secret https://api.example.com/me" -i
 
-# Ejecutar una colección (archivo JSON o nombre de una guardada).
-# -e acepta un archivo de entorno o el nombre de uno guardado en la app.
-reqster-cli run coleccion.json -e entorno.json --bail
-reqster-cli run "API de prueba" -e Local
+# Run a collection (a JSON file or the name of a saved one).
+# -e takes an environment file or the name of one saved in the app.
+reqster-cli run collection.json -e environment.json --bail
+reqster-cli run "Test API" -e Local
 
-# Tres vueltas con datos de un CSV, guardando cómo quedó el entorno
-reqster-cli run coleccion.json -e entorno.json -d datos.csv \
-  --export-environment entorno-final.json
-reqster-cli run coleccion.json -n 3 -q
+# Three iterations with data from a CSV, saving the final environment
+reqster-cli run collection.json -e environment.json -d data.csv \
+  --export-environment final-environment.json
+reqster-cli run collection.json -n 3 -q
 
-# Una petición con scripts propios
-reqster-cli send https://api.ejemplo.com/me \
-  --pre-script antes.js --test-script pruebas.js
+# A request with its own scripts
+reqster-cli send https://api.example.com/me \
+  --pre-script before.js --test-script tests.js
 
-# WebSocket: mandar mensajes y esperar 2 segundos las respuestas
-reqster-cli ws wss://eco.ejemplo.com/chat -H 'Authorization: Bearer xyz' \
-  -m 'hola' -m '{"tipo":"ping"}' -w 2
+# WebSocket: send messages and wait 2 seconds for replies
+reqster-cli ws wss://echo.example.com/chat -H 'Authorization: Bearer xyz' \
+  -m 'hello' -m '{"type":"ping"}' -w 2
 
-# WebSocket interactivo: cada línea que escribas se envía
+# Interactive WebSocket: every line you type is sent
 reqster-cli ws ws://localhost:8080/chat -i
 
-# gRPC: listar métodos por reflexión, ver un ejemplo de mensaje y llamar
+# gRPC: list methods by reflection, see a sample message and call one
 reqster-cli grpc localhost:50051
-reqster-cli grpc localhost:50051 demo.v1.Saludos/Saludar --describe
-reqster-cli grpc grpcs://api.ejemplo.com demo.v1.Saludos/Saludar \
-  -d '{"nombre":"Ana"}' -H 'authorization: Bearer xyz'
+reqster-cli grpc localhost:50051 demo.v1.Greeter/Greet --describe
+reqster-cli grpc grpcs://api.example.com demo.v1.Greeter/Greet \
+  -d '{"name":"Ana"}' -H 'authorization: Bearer xyz'
 
-# gRPC sin reflexión, con los .proto
-reqster-cli grpc localhost:50052 demo.v1.Saludos/Sumar \
-  --proto demo.proto -I protos/ -d '[{"valor":10},{"valor":32}]'
+# gRPC without reflection, with the .proto files
+reqster-cli grpc localhost:50052 demo.v1.Greeter/Sum \
+  --proto demo.proto -I protos/ -d '[{"value":10},{"value":32}]'
 
-# Eventos del servidor: escuchar 30 segundos o hasta 10 eventos
-reqster-cli sse https://api.ejemplo.com/eventos -w 30 -n 10
+# Server-sent events: listen for 30 seconds or up to 10 events
+reqster-cli sse https://api.example.com/events -w 30 -n 10
 
-# Código para repetir una petición en otro lenguaje
+# Code to repeat a request in another language
 # (curl, wget, httpie, powershell, fetch, axios, python, python-http-client,
-#  go, rust, java, kotlin, csharp, php, ruby o swift)
-reqster-cli code '{{base}}/usuarios' -X POST -d '{"nombre":"Ana"}' \
-  -l python -e entorno.json
+#  go, rust, java, kotlin, csharp, php, ruby or swift)
+reqster-cli code '{{base}}/users' -X POST -d '{"name":"Ana"}' \
+  -l python -e environment.json
 
-# Documentación de una colección guardada, en HTML o Markdown
-reqster-cli docs "API de prueba" -o api.html
-reqster-cli docs coleccion.json --markdown -o api.md
+# Documentation for a saved collection, in HTML or Markdown
+reqster-cli docs "Test API" -o api.html
+reqster-cli docs collection.json --markdown -o api.md
 
-# Cualquier comando a través de un proxy
-reqster-cli --proxy http://proxy.local:3128 grpc servidor:50051
+# Any command through a proxy
+reqster-cli --proxy http://proxy.local:3128 grpc server:50051
 ```
 
-Sale con código 0 si todo respondió bien, 1 si hubo un estado 4xx o 5xx (o
-un código gRPC distinto de OK, o falló alguna prueba) y 2 si hubo un error de red o de formato.
-`-k` desactiva la verificación de certificados en todos los comandos.
-Los certificados de cliente que se configuran en la app también se usan acá.
+It exits with code 0 if everything answered fine, 1 if there was a 4xx or
+5xx status (or a gRPC code other than OK, or a test failed) and 2 on a
+network or format error. `-k` turns off certificate verification in every
+command. Client certificates set up in the app are used here too.
 
-## Estructura
+## Layout
 
 ```
 crates/
-  reqster-core   modelo, variables, cliente HTTP, WebSocket, SSE, gRPC, scripts,
-                 generar código, formato de JSON, XML y HTML, búsqueda, importar y exportar,
-                 cURL, guardado y respaldos, espacios de trabajo y sincronización con Git
-  reqster-gpui   aplicación de escritorio (GPUI)
-  reqster-cli    herramienta de terminal
-packaging/linux   archivo .desktop e instalador con el ícono
-vendor/gpui-component   copia de la librería de componentes con dos cambios
-                        de cursor (ver CAMBIOS-REQSTER.md adentro)
+  reqster-core   model, variables, HTTP client, WebSocket, SSE, gRPC, scripts,
+                 code generation, JSON, XML and HTML formatting, search,
+                 import and export, cURL, saving and backups, workspaces,
+                 Git sync and translations (locales/es.txt)
+  reqster-gpui   desktop application (GPUI)
+  reqster-cli    terminal tool
+packaging/linux   .desktop file, installer and package builder
+vendor/gpui-component   copy of the component library with two cursor
+                        changes (see REQSTER-CHANGES.md inside)
 ```
 
-`cargo test -p reqster-core` corre las pruebas del núcleo.
+`cargo test -p reqster-core` runs the core tests.
 
-## Tipografía e íconos
+### Translations
 
-Los íconos de la interfaz son de [Lucide](https://lucide.dev) (licencia ISC).
-El ícono de la app usa la flecha de envío de Lucide sobre un fondo propio.
+The source text is English. Spanish lives in
+`crates/reqster-core/locales/es.txt`: each entry is the English line, the
+Spanish line and a blank line. Interface text goes through the `t!` macro
+(`t!("Save")`, or `t!("{n} requests", n = count)` with values). A test
+checks that every text has its translation.
 
-La app trae adentro la tipografía Inter (archivos en
-`crates/reqster-gpui/assets/fonts`), así se ve igual en cualquier sistema.
-Inter se distribuye con la licencia SIL Open Font License 1.1, incluida en
+## Typography and icons
+
+The interface icons are from [Lucide](https://lucide.dev) (ISC license).
+The app icon uses Lucide's send arrow over its own background.
+
+The app ships the Inter typeface (files in
+`crates/reqster-gpui/assets/fonts`), so it looks the same on any system.
+Inter is distributed under the SIL Open Font License 1.1, included in
 `crates/reqster-gpui/assets/fonts/OFL.txt`.
 
-## Pendiente
+## To do
 
-- `require` de bibliotecas dentro de los scripts.
+- `require` of libraries inside scripts.
 - Socket.IO.

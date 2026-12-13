@@ -1,5 +1,5 @@
-//! Buscador rápido (Ctrl+K): una ventana con un campo de texto y la lista de
-//! peticiones que coinciden. Flechas para moverse, Enter para abrir.
+//! Quick search (Ctrl+K): a window with a text field and the list of
+//! matching requests. Arrows to move, Enter to open.
 
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _, h_flex, input::{Input, InputState}, kbd::Kbd, v_flex,
@@ -8,22 +8,22 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::rc::Rc;
 
-use reqster_core::buscar::{self, Hit};
-use reqster_core::{Item, RequestKind};
+use reqster_core::search::{self, Hit};
+use reqster_core::{t, Item, RequestKind};
 
 use crate::app::*;
 use crate::palette;
 
 type Cx<'a> = Context<'a, Reqster>;
 
-/// Índice del buscador y los últimos resultados.
+/// Search index and the latest results.
 #[derive(Default)]
 pub struct PaletteCache {
-    index: Option<Rc<buscar::SearchIndex>>,
+    index: Option<Rc<search::SearchIndex>>,
     hits: Option<(String, Rc<Vec<Hit>>)>,
 }
 
-/// Cuántos resultados se muestran como máximo.
+/// Maximum number of results shown.
 const LIMIT: usize = 60;
 
 fn badge(h: &Hit) -> (&'static str, Hsla) {
@@ -36,9 +36,9 @@ fn badge(h: &Hit) -> (&'static str, Hsla) {
 }
 
 impl Reqster {
-    /// Resultados para el texto actual. El índice se arma una vez y los
-    /// resultados se guardan hasta que cambia el texto, así redibujar o mover
-    /// la selección no vuelve a buscar entre todas las peticiones.
+    /// Results for the current text. The index is built once and the results
+    /// are kept until the text changes, so redrawing or moving the selection
+    /// does not search all the requests again.
     pub fn palette_hits(&self, cx: &App) -> Rc<Vec<Hit>> {
         let q = self.palette_input.read(cx).value().to_string();
         let mut cache = self.palette_cache.borrow_mut();
@@ -47,14 +47,14 @@ impl Reqster {
                 return hits.clone();
             }
         }
-        let index = cache.index.get_or_insert_with(|| Rc::new(buscar::SearchIndex::new(&self.ws))).clone();
+        let index = cache.index.get_or_insert_with(|| Rc::new(search::SearchIndex::new(&self.ws))).clone();
         let hits = Rc::new(index.search(&q, LIMIT));
         cache.hits = Some((q, hits.clone()));
         hits
     }
 
-    /// Hay que llamarla cuando cambian las peticiones guardadas o el historial:
-    /// el buscador y el árbol lateral se vuelven a armar.
+    /// Has to be called when the saved requests or the history change: the
+    /// search and the side tree are rebuilt.
     pub fn forget_palette_index(&self) {
         *self.palette_cache.borrow_mut() = PaletteCache::default();
         *self.tree_cache.borrow_mut() = Default::default();
@@ -78,7 +78,7 @@ impl Reqster {
             d.w(px(640.))
                 .margin_top(px(90.))
                 .on_close(move |_, w, cx| {
-                    // Al cerrar con Esc, el teclado vuelve a la app.
+                    // When closing with Esc, the keyboard goes back to the app.
                     if let Some(this) = back.upgrade() {
                         let f = this.read(cx).focus.clone();
                         w.focus(&f, cx);
@@ -90,7 +90,7 @@ impl Reqster {
         });
     }
 
-    /// Mueve la selección y la deja a la vista.
+    /// Moves the selection and keeps it in view.
     pub fn move_palette(&mut self, step: isize, cx: &mut Cx) {
         let n = self.palette_hits(cx).len();
         if n == 0 {
@@ -110,7 +110,7 @@ impl Reqster {
         });
         window.close_dialog(cx);
         if let Some(r) = req {
-            // Que se vea en el árbol.
+            // Show it in the tree.
             self.reveal_in_tree(h.collection, h.request, cx);
             self.open_request(r, Some(h.collection), window, cx);
             self.url.update(cx, |s, cx| s.focus(window, cx));
@@ -140,18 +140,18 @@ impl Reqster {
         };
         if hits.is_empty() {
             let text = if self.ws.collections.iter().all(|c| c.items.is_empty()) {
-                "Todavía no hay peticiones guardadas en este espacio."
+                t!("There are no saved requests in this space yet.")
             } else {
-                "No hay peticiones que coincidan."
+                t!("No requests match.")
             };
             list = list.child(div().px_2().py_6().text_sm().text_center().text_color(theme.muted_foreground).child(text));
         } else if recent_count > 0 {
-            list = list.child(section("Usadas hace poco"));
+            list = list.child(section(t!("Recently used")));
         }
 
         for (i, h) in hits.iter().enumerate() {
             if empty_query && i == recent_count && recent_count > 0 {
-                list = list.child(section("Todas las peticiones"));
+                list = list.child(section(t!("All requests")));
             }
             let (label, color) = badge(h);
             let on = i == sel;
@@ -229,11 +229,11 @@ impl Reqster {
                     .border_color(theme.border)
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child(h_flex().gap_1().child(Kbd::label("↑")).child(Kbd::label("↓")).child("moverse"))
-                    .child(h_flex().gap_1().child(Kbd::label("Enter")).child("abrir"))
-                    .child(h_flex().gap_1().child(Kbd::label("Esc")).child("cerrar"))
+                    .child(h_flex().gap_1().child(Kbd::label("↑")).child(Kbd::label("↓")).child(t!("move")))
+                    .child(h_flex().gap_1().child(Kbd::label("Enter")).child(t!("open")))
+                    .child(h_flex().gap_1().child(Kbd::label("Esc")).child(t!("close")))
                     .child(div().flex_1())
-                    .child("Nombre, URL, método o carpeta"),
+                    .child(t!("Name, URL, method or folder")),
             )
     }
 }

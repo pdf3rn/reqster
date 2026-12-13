@@ -1,4 +1,4 @@
-//! Importar y exportar colecciones y entornos en el formato JSON de colecciones (v2.0 y v2.1).
+//! Imports and exports collections and environments in the collection JSON format (v2.0 and v2.1).
 
 use serde_json::{json, Map, Value};
 
@@ -8,19 +8,19 @@ use crate::model::*;
 pub enum ImportError {
     #[error("{0}")]
     Parse(String),
-    #[error("No parece una colección, un entorno ni una especificación OpenAPI")]
+    #[error("{}", crate::t!("This does not look like a collection, an environment or an OpenAPI spec"))]
     Unknown,
 }
 
-/// Lo que se encontró en un archivo importado.
+/// What was found in an imported file.
 #[derive(Debug)]
 pub enum Imported {
     Collection(Collection),
     Environment(Environment),
 }
 
-/// Detecta si el texto es una colección, un entorno o una especificación
-/// OpenAPI/Swagger (JSON o YAML) y lo convierte.
+/// Detects whether the text is a collection, an environment or an
+/// OpenAPI/Swagger spec (JSON or YAML) and converts it.
 pub fn import(text: &str) -> Result<Imported, ImportError> {
     let v: Value = crate::openapi::parse_text(text).map_err(ImportError::Parse)?;
     if crate::openapi::is_openapi(&v) {
@@ -75,8 +75,8 @@ pub fn environment_from_value(v: &Value) -> Environment {
     }
 }
 
-/// Lee los scripts de `event` (prerequest y test). `exec` puede venir como
-/// texto o como lista de líneas.
+/// Reads the `event` scripts (prerequest and test). `exec` can come as
+/// text or as a list of lines.
 fn scripts(v: Option<&Value>) -> Scripts {
     let mut out = Scripts::default();
     for ev in v.and_then(|x| x.as_array()).into_iter().flatten() {
@@ -174,7 +174,7 @@ fn item(v: &Value) -> Option<Item> {
             }
         }
     }
-    // params desactivados de la query
+    // disabled query params
     if let Some(Value::Object(u)) = r.get("url") {
         for q in kv_list(u.get("query")).into_iter().filter(|q| !q.enabled) {
             req.params.push(q);
@@ -186,7 +186,7 @@ fn item(v: &Value) -> Option<Item> {
     Some(Item::Request(req))
 }
 
-/// Respuesta guardada (`response` de un ítem).
+/// Saved response (an item's `response`).
 fn example(v: &Value) -> Option<Example> {
     let o = v.as_object()?;
     let status = o.get("code").and_then(|c| c.as_u64()).unwrap_or(0) as u16;
@@ -224,7 +224,7 @@ fn url(v: Option<&Value>) -> String {
             if let Some(raw) = o.get("raw").and_then(|r| r.as_str()) {
                 return raw.to_string();
             }
-            // reconstruir desde partes
+            // rebuild from parts
             let protocol = s(o.get("protocol"));
             let host = match o.get("host") {
                 Some(Value::Array(a)) => a.iter().map(|x| s(Some(x))).collect::<Vec<_>>().join("."),
@@ -251,7 +251,7 @@ fn url(v: Option<&Value>) -> String {
     }
 }
 
-/// Lee los valores de auth tanto en formato v2.1 (lista key/value) como v2.0 (objeto).
+/// Reads auth values both in v2.1 format (key/value list) and v2.0 (object).
 fn auth_field(o: &Map<String, Value>, kind: &str, field: &str) -> String {
     match o.get(kind) {
         Some(Value::Array(arr)) => arr
@@ -322,7 +322,7 @@ fn auth(v: Option<&Value>) -> Option<Auth> {
             service: auth_field(o, "awsv4", "service"),
             session_token: auth_field(o, "awsv4", "sessionToken"),
         },
-        // tipos aún no soportados (ntlm, hawk...): se dejan heredados
+        // types not supported yet (ntlm, hawk...): left as inherited
         _ => Auth::Inherit,
     })
 }
@@ -396,7 +396,7 @@ fn body(v: Option<&Value>) -> Body {
     b
 }
 
-// ---------------------------------------------------------------- exportar
+// ---------------------------------------------------------------- export
 
 fn kv_json(list: &[KeyValue]) -> Value {
     Value::Array(
@@ -502,8 +502,8 @@ fn body_json(b: &Body) -> Option<Value> {
     })
 }
 
-/// El formato de colección v2.1 solo describe peticiones HTTP;
-/// las de WebSocket y gRPC se dejan fuera al exportar.
+/// The v2.1 collection format only describes HTTP requests;
+/// WebSocket and gRPC ones are left out on export.
 fn items_json(items: &[Item]) -> Vec<Value> {
     items
         .iter()
@@ -530,7 +530,7 @@ fn item_json(it: &Item) -> Value {
         Item::Request(r) => {
             let (base, _) = crate::urlparts::split_query(&r.url);
             let mut url = json!({"raw": r.url});
-            // host/path aproximados para que otros clientes muestren bien la URL
+            // approximate host/path so other clients show the URL properly
             let no_scheme = base.split("://").nth(1).unwrap_or(&base);
             let mut segs = no_scheme.splitn(2, '/');
             url["host"] = json!(segs.next().unwrap_or("").split('.').collect::<Vec<_>>());
@@ -570,7 +570,7 @@ fn item_json(it: &Item) -> Value {
     }
 }
 
-/// Exporta en formato de colección v2.1.
+/// Exports in collection format v2.1.
 pub fn export_collection(c: &Collection) -> String {
     let mut v = json!({
         "info": {
@@ -594,7 +594,7 @@ pub fn export_collection(c: &Collection) -> String {
     serde_json::to_string_pretty(&v).expect("json")
 }
 
-/// Exporta un entorno en formato JSON.
+/// Exports an environment in JSON format.
 pub fn export_environment(e: &Environment) -> String {
     let v = json!({
         "id": e.id.to_string(),
@@ -630,7 +630,7 @@ mod tests {
     #[test]
     fn path_variables_roundtrip() {
         let src = r#"{"info": {"name": "P"}, "item": [{"name": "Uno", "request": {"method": "GET",
-            "url": {"raw": "{{base}}/users/:id", "variable": [{"key": "id", "value": "7", "description": "Usuario"}]}}}]}"#;
+            "url": {"raw": "{{base}}/users/:id", "variable": [{"key": "id", "value": "7", "description": "User"}]}}}]}"#;
         let Imported::Collection(c) = import(src).unwrap() else { panic!() };
         let r = c.requests()[0].1.clone();
         assert_eq!(r.path_vars.len(), 1);
@@ -638,7 +638,7 @@ mod tests {
         assert_eq!(r.url_with_path_vars(), "{{base}}/users/7");
         let Imported::Collection(again) = import(&export_collection(&c)).unwrap() else { panic!() };
         assert_eq!(again.requests()[0].1.path_vars[0].value, "7");
-        assert_eq!(again.requests()[0].1.path_vars[0].description, "Usuario");
+        assert_eq!(again.requests()[0].1.path_vars[0].description, "User");
     }
 
     #[test]
@@ -711,7 +711,7 @@ mod realtime_export_tests {
 
     #[test]
     fn export_leaves_out_websocket_and_grpc() {
-        let mut c = Collection::new("prueba");
+        let mut c = Collection::new("test");
         let mut http = Request::default();
         http.name = "uno".into();
         let mut ws = Request::default();
@@ -727,12 +727,12 @@ mod realtime_export_tests {
     fn examples_roundtrip() {
         let src = r#"{"info":{"name":"C","schema":"collection/v2.1.0/collection.json"},
           "item":[{"name":"Uno","request":{"method":"GET","url":"https://x.com/a"},
-            "response":[{"name":"Bien","code":200,"status":"OK","header":[{"key":"Content-Type","value":"application/json"}],"body":"{\"ok\":true}"},
+            "response":[{"name":"Good","code":200,"status":"OK","header":[{"key":"Content-Type","value":"application/json"}],"body":"{\"ok\":true}"},
                         {"code":404,"body":""}]}]}"#;
         let Imported::Collection(c) = import(src).unwrap() else { panic!() };
         let r = c.requests()[0].1;
         assert_eq!(r.examples.len(), 2);
-        assert_eq!(r.examples[0].name, "Bien");
+        assert_eq!(r.examples[0].name, "Good");
         assert_eq!(r.examples[0].content_type(), "application/json");
         assert_eq!(r.examples[1].name, "404 Not Found");
         let Imported::Collection(again) = import(&export_collection(&c)).unwrap() else { panic!() };
