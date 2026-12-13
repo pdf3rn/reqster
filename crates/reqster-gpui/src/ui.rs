@@ -50,7 +50,7 @@ pub(crate) fn seg_control(
     let theme = cx.theme();
     let (bar, active_bg, active_fg, idle_fg, fg) =
         (theme.tab_bar_segmented, theme.background, theme.tab_active_foreground, theme.muted_foreground, theme.foreground);
-    let mut row = h_flex().w_full().p(px(2.)).gap(px(2.)).rounded(px(7.)).bg(bar);
+    let mut row = h_flex().w_full().p(px(2.)).gap(px(2.)).rounded(px(5.)).bg(bar);
     for (ix, (icon, label)) in items.iter().enumerate() {
         let on = ix == selected;
         row = row.child(
@@ -87,7 +87,7 @@ pub(crate) fn seg_text(
     let theme = cx.theme();
     let (bar, active_bg, active_fg, idle_fg, fg) =
         (theme.tab_bar_segmented, theme.background, theme.tab_active_foreground, theme.muted_foreground, theme.foreground);
-    let mut row = h_flex().flex_none().p(px(2.)).gap(px(2.)).rounded(px(7.)).bg(bar);
+    let mut row = h_flex().flex_none().p(px(2.)).gap(px(2.)).rounded(px(5.)).bg(bar);
     for (ix, label) in labels.iter().enumerate() {
         let on = ix == selected;
         row = row.child(
@@ -509,7 +509,7 @@ impl Reqster {
         let envs: Vec<(Uuid, String)> = self.ws.environments.iter().map(|e| (e.id, e.name.clone())).collect();
         let active_env = self.ws.active_environment;
         h_flex()
-            .h(px(52.))
+            .h(px(44.))
             .pl_4()
             .pr_3()
             .gap_1()
@@ -517,7 +517,7 @@ impl Reqster {
                 h_flex()
                     .gap_2p5()
                     .child(
-                        img(app_logo()).size(px(28.)).flex_none(),
+                        img(app_logo()).size(px(24.)).flex_none(),
                     )
                     .child(div().font_weight(FontWeight::SEMIBOLD).text_base().child("Reqster")),
             )
@@ -552,7 +552,7 @@ impl Reqster {
                     .h(px(30.))
                     .px_2p5()
                     .gap_2()
-                    .rounded(px(8.))
+                    .rounded(px(6.))
                     .border_1()
                     .border_color(cx.theme().border)
                     .bg(cx.theme().secondary)
@@ -913,14 +913,13 @@ impl Reqster {
     fn render_workspace(&mut self, window: &mut Window, cx: &mut Cx) -> impl IntoElement {
         let theme = cx.theme();
         let (card_bg, border) = (theme.background, theme.border);
-        div().size_full().pr_2().pb_2().child(
+        div().size_full().pr_1().pb_1().child(
         v_flex()
             .size_full()
-            .rounded(px(12.))
+            .rounded(px(6.))
             .border_1()
             .border_color(border)
             .bg(card_bg)
-            .shadow_sm()
             .overflow_hidden()
             .child(self.render_tabstrip(cx))
             .child(self.render_request_line(window, cx))
@@ -970,13 +969,13 @@ impl Reqster {
             strip = strip.child(
                 h_flex()
                     .id(SharedString::from(format!("tab-{}", t.uid)))
-                    .h(px(30.))
+                    .h(px(28.))
                     .pl_2p5()
                     .pr_1()
                     .gap_2()
                     .flex_shrink_0()
                     .max_w(px(240.))
-                    .rounded(px(7.))
+                    .rounded(px(5.))
                     .cursor_pointer()
                     .when(selected, |d| d.bg(theme.secondary).font_weight(FontWeight::MEDIUM))
                     .when(!selected, |d| d.text_color(theme.muted_foreground).hover(|s| s.bg(theme.list_hover)))
@@ -1040,7 +1039,7 @@ impl Reqster {
             ),
         );
         h_flex()
-            .h(px(44.))
+            .h(px(34.))
             .border_b_1()
             .border_color(border)
             .child(strip)
@@ -1127,14 +1126,14 @@ impl Reqster {
                 crate::ui::btn("cancel")
                     .label(t!("Cancel"))
                     .danger()
-                    .min_w(px(112.)).h(px(38.)).flex_none()
+                    .min_w(px(112.)).h(px(34.)).flex_none()
                     .on_click(cx.listener(|this, _, _, cx| this.cancel(cx)))
             } else {
                 crate::ui::btn("send")
                     .icon(Lucide::SendHorizontal)
                     .label(t!("Send"))
                     .primary()
-                    .min_w(px(112.)).h(px(38.)).flex_none()
+                    .min_w(px(112.)).h(px(34.)).flex_none()
                     .tooltip(t!("Send (Ctrl+Enter)"))
                     .on_click(cx.listener(|this, _, w, cx| this.send(w, cx)))
             }
@@ -1144,14 +1143,14 @@ impl Reqster {
                     .icon(Lucide::Unplug)
                     .label(if ws_connecting { t!("Cancel") } else { t!("Disconnect") })
                     .danger()
-                    .min_w(px(112.)).h(px(38.)).flex_none()
+                    .min_w(px(112.)).h(px(34.)).flex_none()
                     .on_click(cx.listener(|this, _, _, cx| this.ws_disconnect(cx)))
             } else {
                 crate::ui::btn("ws-open")
                     .icon(Lucide::Plug)
                     .label(t!("Connect"))
                     .primary()
-                    .min_w(px(112.)).h(px(38.)).flex_none()
+                    .min_w(px(112.)).h(px(34.)).flex_none()
                     .tooltip(t!("Connect (Ctrl+Enter)"))
                     .on_click(cx.listener(|this, _, w, cx| this.ws_connect(w, cx)))
             }
@@ -1161,14 +1160,14 @@ impl Reqster {
                     .icon(IconName::CircleX)
                     .label(if ws_connecting { t!("Cancel") } else { t!("Stop") })
                     .danger()
-                    .min_w(px(112.)).h(px(38.)).flex_none()
+                    .min_w(px(112.)).h(px(34.)).flex_none()
                     .on_click(cx.listener(|this, _, _, cx| this.ws_disconnect(cx)))
             } else {
                 crate::ui::btn("sse-open")
                     .icon(Lucide::Radio)
                     .label(t!("Listen"))
                     .primary()
-                    .min_w(px(112.)).h(px(38.)).flex_none()
+                    .min_w(px(112.)).h(px(34.)).flex_none()
                     .tooltip(t!("Listen for events (Ctrl+Enter)"))
                     .on_click(cx.listener(|this, _, w, cx| this.sse_connect(w, cx)))
             }
@@ -1177,14 +1176,14 @@ impl Reqster {
                 crate::ui::btn("cancel")
                     .label(t!("Cancel"))
                     .danger()
-                    .min_w(px(112.)).h(px(38.)).flex_none()
+                    .min_w(px(112.)).h(px(34.)).flex_none()
                     .on_click(cx.listener(|this, _, _, cx| this.cancel(cx)))
             } else {
                 crate::ui::btn("invoke")
                     .icon(IconName::Play)
                     .label(t!("Invoke"))
                     .primary()
-                    .min_w(px(112.)).h(px(38.)).flex_none()
+                    .min_w(px(112.)).h(px(34.)).flex_none()
                     .tooltip(t!("Invoke (Ctrl+Enter)"))
                     .on_click(cx.listener(|this, _, w, cx| this.send(w, cx)))
             }
@@ -1244,9 +1243,9 @@ impl Reqster {
 
         let divider = || div().flex_shrink_0().w(px(1.)).h(px(20.)).bg(theme.border);
         v_flex()
-            .px_4()
-            .pt_4()
-            .pb_2()
+            .px_3()
+            .pt_2p5()
+            .pb_1()
             .gap_1()
             .child(
                 h_flex()
@@ -1254,10 +1253,10 @@ impl Reqster {
                     .child(
                         h_flex()
                             .flex_1()
-                            .h(px(38.))
+                            .h(px(34.))
                             .px_1()
                             .gap_1()
-                            .rounded(px(9.))
+                            .rounded(px(6.))
                             .border_1()
                             .border_color(theme.input)
                             .bg(theme.muted.opacity(0.5))
@@ -1273,7 +1272,7 @@ impl Reqster {
                                 .icon(Lucide::CodeXml)
                                 .label(t!("Code"))
                                 .outline()
-                                .h(px(38.))
+                                .h(px(34.))
                                 .tooltip(t!("Generate code for your language (Ctrl+Shift+C)"))
                                 .on_click(cx.listener(|this, _, w, cx| this.open_code_dialog(w, cx))),
                         )
@@ -1283,7 +1282,7 @@ impl Reqster {
                             .icon(Lucide::Save)
                             .label(t!("Save"))
                             .outline()
-                            .h(px(38.))
+                            .h(px(34.))
                             .tooltip(if in_coll { t!("Save (Ctrl+S)") } else { t!("Save to a collection") })
                             .on_click(cx.listener(|this, _, w, cx| {
                                 if !this.save_in_place(w, cx) {
@@ -1392,7 +1391,7 @@ impl Reqster {
         };
         v_flex()
             .size_full()
-            .px_4()
+            .px_3()
             .child(
                 TabBar::new("req-tabs")
                     .underline()
@@ -1469,7 +1468,7 @@ impl Reqster {
                 div()
                     .flex_1()
                     .min_h_0()
-                    .rounded(px(8.))
+                    .rounded(px(6.))
                     .border_1()
                     .border_color(theme.border)
                     .overflow_hidden()
@@ -1837,8 +1836,8 @@ pub(crate) fn response_shell(beside: bool, cx: &App) -> Div {
         .when(beside, |d| d.border_l_1())
         .when(!beside, |d| d.border_t_1())
         .border_color(border)
-        .px_4()
-        .pt_3()
+        .px_3()
+        .pt_2()
 }
 
 impl Reqster {
@@ -1950,7 +1949,7 @@ impl Reqster {
             let mut box_ = v_flex()
                 .p_2()
                 .gap_0p5()
-                .rounded(px(8.))
+                .rounded(px(6.))
                 .bg(theme.muted.opacity(0.6))
                 .font_family("monospace")
                 .text_xs();
@@ -2183,7 +2182,7 @@ impl Reqster {
                                         .flex_1()
                                         .min_w_0()
                                         .h(px(380.))
-                                        .rounded(px(8.))
+                                        .rounded(px(6.))
                                         .border_1()
                                         .border_color(theme.border)
                                         .overflow_hidden()
@@ -2564,7 +2563,7 @@ impl Reqster {
             let box_ = |e: &Entity<gpui_kit::component::input::EditorState>, cx: &App| {
                 div()
                     .h(px(170.))
-                    .rounded(px(8.))
+                    .rounded(px(6.))
                     .border_1()
                     .border_color(cx.theme().border)
                     .overflow_hidden()

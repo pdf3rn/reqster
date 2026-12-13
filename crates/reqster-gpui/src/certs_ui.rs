@@ -237,7 +237,7 @@ impl Reqster {
         let form = v_flex()
             .gap_3()
             .p_3()
-            .rounded(px(8.))
+            .rounded(px(6.))
             .bg(theme.muted.opacity(0.4))
             .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(t!("Add certificate")))
             .child(v_flex().gap_1().child(field_label(t!("Domain"), cx)).child(Input::new(&f.host).small()))

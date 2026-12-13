@@ -224,7 +224,7 @@ impl Reqster {
             .w(px(380.))
             .p_1()
             .gap_0p5()
-            .rounded(px(8.))
+            .rounded(px(6.))
             .border_1()
             .border_color(theme.border)
             .bg(theme.popover)

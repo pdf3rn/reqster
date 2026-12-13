@@ -46,7 +46,7 @@ impl Render for DragTreeItem {
             .h(px(28.))
             .px_3()
             .max_w(px(280.))
-            .rounded(px(7.))
+            .rounded(px(5.))
             .bg(theme.popover)
             .border_1()
             .border_color(theme.border)

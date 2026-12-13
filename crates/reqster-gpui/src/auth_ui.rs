@@ -603,7 +603,7 @@ impl Reqster {
         let token_box = v_flex()
             .gap_3()
             .p_3()
-            .rounded(px(8.))
+            .rounded(px(6.))
             .border_1()
             .border_color(cx.theme().border)
             .child(

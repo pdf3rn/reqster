@@ -77,7 +77,7 @@ impl Reqster {
                         .child(
                             div()
                                 .h(px(220.))
-                                .rounded(px(8.))
+                                .rounded(px(6.))
                                 .border_1()
                                 .border_color(theme.border)
                                 .overflow_hidden()

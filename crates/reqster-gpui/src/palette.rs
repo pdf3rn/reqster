@@ -71,8 +71,8 @@ pub fn set_mode(dark: bool, window: Option<&mut Window>, cx: &mut App) {
     Theme::change(mode, window, cx);
     Theme::update(cx, |theme| {
         theme.font_family = "Inter".into();
-        theme.radius = px(7.);
-        theme.radius_lg = px(12.);
+        theme.radius = px(5.);
+        theme.radius_lg = px(8.);
         let c = &mut theme.colors;
         let h = |v: u32| -> Hsla { rgb(v).into() };
         let white = h(0xffffff);
@@ -80,8 +80,8 @@ pub fn set_mode(dark: bool, window: Option<&mut Window>, cx: &mut App) {
             // Canvas, card and borders.
             c.background = h(0x16171b);
             c.foreground = h(0xededf0);
-            c.border = h(0x27292f);
-            c.input = h(0x2f3138);
+            c.border = h(0x212329);
+            c.input = h(0x282a30);
             c.sidebar = h(0x0e0f12);
             c.sidebar_border = h(0x0e0f12);
             c.title_bar = h(0x0e0f12);
@@ -105,8 +105,8 @@ pub fn set_mode(dark: bool, window: Option<&mut Window>, cx: &mut App) {
         } else {
             c.background = h(0xffffff);
             c.foreground = h(0x17181c);
-            c.border = h(0xe6e7eb);
-            c.input = h(0xdcdde3);
+            c.border = h(0xedeef1);
+            c.input = h(0xe3e4e8);
             c.sidebar = h(0xf3f4f6);
             c.sidebar_border = h(0xf3f4f6);
             c.title_bar = h(0xf3f4f6);

@@ -270,7 +270,7 @@ impl Reqster {
         };
         v_flex()
             .size_full()
-            .px_4()
+            .px_3()
             .child(tabs_shell(
                 "ws-req-tabs",
                 section,
@@ -551,7 +551,7 @@ impl Reqster {
         };
         v_flex()
             .size_full()
-            .px_4()
+            .px_3()
             .child(tabs_shell(
                 "grpc-req-tabs",
                 section,
