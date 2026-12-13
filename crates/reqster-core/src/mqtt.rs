@@ -238,7 +238,7 @@ fn payload_text(p: &[u8]) -> String {
             let t = s.trim_start();
             if t.starts_with('{') || t.starts_with('[') {
                 if let Ok(v) = serde_json::from_str::<serde_json::Value>(s) {
-                    return serde_json::to_string_pretty(&v).unwrap_or_else(|_| s.to_string());
+                    return crate::socketio::json_text(&v);
                 }
             }
             s.to_string()

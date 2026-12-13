@@ -2987,3 +2987,10 @@ Indicá dónde publicar los mensajes con --publish <tema>.
 
 skipped (live connection)
 omitida (conexión en vivo)
+
+# Script results
+in {scope}
+en {scope}
+
+Console
+Consola

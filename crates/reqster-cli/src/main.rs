@@ -401,7 +401,7 @@ async fn run_ws(req: Request, scope: VarScope, settings: &Settings, wait: u64, i
     let (url, task) = match req.kind {
         RequestKind::SocketIo => {
             let target = socketio::prepare(&req, None, &scope, settings)?;
-            (target.ws.url.clone(), tokio::spawn(socketio::run(target, cmd_rx, ev_tx)))
+            (scope.resolve(req.url.trim()), tokio::spawn(socketio::run(target, cmd_rx, ev_tx)))
         }
         RequestKind::Mqtt => {
             let target = mqtt::prepare(&req, None, &scope, settings)?;

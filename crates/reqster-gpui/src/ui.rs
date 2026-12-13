@@ -1816,7 +1816,7 @@ impl Reqster {
                     }))
                     .child(itab(Lucide::Braces, body_tab))
                     .child(itab(Lucide::FlaskConical, if has_tests { t!("Tests ({passed}/{total})", passed = t_pass, total = t_pass + t_fail) } else { t!("Tests").into() }))
-                    .child(itab(Lucide::List, format!("Encabezados ({n_headers})")))
+                    .child(itab(Lucide::List, t!("Headers ({n})", n = n_headers)))
                     .child(itab(Lucide::Cookie, format!("Cookies ({n_cookies})")))
                     .child(itab(Lucide::FileOutput, t!("Sent request"))),
             )
@@ -1936,7 +1936,7 @@ impl Reqster {
                         .items_center()
                         .child(Icon::new(Lucide::Variable).small().text_color(palette::accent()))
                         .child(div().font_weight(FontWeight::SEMIBOLD).child(c.key.clone()))
-                        .child(div().text_xs().text_color(muted).child(format!("en {}", c.scope.label())))
+                        .child(div().text_xs().text_color(muted).child(t!("in {scope}", scope = c.scope.label())))
                         .child(div().flex_1().min_w_0().truncate().text_color(muted).child(v)),
                 );
             }
@@ -1946,7 +1946,7 @@ impl Reqster {
         }
         let logs: Vec<_> = ex.logs().cloned().collect();
         if !logs.is_empty() {
-            col = col.child(section("CONSOLA"));
+            col = col.child(section(t!("Console")));
             let mut box_ = v_flex()
                 .p_2()
                 .gap_0p5()

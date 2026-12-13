@@ -125,9 +125,19 @@ fn pretty_args(args: &[Value]) -> String {
         [] => String::new(),
         [one] => match one {
             Value::String(s) => s.clone(),
-            v => serde_json::to_string_pretty(v).unwrap_or_default(),
+            v => json_text(v),
         },
-        many => serde_json::to_string_pretty(many).unwrap_or_default(),
+        many => json_text(&Value::Array(many.to_vec())),
+    }
+}
+
+/// Short JSON stays on one line; longer JSON is indented.
+pub(crate) fn json_text(v: &Value) -> String {
+    let flat = serde_json::to_string(v).unwrap_or_default();
+    if flat.chars().count() <= 100 {
+        flat
+    } else {
+        serde_json::to_string_pretty(v).unwrap_or(flat)
     }
 }
 
@@ -144,6 +154,16 @@ pub async fn run(target: SioTarget, mut cmds: UnboundedReceiver<WsCommand>, even
     let mut next_ack: u64 = 0;
     let mut pending: HashMap<u64, String> = HashMap::new();
     let mut closing = false;
+    // Some servers emit from their connect handler before confirming the
+    // join; those events are shown right after the join.
+    let mut early: Vec<WsMessage> = Vec::new();
+    let deliver = |early: &mut Vec<WsMessage>, joined: bool, m: WsMessage| {
+        if joined {
+            let _ = events.send(WsEvent::Message(m));
+        } else {
+            early.push(m);
+        }
+    };
 
     loop {
         tokio::select! {
@@ -196,6 +216,9 @@ pub async fn run(target: SioTarget, mut cmds: UnboundedReceiver<WsCommand>, even
                                             "connect",
                                             crate::t!("Joined {ns} (session {sid})", ns = ns, sid = sid),
                                         )));
+                                        for m in early.drain(..) {
+                                            let _ = events.send(WsEvent::Message(m));
+                                        }
                                     }
                                     1 => {
                                         let _ = events.send(WsEvent::Closed { code: None, reason: crate::t!("the server closed the namespace").into(), by_server: true });
@@ -213,7 +236,7 @@ pub async fn run(target: SioTarget, mut cmds: UnboundedReceiver<WsCommand>, even
                                         } else {
                                             pretty_args(args.get(1..).unwrap_or(&[]))
                                         };
-                                        let _ = events.send(WsEvent::Message(WsMessage::labeled(WsDir::Received, name, body)));
+                                        deliver(&mut early, joined, WsMessage::labeled(WsDir::Received, name, body));
                                     }
                                     3 | 6 => {
                                         let args = match p.data {
@@ -225,7 +248,7 @@ pub async fn run(target: SioTarget, mut cmds: UnboundedReceiver<WsCommand>, even
                                             .and_then(|id| pending.remove(&id))
                                             .map(|n| crate::t!("ack {name}", name = n))
                                             .unwrap_or_else(|| "ack".to_string());
-                                        let _ = events.send(WsEvent::Message(WsMessage::labeled(WsDir::Received, label, pretty_args(&args))));
+                                        deliver(&mut early, joined, WsMessage::labeled(WsDir::Received, label, pretty_args(&args)));
                                     }
                                     4 => {
                                         let msg = p
@@ -375,7 +398,7 @@ mod tests {
             }
             let labels: Vec<&str> = got.iter().map(|g| g.1.as_str()).collect();
             assert_eq!(labels, vec!["connect", "hello", "ack hello", "news"], "{got:?}");
-            assert!(got[2].2.contains("\"x\": 2"));
+            assert!(got[2].2.contains("\"x\":2"));
         });
     }
 }
