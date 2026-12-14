@@ -18,36 +18,36 @@ fn pick(dark: u32, light: u32) -> Hsla {
 }
 
 pub fn green() -> Hsla {
-    pick(0x4ade80, 0x15803d)
+    pick(0x57e389, 0x26a269)
 }
 pub fn amber() -> Hsla {
-    pick(0xfbbf24, 0xb45309)
+    pick(0xf8e45c, 0x9c6e03)
 }
 pub fn blue() -> Hsla {
-    pick(0x60a5fa, 0x1d4ed8)
+    pick(0x62a0ea, 0x1c71d8)
 }
 pub fn purple() -> Hsla {
-    pick(0xc084fc, 0x7e22ce)
+    pick(0xc061cb, 0x813d9c)
 }
 pub fn red() -> Hsla {
-    pick(0xf87171, 0xb91c1c)
+    pick(0xf66151, 0xc01c28)
 }
 pub fn teal() -> Hsla {
-    pick(0x2dd4bf, 0x0f766e)
+    pick(0x5bc8af, 0x1f7a6a)
 }
 pub fn pink() -> Hsla {
-    pick(0xf472b6, 0xbe185d)
+    pick(0xf08cc0, 0xb33b78)
 }
 pub fn cyan() -> Hsla {
-    pick(0x22d3ee, 0x0e7490)
+    pick(0x56c3d6, 0x1a7a8a)
 }
 pub fn violet() -> Hsla {
-    pick(0xa78bfa, 0x6d28d9)
+    pick(0xdc8add, 0x613583)
 }
 
 /// Reqster accent color: main button, focus, selection and active tab.
 pub fn accent() -> Hsla {
-    pick(0x6366f1, 0x4f46e5)
+    pick(0x78aeed, 0x1c71d8)
 }
 
 /// Registers the Inter typeface bundled with the program, so the app looks
@@ -78,30 +78,30 @@ pub fn set_mode(dark: bool, window: Option<&mut Window>, cx: &mut App) {
         let white = h(0xffffff);
         if dark {
             // Canvas, card and borders.
-            c.background = h(0x16171b);
+            c.background = h(0x151616);
             c.foreground = h(0xededf0);
-            c.border = h(0x212329);
-            c.input = h(0x282a30);
-            c.sidebar = h(0x0e0f12);
-            c.sidebar_border = h(0x0e0f12);
-            c.title_bar = h(0x0e0f12);
-            c.title_bar_border = h(0x0e0f12);
-            c.tab_bar = h(0x16171b);
-            c.tab_bar_segmented = h(0x1b1c21);
-            c.tab_active = h(0x2a2c33);
-            c.list = h(0x16171b);
-            c.list_hover = h(0x1c1d22);
-            c.list_active = h(0x23252b);
-            c.list_active_border = h(0x23252b);
-            c.popover = h(0x1a1b20);
-            c.muted = h(0x1e2025);
+            c.border = h(0x222424);
+            c.input = h(0x2a2c2c);
+            c.sidebar = h(0x0c0d0d);
+            c.sidebar_border = h(0x0c0d0d);
+            c.title_bar = h(0x0c0d0d);
+            c.title_bar_border = h(0x0c0d0d);
+            c.tab_bar = h(0x151616);
+            c.tab_bar_segmented = h(0x1a1c1c);
+            c.tab_active = h(0x2c2f2f);
+            c.list = h(0x151616);
+            c.list_hover = h(0x1c1e1e);
+            c.list_active = h(0x232626);
+            c.list_active_border = h(0x232626);
+            c.popover = h(0x191b1b);
+            c.muted = h(0x1d1f1f);
             c.muted_foreground = h(0x9a9da7);
-            c.secondary = h(0x24262c);
-            c.secondary_hover = h(0x2c2e35);
-            c.secondary_active = h(0x33363e);
-            c.primary = h(0x5b5ef0);
-            c.primary_hover = h(0x6b6ef5);
-            c.primary_active = h(0x4f52dc);
+            c.secondary = h(0x242626);
+            c.secondary_hover = h(0x2c2f2f);
+            c.secondary_active = h(0x333636);
+            c.primary = h(0x3584e4);
+            c.primary_hover = h(0x4a90e8);
+            c.primary_active = h(0x1c71d8);
         } else {
             c.background = h(0xffffff);
             c.foreground = h(0x17181c);
@@ -124,9 +124,9 @@ pub fn set_mode(dark: bool, window: Option<&mut Window>, cx: &mut App) {
             c.secondary = h(0xeef0f3);
             c.secondary_hover = h(0xe4e6ea);
             c.secondary_active = h(0xd9dbe1);
-            c.primary = h(0x4f46e5);
-            c.primary_hover = h(0x4338ca);
-            c.primary_active = h(0x3730a3);
+            c.primary = h(0x3584e4);
+            c.primary_hover = h(0x1c71d8);
+            c.primary_active = h(0x1a5fb4);
         }
         c.primary_foreground = white;
         c.button_primary = c.primary;
