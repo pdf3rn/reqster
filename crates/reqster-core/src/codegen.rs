@@ -203,7 +203,7 @@ fn flatten(req: &Request, auth: &Auth, scope: &VarScope) -> Flat {
             if !has(&headers, "content-type") {
                 headers.push(("Content-Type".into(), b.raw_lang.content_type().into()));
             }
-            Payload::Text(scope.resolve(&b.raw))
+            Payload::Text(scope.resolve(&b.raw_to_send()))
         }
         BodyMode::GraphQl => {
             let vars: serde_json::Value =

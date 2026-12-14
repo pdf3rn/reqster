@@ -60,7 +60,7 @@ pub fn to_curl(req: &Request, auth: &Auth, scope: &VarScope) -> String {
             if !has_ct {
                 parts.push(format!("-H {}", quote(&format!("Content-Type: {}", b.raw_lang.content_type()))));
             }
-            parts.push(format!("--data-raw {}", quote(&scope.resolve(&b.raw))));
+            parts.push(format!("--data-raw {}", quote(&scope.resolve(&b.raw_to_send()))));
         }
         BodyMode::UrlEncoded => {
             for kv in b.urlencoded.iter().filter(|k| k.enabled && !k.key.is_empty()) {
@@ -352,5 +352,15 @@ mod tests {
         assert!(back.headers.iter().any(|h| h.value == "it's"));
         assert!(back.headers.iter().any(|h| h.value == "Bearer t"));
         assert_eq!(back.body.raw, r.body.raw);
+    }
+
+    #[test]
+    fn json_comments_stay_out_of_the_command() {
+        let mut r = Request::new(Method::Post, "https://h.io/a");
+        r.body.mode = BodyMode::Raw;
+        r.body.raw = "{\n  // note\n  \"k\": \"v\" /* x */\n}".into();
+        let cmd = to_curl(&r, &Auth::None, &VarScope::new());
+        let back = from_curl(&cmd).unwrap();
+        assert_eq!(back.body.raw, "{\n  \"k\": \"v\"\n}");
     }
 }

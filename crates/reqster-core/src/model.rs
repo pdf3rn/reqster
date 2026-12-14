@@ -462,6 +462,17 @@ pub struct Body {
     pub graphql_variables: String,
 }
 
+impl Body {
+    /// The raw text as it is sent: a JSON body loses its comments.
+    pub fn raw_to_send(&self) -> std::borrow::Cow<'_, str> {
+        if self.raw_lang == RawLang::Json {
+            std::borrow::Cow::Owned(crate::formatting::strip_json_comments(&self.raw))
+        } else {
+            std::borrow::Cow::Borrowed(&self.raw)
+        }
+    }
+}
+
 /// Request type: classic HTTP, WebSocket, gRPC, server-sent events (SSE),
 /// Socket.IO or MQTT.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -749,6 +760,7 @@ impl Request {
     /// Names of the `{{...}}` variables the request uses, in the order they
     /// appear (without repeats and without dynamic ones like `$guid`).
     pub fn variable_names(&self) -> Vec<String> {
+        let raw = self.body.raw_to_send();
         let mut texts: Vec<&str> = vec![&self.url];
         for kv in self.params.iter().chain(&self.headers).chain(&self.body.urlencoded).filter(|k| k.enabled) {
             texts.push(&kv.key);
@@ -759,7 +771,7 @@ impl Request {
             texts.push(&f.value);
         }
         match self.body.mode {
-            BodyMode::Raw => texts.push(&self.body.raw),
+            BodyMode::Raw => texts.push(&raw),
             BodyMode::GraphQl => {
                 texts.push(&self.body.graphql_query);
                 texts.push(&self.body.graphql_variables);

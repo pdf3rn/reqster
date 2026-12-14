@@ -14,8 +14,107 @@ pub fn pretty_json(src: &str) -> Result<String, String> {
     Ok(reindent(src))
 }
 
+/// JSON without its `//` and `/* */` comments, as it is sent. Text inside
+/// strings is left alone, and a line that only had a comment goes away.
+pub fn strip_json_comments(src: &str) -> String {
+    scan_comments(src, false)
+}
+
+/// The same text with each comment turned into spaces, so a JSON error
+/// still points at the right line and column.
+fn blank_json_comments(src: &str) -> String {
+    scan_comments(src, true)
+}
+
+fn scan_comments(src: &str, blank: bool) -> String {
+    if !src.contains("//") && !src.contains("/*") {
+        return src.to_string();
+    }
+    // When a comment ends its line, the line keeps no trailing spaces, and a
+    // line that is left empty is dropped with its line break.
+    fn tidy(out: &mut String, chars: &mut std::iter::Peekable<std::str::Chars>) {
+        let mut look = chars.clone();
+        while look.peek().is_some_and(|c| matches!(c, ' ' | '\t' | '\r')) {
+            look.next();
+        }
+        if !matches!(look.peek(), None | Some('\n')) {
+            return;
+        }
+        *chars = look;
+        while out.ends_with([' ', '\t', '\r']) {
+            out.pop();
+        }
+        let start = out.rfind('\n').map_or(0, |i| i + 1);
+        if out[start..].is_empty() && chars.peek() == Some(&'\n') {
+            chars.next();
+        }
+    }
+    let mut out = String::with_capacity(src.len());
+    let mut chars = src.chars().peekable();
+    let mut in_str = false;
+    let mut escaped = false;
+    while let Some(c) = chars.next() {
+        if in_str {
+            out.push(c);
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match c {
+            '"' => {
+                in_str = true;
+                out.push(c);
+            }
+            '/' if chars.peek() == Some(&'/') => {
+                while let Some(&d) = chars.peek() {
+                    if d == '\n' {
+                        break;
+                    }
+                    chars.next();
+                    if blank {
+                        out.push(' ');
+                    }
+                }
+                if blank {
+                    out.push(' ');
+                } else {
+                    tidy(&mut out, &mut chars);
+                }
+            }
+            '/' if chars.peek() == Some(&'*') => {
+                chars.next();
+                if blank {
+                    out.push_str("  ");
+                }
+                let mut prev = ' ';
+                for d in chars.by_ref() {
+                    if blank {
+                        out.push(if d == '\n' { '\n' } else { ' ' });
+                    }
+                    if prev == '*' && d == '/' {
+                        break;
+                    }
+                    prev = d;
+                }
+                if !blank {
+                    tidy(&mut out, &mut chars);
+                }
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
 /// Checks that it is valid JSON, taking each bare variable as a value.
 fn validate(src: &str) -> Result<(), String> {
+    let blanked = blank_json_comments(src);
+    let src = blanked.as_str();
     let mut probe = String::with_capacity(src.len());
     let mut chars = src.char_indices().peekable();
     let mut in_str = false;
@@ -114,8 +213,53 @@ fn reindent(src: &str) -> String {
             out.push_str("  ");
         }
     };
+    let line_is_blank = |out: &String| out.rsplit('\n').next().is_none_or(|l| l.trim().is_empty());
+    // Whether the source had a line break since the last thing copied, to
+    // keep a comment on the line it was written on.
+    let mut saw_newline = false;
     while let Some(c) = chars.next() {
+        if !c.is_whitespace() && c != '/' {
+            saw_newline = false;
+        }
         match c {
+            '/' if matches!(chars.peek(), Some('/') | Some('*')) => {
+                let line = chars.peek() == Some(&'/');
+                let mut text = String::from('/');
+                if line {
+                    while let Some(&d) = chars.peek() {
+                        if d == '\n' {
+                            break;
+                        }
+                        text.push(d);
+                        chars.next();
+                    }
+                } else {
+                    let mut prev = ' ';
+                    for d in chars.by_ref() {
+                        text.push(d);
+                        if prev == '*' && d == '/' {
+                            break;
+                        }
+                        prev = d;
+                    }
+                }
+                let text = text.trim_end();
+                if !saw_newline && line_is_blank(&out) && out.contains('\n') {
+                    // Written after `{`, `[` or `,`: back on that line.
+                    out.truncate(out.trim_end().len());
+                    out.push(' ');
+                } else if !line_is_blank(&out) && !out.ends_with(' ') {
+                    out.push(' ');
+                }
+                out.push_str(text);
+                if line {
+                    newline(&mut out, depth);
+                    saw_newline = true;
+                } else {
+                    out.push(' ');
+                    saw_newline = false;
+                }
+            }
             '"' => {
                 out.push('"');
                 let mut escaped = false;
@@ -146,7 +290,7 @@ fn reindent(src: &str) -> String {
                 out.push(c);
                 let close = if c == '{' { '}' } else { ']' };
                 while chars.peek().is_some_and(|d| d.is_whitespace()) {
-                    chars.next();
+                    saw_newline |= chars.next() == Some('\n');
                 }
                 if chars.peek() == Some(&close) {
                     chars.next();
@@ -158,6 +302,11 @@ fn reindent(src: &str) -> String {
             }
             '}' | ']' => {
                 depth = depth.saturating_sub(1);
+                if line_is_blank(&out) && out.contains('\n') {
+                    out.truncate(out.trim_end().len());
+                } else {
+                    out.truncate(out.trim_end_matches(' ').len());
+                }
                 newline(&mut out, depth);
                 out.push(c);
             }
@@ -166,10 +315,13 @@ fn reindent(src: &str) -> String {
                 newline(&mut out, depth);
             }
             ':' => out.push_str(": "),
+            '\n' => saw_newline = true,
             c if c.is_whitespace() => {}
             c => out.push(c),
         }
     }
+    let end = out.trim_end().len();
+    out.truncate(end);
     out
 }
 
@@ -444,6 +596,28 @@ fn markup_tokens(src: &str) -> Result<Vec<Tok>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn json_comments_are_dropped_before_sending() {
+        let src = "{\n  // who\n  \"name\": \"a//b /* not */\", // inline\n  /* block\n     two lines */\n  \"n\": 1 /* mid */,\n  \"url\": \"http://x\"\n}";
+        let out = strip_json_comments(src);
+        assert_eq!(out, "{\n  \"name\": \"a//b /* not */\",\n  \"n\": 1 ,\n  \"url\": \"http://x\"\n}");
+        assert!(serde_json::from_str::<serde_json::Value>(&out).is_ok());
+        // Without comments, nothing changes.
+        assert_eq!(strip_json_comments("{\"a\": \"//\"}"), "{\"a\": \"//\"}");
+        assert_eq!(strip_json_comments("[1] // end"), "[1]");
+    }
+
+    #[test]
+    fn json_with_comments_formats_and_keeps_them() {
+        let src = "{ // top\n\"a\":1, // one\n// alone\n\"b\":[2 /* two */]}";
+        let out = pretty_json(src).unwrap();
+        assert_eq!(out, "{ // top\n  \"a\": 1, // one\n  // alone\n  \"b\": [\n    2 /* two */\n  ]\n}");
+        assert_eq!(pretty_json(&out).unwrap(), out);
+        // Errors still point at the right place.
+        let err = pretty_json("{\n  // note\n  \"a\": 1,\n}").unwrap_err();
+        assert!(err.contains("line 4"), "{err}");
+    }
 
     #[test]
     fn preview_drops_the_head() {

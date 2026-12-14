@@ -653,7 +653,7 @@ fn prepare(req: &Request, auth: Option<&Auth>, scope: &VarScope) -> Result<Prepa
         BodyMode::None => PreparedBody::None,
         BodyMode::Raw => {
             set_ct(&mut headers, b.raw_lang.content_type());
-            PreparedBody::Bytes(scope.resolve(&b.raw).into_bytes())
+            PreparedBody::Bytes(scope.resolve(&b.raw_to_send()).into_bytes())
         }
         BodyMode::UrlEncoded => {
             set_ct(&mut headers, "application/x-www-form-urlencoded");
