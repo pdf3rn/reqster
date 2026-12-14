@@ -229,6 +229,9 @@ With the light theme (switch it with the sun or moon button at the top right):
   be duplicated, exported and deleted with confirmation.
 - Bulk edit for params, headers, forms and variables: one `key: value` line
   per pair, and `//` in front to disable it.
+- The headers table suggests header names as you type, and the usual values
+  for headers such as `Content-Type`, `Accept`, `Authorization`,
+  `Cache-Control` or `Accept-Encoding`. Arrows to move, Enter or Tab to pick.
 - Request history.
 - Run a whole collection and see the result of each request and its tests,
   with several iterations and a CSV or JSON data file (one row per

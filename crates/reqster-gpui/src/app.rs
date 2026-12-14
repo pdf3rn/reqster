@@ -366,7 +366,7 @@ impl Reqster {
         let url = input(window, cx, t!("https://api.example.com/resource or {{base_url}}/path"));
         let params = cx.new(|cx| KvEditor::new("params", t!("Key"), t!("Value"), window, cx));
         let path_vars = cx.new(|cx| KvEditor::new("path-vars", t!("Variable"), t!("Value"), window, cx).fixed_keys());
-        let headers = cx.new(|cx| KvEditor::new("headers", t!("Header"), t!("Value"), window, cx));
+        let headers = cx.new(|cx| KvEditor::new("headers", t!("Header"), t!("Value"), window, cx).for_headers());
         let form = cx.new(|cx| KvEditor::new("form", t!("Field"), t!("Value (@path for a file)"), window, cx));
         let raw = editor(window, cx, "json");
         let binary = input(window, cx, t!("Path of the file to send"));

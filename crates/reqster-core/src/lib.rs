@@ -16,6 +16,7 @@ pub mod socketio;
 pub mod formatting;
 pub mod gitsync;
 pub mod graphql;
+pub mod header_hints;
 pub mod grpc;
 pub mod http;
 pub mod i18n;

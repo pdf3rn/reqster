@@ -11,12 +11,23 @@ use gpui_kit::component::{
     button::ButtonVariants as _,
     checkbox::Checkbox,
     h_flex,
-    input::{Input, InputEvent, InputState, Textarea, TextareaState},
+    input::{Enter, Escape, IndentInline, Input, InputEvent, InputState, MoveDown, MoveUp, Textarea, TextareaState},
     v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use reqster_core::{KeyValue, bulk, t};
+use reqster_core::{KeyValue, bulk, header_hints, t};
+
+/// How many suggestions the headers list shows at most.
+const HINTS_MAX: usize = 8;
+
+/// Suggestions for the cell being edited in the headers table.
+struct HintMatch {
+    row: usize,
+    /// The value cell (true) or the name cell (false).
+    value: bool,
+    items: Vec<&'static str>,
+}
 
 pub enum KvEvent {
     Changed,
@@ -44,6 +55,11 @@ pub struct KvEditor {
     /// not added or removed.
     fixed_keys: bool,
     search: Option<Entity<InputState>>,
+    /// Headers table: suggests header names and their usual values.
+    hints: bool,
+    hint_sel: usize,
+    /// Cell whose list was closed with Escape, until it is edited again.
+    hint_closed: Option<(usize, bool)>,
     /// Bulk edit text, while it is open.
     bulk: Option<Entity<TextareaState>>,
     /// What was there when bulk edit opened, so a variable keeps being
@@ -71,6 +87,9 @@ impl KvEditor {
             vault: false,
             fixed_keys: false,
             search: None,
+            hints: false,
+            hint_sel: 0,
+            hint_closed: None,
             bulk: None,
             bulk_base: Vec::new(),
             _subs: Vec::new(),
@@ -83,6 +102,13 @@ impl KvEditor {
     pub fn fixed_keys(mut self) -> Self {
         self.fixed_keys = true;
         self.rows.clear();
+        self
+    }
+
+    /// Headers mode: suggests names while typing a key, and usual values
+    /// for some headers in the value cell.
+    pub fn for_headers(mut self) -> Self {
+        self.hints = true;
         self
     }
 
@@ -144,6 +170,8 @@ impl KvEditor {
     }
 
     fn edited(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.hint_sel = 0;
+        self.hint_closed = None;
         let needs_blank = !self.fixed_keys && self.rows.last().map(|r| !Self::row_blank(r, cx)).unwrap_or(true);
         if needs_blank {
             self.push_row(None, window, cx);
@@ -245,6 +273,162 @@ impl KvEditor {
         cx.notify();
     }
 
+    fn hint_match(&self, window: &Window, cx: &App) -> Option<HintMatch> {
+        if !self.hints || self.bulk.is_some() {
+            return None;
+        }
+        let (row, value) = self.rows.iter().enumerate().find_map(|(ix, r)| {
+            if r.key.read(cx).focus_handle(cx).is_focused(window) {
+                Some((ix, false))
+            } else if r.value.read(cx).focus_handle(cx).is_focused(window) {
+                Some((ix, true))
+            } else {
+                None
+            }
+        })?;
+        if self.hint_closed == Some((row, value)) {
+            return None;
+        }
+        let r = &self.rows[row];
+        let items = if value {
+            header_hints::values(&r.key.read(cx).value(), &r.value.read(cx).value(), HINTS_MAX)
+        } else {
+            let used: Vec<String> = self
+                .rows
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i != row)
+                .map(|(_, o)| o.key.read(cx).value().trim().to_string())
+                .collect();
+            header_hints::names(&r.key.read(cx).value(), &used, HINTS_MAX)
+        };
+        (!items.is_empty()).then_some(HintMatch { row, value, items })
+    }
+
+    /// Puts the suggestion in its cell. After a name, the cursor moves to
+    /// the value, where that header's usual values show up.
+    fn pick_hint(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(m) = self.hint_match(window, cx) else {
+            return;
+        };
+        let text = m.items[ix.min(m.items.len() - 1)].to_string();
+        let row = &self.rows[m.row];
+        let (cell, value_cell) = (if m.value { row.value.clone() } else { row.key.clone() }, row.value.clone());
+        cell.update(cx, |st, cx| {
+            let len = st.value().len();
+            st.set_selected_range(0..len, cx);
+            st.replace(text, window, cx);
+        });
+        if m.value {
+            cell.update(cx, |st, cx| st.focus(window, cx));
+            self.hint_closed = Some((m.row, true));
+        } else {
+            value_cell.update(cx, |st, cx| {
+                let len = st.value().len();
+                st.focus(window, cx);
+                st.set_selected_range(len..len, cx);
+            });
+        }
+        self.hint_sel = 0;
+        cx.notify();
+    }
+
+    fn hint_step(&mut self, delta: isize, window: &Window, cx: &mut Context<Self>) -> bool {
+        let Some(m) = self.hint_match(window, cx) else {
+            return false;
+        };
+        let n = m.items.len() as isize;
+        self.hint_sel = (((self.hint_sel as isize + delta) % n + n) % n) as usize;
+        cx.notify();
+        true
+    }
+
+    /// Lets the arrows, Enter, Tab and Escape drive the suggestions while
+    /// they are open in this cell.
+    fn hint_keys(cell: Div, cx: &mut Context<Self>) -> Div {
+        cell.capture_action(cx.listener(|this, _: &MoveDown, w, cx| {
+            if !this.hint_step(1, w, cx) {
+                cx.propagate();
+            }
+        }))
+        .capture_action(cx.listener(|this, _: &MoveUp, w, cx| {
+            if !this.hint_step(-1, w, cx) {
+                cx.propagate();
+            }
+        }))
+        .capture_action(cx.listener(|this, a: &Enter, w, cx| {
+            if a.secondary || this.hint_match(w, cx).is_none() {
+                cx.propagate();
+                return;
+            }
+            let ix = this.hint_sel;
+            this.pick_hint(ix, w, cx);
+        }))
+        .capture_action(cx.listener(|this, _: &IndentInline, w, cx| {
+            if this.hint_match(w, cx).is_none() {
+                cx.propagate();
+                return;
+            }
+            let ix = this.hint_sel;
+            this.pick_hint(ix, w, cx);
+        }))
+        .capture_action(cx.listener(|this, _: &Escape, w, cx| match this.hint_match(w, cx) {
+            Some(m) => {
+                this.hint_closed = Some((m.row, m.value));
+                cx.notify();
+            }
+            None => cx.propagate(),
+        }))
+    }
+
+    fn hint_list(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let m = self.hint_match(window, cx)?;
+        let row = &self.rows[m.row];
+        let cell = if m.value { &row.value } else { &row.key };
+        let bounds = cell.read(cx).range_to_bounds(&(0..0))?;
+        let theme = cx.theme();
+        let sel = self.hint_sel.min(m.items.len() - 1);
+        let mono = theme.mono_font_family.clone();
+        let mut list = v_flex()
+            .id(SharedString::from(format!("{}-hints", self.id)))
+            .min_w(px(220.))
+            .max_w(px(360.))
+            .p_1()
+            .gap_0p5()
+            .rounded(px(6.))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.popover)
+            .shadow_lg();
+        for (i, item) in m.items.iter().enumerate() {
+            let on = i == sel;
+            let label = if item.ends_with(' ') { format!("{}\u{2026}", item.trim_end()) } else { item.to_string() };
+            list = list.child(
+                div()
+                    .id(("hint", i))
+                    .px_2()
+                    .py_0p5()
+                    .rounded(px(5.))
+                    .cursor_pointer()
+                    .text_body()
+                    .truncate()
+                    .when(m.value, |d| d.font_family(mono.clone()))
+                    .when(on, |d| d.bg(theme.list_active))
+                    .when(!on, |d| d.hover(|st| st.bg(theme.list_hover)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, w, cx| {
+                            cx.stop_propagation();
+                            this.pick_hint(i, w, cx);
+                        }),
+                    )
+                    .child(label),
+            );
+        }
+        let at = point(bounds.origin.x - px(8.), bounds.origin.y + bounds.size.height + px(8.));
+        Some(deferred(anchored().position(at).child(list)).with_priority(1).into_any_element())
+    }
+
     fn bulk_toggle_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let in_bulk = self.bulk.is_some();
         crate::ui::btn(SharedString::from(format!("{}-bulk", self.id)))
@@ -278,7 +462,7 @@ impl KvEditor {
 }
 
 impl Render for KvEditor {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let fixed = self.fixed_keys;
         let last = if fixed { usize::MAX } else { self.rows.len().saturating_sub(1) };
         let muted = cx.theme().muted_foreground;
@@ -369,8 +553,14 @@ impl Render for KvEditor {
                                     })),
                             )
                         })
-                        .child(div().flex_1().child(Input::new(&row.key).small().disabled(fixed)))
-                        .child(div().flex_1().child(Input::new(&row.value).small().when(secret, |i| i.mask_toggle())))
+                        .child({
+                            let cell = div().flex_1().child(Input::new(&row.key).small().disabled(fixed));
+                            if self.hints { Self::hint_keys(cell, cx) } else { cell }
+                        })
+                        .child({
+                            let cell = div().flex_1().child(Input::new(&row.value).small().when(secret, |i| i.mask_toggle()));
+                            if self.hints { Self::hint_keys(cell, cx) } else { cell }
+                        })
                         .when(vault, |d| {
                             let name = row.key.read(cx).value().trim().to_string();
                             d.child(div().w(px(24.)).when(ix != last && !name.is_empty(), |d| {
@@ -424,6 +614,9 @@ impl Render for KvEditor {
                 );
             }
             root = root.children(row_els);
+            if let Some(list) = self.hint_list(window, cx) {
+                root = root.child(list);
+            }
             if !query.is_empty() && shown == 0 {
                 root = root.child(
                     div()
