@@ -88,6 +88,7 @@ fn scripts(v: Option<&Value>) -> Scripts {
             Some(Value::Array(lines)) => lines.iter().map(|l| s(Some(l))).collect::<Vec<_>>().join("\n"),
             other => s(other),
         };
+        let code = crate::model::legacy_api(&code);
         match s(ev.get("listen")).as_str() {
             "prerequest" => out.pre_request = code,
             "test" => out.tests = code,
@@ -695,6 +696,8 @@ mod script_tests {
         let Imported::Collection(c) = import(src).unwrap() else { panic!() };
         let (_, r) = c.requests()[0];
         assert_eq!(r.scripts.tests.lines().count(), 3);
+        assert!(r.scripts.tests.starts_with("rq.test('a'"));
+        assert!(r.scripts.tests.contains("  rq.response.to.have.status(200);"));
         let chain = c.parent_scripts(r.id);
         assert_eq!(chain.len(), 2);
         assert_eq!(chain[0].1.pre_request, "console.log('col')");
@@ -702,6 +705,12 @@ mod script_tests {
         let Imported::Collection(c2) = import(&out).unwrap() else { panic!() };
         assert_eq!(c2.requests()[0].1.scripts, r.scripts);
         assert_eq!(c2.scripts, c.scripts);
+    }
+
+    #[test]
+    fn legacy_api_only_touches_the_object() {
+        let src = "pm.test('x', () => {}); var npm = 1; a.pm.b; 'pm'; pm['env']";
+        assert_eq!(crate::model::legacy_api(src), "rq.test('x', () => {}); var npm = 1; a.pm.b; 'pm'; rq['env']");
     }
 }
 

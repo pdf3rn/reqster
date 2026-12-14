@@ -660,11 +660,11 @@ Imported API
 API importada
 
 # script
-pm.sendRequest is not available here
-pm.sendRequest no está disponible acá
+rq.sendRequest is not available here
+rq.sendRequest no está disponible acá
 
-a script can use pm.sendRequest up to {n} times
-un script puede usar pm.sendRequest hasta {n} veces
+a script can use rq.sendRequest up to {n} times
+un script puede usar rq.sendRequest hasta {n} veces
 
 invalid request: {e}
 petición inválida: {e}
@@ -2338,8 +2338,8 @@ Petición enviada
 This request has no tests
 Esta petición no tiene pruebas
 
-Write them in the Scripts tab with pm.test, or pick a snippet.
-Escribilas en la pestaña Scripts con pm.test, o elegí un fragmento.
+Write them in the Scripts tab with rq.test, or pick a snippet.
+Escribilas en la pestaña Scripts con rq.test, o elegí un fragmento.
 
 The scripts ran without recording any tests.
 Los scripts corrieron sin registrar pruebas.

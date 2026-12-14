@@ -171,13 +171,15 @@ With the light theme (switch it with the sun or moon button at the top right):
 ![gRPC](docs/screenshot-grpc.png)
 
 **Scripts and tests**
-- A pre-request script and a tests script on every request, with the `pm`
-  API: `pm.test`, `pm.expect`, `pm.response.to.have.status`,
-  `pm.response.json()`, `pm.environment.set`, `pm.collectionVariables`,
-  `pm.globals`, `pm.variables`, `pm.request.headers.upsert`,
-  `pm.execution.skipRequest` and more. Also the older style with
-  `tests["..."]`, `responseBody` and `responseCode`.
-- `pm.sendRequest` to make another request from a script (for example, to
+- A pre-request script and a tests script on every request, with the `rq`
+  API: `rq.test`, `rq.expect`, `rq.response.to.have.status`,
+  `rq.response.json()`, `rq.environment.set`, `rq.collectionVariables`,
+  `rq.globals`, `rq.variables`, `rq.request.headers.upsert`,
+  `rq.execution.skipRequest` and more. Also the older style with
+  `tests["..."]`, `responseBody` and `responseCode`. Scripts in imported
+  collections that call the API by another client's name are rewritten to
+  `rq` on import.
+- `rq.sendRequest` to make another request from a script (for example, to
   fetch a token before sending), with a callback or a promise (`.then`).
 - Libraries with `require`: `crypto-js` (hashes, HMAC, AES), `lodash`,
   `moment`, `tv4` (JSON schema), `uuid`, `atob` and `btoa`. They ship inside
@@ -230,7 +232,7 @@ With the light theme (switch it with the sun or moon button at the top right):
 - Request history.
 - Run a whole collection and see the result of each request and its tests,
   with several iterations and a CSV or JSON data file (one row per
-  iteration, available in `pm.iterationData` and as `{{variable}}`).
+  iteration, available in `rq.iterationData` and as `{{variable}}`).
   gRPC requests run; WebSocket, SSE, Socket.IO and MQTT requests are
   skipped.
 - Import collections and environments in the JSON v2.0 and v2.1 format, and

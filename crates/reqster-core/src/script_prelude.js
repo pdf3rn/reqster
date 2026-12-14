@@ -1,4 +1,4 @@
-// `pm` API for pre-request and test scripts.
+// `rq` API for pre-request and test scripts.
 // Takes its data from the __INPUT global and leaves the result with __finish().
 var __in = JSON.parse(__INPUT);
 var __out = { tests: [], changes: [], logs: [], headerOps: [], url: null, method: null };
@@ -76,14 +76,14 @@ VarStore.prototype.clear = function () {
   Object.keys(this._v).forEach(function (k) { self.unset(k); });
 };
 VarStore.prototype.toObject = function () { return Object.assign({}, this._v); };
-VarStore.prototype.replaceIn = function (s) { return pm.variables.replaceIn(s); };
+VarStore.prototype.replaceIn = function (s) { return rq.variables.replaceIn(s); };
 
 var __globals = new VarStore('globals', __in.globals, true);
 var __collection = new VarStore('collection', __in.collection, true);
 var __environment = new VarStore('environment', __in.environment, __in.hasEnvironment);
 var __locals = new VarStore('local', __in.locals, true);
 var __data = new VarStore('data', __in.data, true);
-__data.set = __data.unset = __data.clear = function () { throw new Error('pm.iterationData is read only'); };
+__data.set = __data.unset = __data.clear = function () { throw new Error('rq.iterationData is read only'); };
 
 var __variables = {
   get: function (k) {
@@ -419,11 +419,11 @@ function __makeResponse(__r) {
 }
 var __response = __in.response ? __makeResponse(__in.response) : null;
 
-// pm.sendRequest(url | {url, method, header, body}, callback?)
+// rq.sendRequest(url | {url, method, header, body}, callback?)
 // Without a callback it returns a promise. {{variables}} are replaced.
 function __sendRequest(req, cb) {
   var spec = typeof req === 'string' ? { url: req } : (req || {});
-  var rep = function (v) { return pm.variables.replaceIn(String(v)); };
+  var rep = function (v) { return rq.variables.replaceIn(String(v)); };
   var url = spec.url;
   if (url && typeof url === 'object' && !(url instanceof Url)) url = url.raw !== undefined ? url.raw : String(url);
   var out = { url: rep(url === undefined ? '' : url), method: String(spec.method || 'GET').toUpperCase(), headers: [], mode: '', raw: '', urlencoded: [] };
@@ -465,8 +465,8 @@ function __sendRequest(req, cb) {
   return err ? Promise.reject(err) : Promise.resolve(res);
 }
 
-// ---------- pm ----------
-var pm = {
+// ---------- rq ----------
+var rq = {
   environment: __environment,
   collectionVariables: __collection,
   globals: __globals,
@@ -489,8 +489,8 @@ var pm = {
   sendRequest: __sendRequest,
   execution: { skipRequest: function () { __out.skip = true; } }
 };
-pm.test.skip = function (name) { __out.tests.push({ name: String(name), passed: true, error: null, skipped: true }); };
-pm.environment.name = __in.environmentName;
+rq.test.skip = function (name) { __out.tests.push({ name: String(name), passed: true, error: null, skipped: true }); };
+rq.environment.name = __in.environmentName;
 
 // ---------- require ----------
 // Libraries ship inside the app; each one is parsed the first time a script

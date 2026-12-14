@@ -1,7 +1,7 @@
-//! Request scripts with the `pm` API, run in a JavaScript engine written
+//! Request scripts with the `rq` API, run in a JavaScript engine written
 //! in Rust (Boa). The pre-request script can change variables, the URL, the
 //! method and the headers; the tests script reads the response, registers
-//! tests with `pm.test` and can save values in variables to chain requests.
+//! tests with `rq.test` and can save values in variables to chain requests.
 
 use boa_engine::{Context, Source};
 use serde::{Deserialize, Serialize};
@@ -51,10 +51,10 @@ fn register_modules(ctx: &mut Context) {
 /// Stops infinite loops without hanging the app.
 const LOOP_LIMIT: u64 = 5_000_000;
 const RECURSION_LIMIT: usize = 400;
-/// How many times a script can call `pm.sendRequest`.
+/// How many times a script can call `rq.sendRequest`.
 const SEND_LIMIT: u32 = 50;
 
-/// Sends a request made by `pm.sendRequest` and waits for the response.
+/// Sends a request made by `rq.sendRequest` and waits for the response.
 /// Built by [`execute`] with the app's HTTP client.
 pub type Sender = std::sync::Arc<dyn Fn(Request) -> Result<ResponseData, String> + Send + Sync>;
 
@@ -95,7 +95,7 @@ where
                         .block_on(fut)
                 })
                 .join()
-                .expect("pm.sendRequest thread")
+                .expect("rq.sendRequest thread")
             })
         }
         Err(_) => tokio::runtime::Builder::new_current_thread()
@@ -106,7 +106,7 @@ where
     }
 }
 
-/// What the script sends in `pm.sendRequest`, with variables already replaced.
+/// What the script sends in `rq.sendRequest`, with variables already replaced.
 #[derive(Deserialize)]
 struct SendSpec {
     url: String,
@@ -125,7 +125,7 @@ struct SendSpec {
 
 fn spec_to_request(spec: SendSpec) -> Request {
     let mut req = Request {
-        name: "pm.sendRequest".into(),
+        name: "rq.sendRequest".into(),
         url: spec.url,
         ..Default::default()
     };
@@ -156,10 +156,10 @@ fn register_sender(ctx: &mut Context, sender: Option<&Sender>) {
     let f = move |_: &JsValue, args: &[JsValue], ctx: &mut Context| -> boa_engine::JsResult<JsValue> {
         let reply = |v: serde_json::Value| Ok(JsValue::from(JsString::from(v.to_string().as_str())));
         let Some(sender) = &sender else {
-            return reply(json!({"err": crate::t!("pm.sendRequest is not available here")}));
+            return reply(json!({"err": crate::t!("rq.sendRequest is not available here")}));
         };
         if count.get() >= SEND_LIMIT {
-            return reply(json!({"err": crate::t!("a script can use pm.sendRequest up to {n} times", n = SEND_LIMIT)}));
+            return reply(json!({"err": crate::t!("a script can use rq.sendRequest up to {n} times", n = SEND_LIMIT)}));
         }
         count.set(count.get() + 1);
         let text = args
@@ -193,7 +193,7 @@ pub enum VarTarget {
     Globals,
     Collection,
     Environment,
-    /// `pm.variables.set`: only lasts for this run.
+    /// `rq.variables.set`: only lasts for this run.
     Local,
 }
 
@@ -300,7 +300,7 @@ pub struct VarSnapshot {
     /// `None` if there is no active environment.
     pub environment: Option<Vec<KeyValue>>,
     pub environment_name: String,
-    /// Row of the data file for the current iteration (`pm.iterationData`).
+    /// Row of the data file for the current iteration (`rq.iterationData`).
     pub data: Vec<(String, String)>,
     pub locals: Vec<(String, String)>,
 }
@@ -487,7 +487,7 @@ pub fn run_pre_request(script: &str, req: &Request, vars: &VarSnapshot, iteratio
     run("pre", script, req, None, vars, iteration, None)
 }
 
-/// Like [`run_pre_request`], with `pm.sendRequest` available.
+/// Like [`run_pre_request`], with `rq.sendRequest` available.
 pub fn run_pre_request_with(
     script: &str,
     req: &Request,
@@ -503,7 +503,7 @@ pub fn run_tests(script: &str, req: &Request, resp: &ResponseData, vars: &VarSna
     run("test", script, req, Some(resp), vars, iteration, None)
 }
 
-/// Like [`run_tests`], with `pm.sendRequest` available.
+/// Like [`run_tests`], with `rq.sendRequest` available.
 pub fn run_tests_with(
     script: &str,
     req: &Request,
@@ -846,13 +846,13 @@ mod tests {
     fn tests_pass_and_fail() {
         let req = Request::new(Method::Get, "{{base}}/users");
         let script = r#"
-            pm.test("status 200", function () { pm.response.to.have.status(200); });
-            pm.test("has id", () => { pm.expect(pm.response.json()).to.have.property('id', 7); });
-            pm.test("name", () => { pm.expect(pm.response.json().name).to.eql('Ana'); });
-            pm.test("fast", () => { pm.expect(pm.response.responseTime).to.be.below(500); });
-            pm.test("header", () => { pm.response.to.have.header('content-type'); });
-            pm.test("list", () => { pm.expect([1, 2, 3]).to.include(2).and.have.lengthOf(3); });
-            pm.test("negation", () => { pm.expect('abc').to.not.equal('x'); });
+            rq.test("status 200", function () { rq.response.to.have.status(200); });
+            rq.test("has id", () => { rq.expect(rq.response.json()).to.have.property('id', 7); });
+            rq.test("name", () => { rq.expect(rq.response.json().name).to.eql('Ana'); });
+            rq.test("fast", () => { rq.expect(rq.response.responseTime).to.be.below(500); });
+            rq.test("header", () => { rq.response.to.have.header('content-type'); });
+            rq.test("list", () => { rq.expect([1, 2, 3]).to.include(2).and.have.lengthOf(3); });
+            rq.test("negation", () => { rq.expect('abc').to.not.equal('x'); });
         "#;
         let r = run_tests(script, &req, &resp(200, r#"{"id":7,"name":"Luis"}"#), &snap(), 0);
         assert_eq!(r.error, None);
@@ -868,32 +868,32 @@ mod tests {
         let req = Request::new(Method::Get, "{{base}}/users");
         let script = r#"
             var CJ = require('crypto-js');
-            pm.test("hmac", () => {
-                pm.expect(CJ.HmacSHA256('hello', 'key').toString()).to.eql('9307b3b915efb5171ff14d8cb55fbcc798c6c0ef1456d66ded1a6aa723a58b7b');
+            rq.test("hmac", () => {
+                rq.expect(CJ.HmacSHA256('hello', 'key').toString()).to.eql('9307b3b915efb5171ff14d8cb55fbcc798c6c0ef1456d66ded1a6aa723a58b7b');
             });
-            pm.test("md5 global", () => { pm.expect(CryptoJS.MD5('abc').toString()).to.eql('900150983cd24fb0d6963f7d28e17f72'); });
-            pm.test("base64", () => {
-                pm.expect(CJ.enc.Base64.stringify(CJ.enc.Utf8.parse('hi'))).to.eql('aGk=');
-                pm.expect(btoa('hi')).to.eql('aGk=');
-                pm.expect(atob('aGk=')).to.eql('hi');
+            rq.test("md5 global", () => { rq.expect(CryptoJS.MD5('abc').toString()).to.eql('900150983cd24fb0d6963f7d28e17f72'); });
+            rq.test("base64", () => {
+                rq.expect(CJ.enc.Base64.stringify(CJ.enc.Utf8.parse('hi'))).to.eql('aGk=');
+                rq.expect(btoa('hi')).to.eql('aGk=');
+                rq.expect(atob('aGk=')).to.eql('hi');
             });
-            pm.test("aes round trip", () => {
+            rq.test("aes round trip", () => {
                 var enc = CJ.AES.encrypt('secret', 'pass').toString();
-                pm.expect(CJ.AES.decrypt(enc, 'pass').toString(CJ.enc.Utf8)).to.eql('secret');
+                rq.expect(CJ.AES.decrypt(enc, 'pass').toString(CJ.enc.Utf8)).to.eql('secret');
             });
-            pm.test("lodash", () => {
+            rq.test("lodash", () => {
                 var _l = require('lodash');
-                pm.expect(_l.chunk([1, 2, 3], 2)).to.eql([[1, 2], [3]]);
-                pm.expect(_.get({ a: { b: 3 } }, 'a.b')).to.eql(3);
+                rq.expect(_l.chunk([1, 2, 3], 2)).to.eql([[1, 2], [3]]);
+                rq.expect(_.get({ a: { b: 3 } }, 'a.b')).to.eql(3);
             });
-            pm.test("moment", () => {
-                pm.expect(require('moment').utc('2024-01-02').add(1, 'day').format('YYYY-MM-DD')).to.eql('2024-01-03');
+            rq.test("moment", () => {
+                rq.expect(require('moment').utc('2024-01-02').add(1, 'day').format('YYYY-MM-DD')).to.eql('2024-01-03');
             });
-            pm.test("tv4", () => {
-                pm.expect(tv4.validate({ id: 1 }, { type: 'object', required: ['id'] })).to.be.true;
+            rq.test("tv4", () => {
+                rq.expect(tv4.validate({ id: 1 }, { type: 'object', required: ['id'] })).to.be.true;
             });
-            pm.test("uuid", () => { pm.expect(require('uuid').v4()).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/); });
-            pm.test("missing", () => { require('left-pad'); });
+            rq.test("uuid", () => { rq.expect(require('uuid').v4()).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/); });
+            rq.test("missing", () => { require('left-pad'); });
         "#;
         let r = run_tests(script, &req, &resp(200, "{}"), &snap(), 0);
         assert_eq!(r.error, None);
@@ -907,10 +907,10 @@ mod tests {
     fn variables_chain() {
         let req = Request::new(Method::Post, "{{base}}/login");
         let script = r#"
-            const data = pm.response.json();
-            pm.environment.set("token", data.token);
-            pm.collectionVariables.set("n", 3);
-            pm.globals.unset("old");
+            const data = rq.response.json();
+            rq.environment.set("token", data.token);
+            rq.collectionVariables.set("n", 3);
+            rq.globals.unset("old");
             console.log("token", data.token);
         "#;
         let mut vars = snap();
@@ -937,11 +937,11 @@ mod tests {
         let mut req = Request::new(Method::Get, "http://localhost/a");
         req.headers.push(KeyValue::new("X-Old", "1"));
         let script = r#"
-            pm.variables.set("ts", "123");
-            pm.request.headers.add({ key: "X-Trace", value: pm.variables.get("ts") });
-            pm.request.headers.upsert({ key: "X-Old", value: "2" });
-            pm.request.url = pm.request.url.toString() + "?q=1";
-            pm.request.method = "post";
+            rq.variables.set("ts", "123");
+            rq.request.headers.add({ key: "X-Trace", value: rq.variables.get("ts") });
+            rq.request.headers.upsert({ key: "X-Old", value: "2" });
+            rq.request.url = rq.request.url.toString() + "?q=1";
+            rq.request.method = "post";
         "#;
         let r = run_pre_request(script, &req, &snap(), 0);
         assert_eq!(r.error, None);
@@ -956,7 +956,7 @@ mod tests {
     #[test]
     fn errors_and_limits() {
         let req = Request::new(Method::Get, "http://x");
-        let r = run_tests("pm.test('a', () => {}); throw new Error('boom');", &req, &resp(200, "{}"), &snap(), 0);
+        let r = run_tests("rq.test('a', () => {}); throw new Error('boom');", &req, &resp(200, "{}"), &snap(), 0);
         assert_eq!(r.tests.len(), 1);
         assert!(r.error.unwrap().contains("boom"));
 
@@ -978,7 +978,7 @@ mod tests {
         let mut vars = snap();
         vars.data = rows[0].clone();
         let req = Request::new(Method::Get, "http://x");
-        let r = run_pre_request("pm.variables.set('x', pm.iterationData.get('id') + '-' + pm.info.iteration)", &req, &vars, 2);
+        let r = run_pre_request("rq.variables.set('x', rq.iterationData.get('id') + '-' + rq.info.iteration)", &req, &vars, 2);
         assert_eq!(r.error, None);
         assert_eq!(r.changes[0].value.as_deref(), Some("1-2"));
         assert_eq!(vars.scope().resolve("{{id}}"), "1");
@@ -990,7 +990,7 @@ mod tests {
         let script = r#"
             tests["Status code is 200"] = responseCode.code === 200;
             var j = JSON.parse(responseBody);
-            pm.environment.set("id", j.id);
+            rq.environment.set("id", j.id);
         "#;
         let r = run_tests(script, &req, &resp(200, r#"{"id":5}"#), &snap(), 0);
         assert_eq!(r.error, None);
@@ -1013,18 +1013,18 @@ mod tests {
         });
         let req = Request::new(Method::Get, "http://x");
         let script = r#"
-            pm.sendRequest({
+            rq.sendRequest({
                 url: '{{base}}/login', method: 'post',
                 header: { 'X-One': '1' },
                 body: { mode: 'raw', raw: JSON.stringify({u: 'ana'}), options: { raw: { language: 'json' } } }
             }, function (err, res) {
-                pm.test('login', function () { pm.expect(err).to.eql(null); res.to.have.status(201); });
-                pm.environment.set('token', res.json().token);
+                rq.test('login', function () { rq.expect(err).to.eql(null); res.to.have.status(201); });
+                rq.environment.set('token', res.json().token);
             });
-            pm.sendRequest('{{base}}/fails', function (err, res) {
-                pm.test('error', function () { pm.expect(err.message).to.include('refused'); pm.expect(res).to.eql(null); });
+            rq.sendRequest('{{base}}/fails', function (err, res) {
+                rq.test('error', function () { rq.expect(err.message).to.include('refused'); rq.expect(res).to.eql(null); });
             });
-            pm.sendRequest('{{base}}/other').then(function (res) { pm.variables.set('p', res.code); });
+            rq.sendRequest('{{base}}/other').then(function (res) { rq.variables.set('p', res.code); });
         "#;
         let r = run_pre_request_with(script, &req, &snap(), 0, &sender);
         assert_eq!(r.error, None, "{:?}", r.logs);
@@ -1044,7 +1044,7 @@ mod tests {
     fn send_request_without_sender_reports_error() {
         let req = Request::new(Method::Get, "http://x");
         let r = run_pre_request(
-            "pm.sendRequest('http://y', function (err) { pm.test('no sender', function () { pm.expect(err).to.not.eql(null); }); });",
+            "rq.sendRequest('http://y', function (err) { rq.test('no sender', function () { rq.expect(err).to.not.eql(null); }); });",
             &req,
             &snap(),
             0,

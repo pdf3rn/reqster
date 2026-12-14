@@ -50,10 +50,10 @@ enum Cmd {
         /// Also show the response headers
         #[arg(short = 'i', long)]
         include: bool,
-        /// Pre-request script in JavaScript (pm API)
+        /// Pre-request script in JavaScript (rq API)
         #[arg(long = "pre-script", value_name = "FILE")]
         pre_script: Option<String>,
-        /// Tests script in JavaScript (pm API)
+        /// Tests script in JavaScript (rq API)
         #[arg(long = "test-script", value_name = "FILE")]
         test_script: Option<String>,
     },

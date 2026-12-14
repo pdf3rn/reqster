@@ -620,7 +620,7 @@ pub struct Request {
     pub ws: WsConfig,
     #[serde(default, skip_serializing_if = "GrpcConfig::is_default")]
     pub grpc: GrpcConfig,
-    /// JavaScript scripts with the `pm` API.
+    /// JavaScript scripts with the `rq` API.
     #[serde(default, skip_serializing_if = "Scripts::is_empty")]
     pub scripts: Scripts,
     /// Responses saved as examples.
@@ -712,11 +712,40 @@ pub fn reason_phrase(status: u16) -> &'static str {
 /// tests one after the response arrives.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Scripts {
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(default, skip_serializing_if = "String::is_empty", deserialize_with = "script_text")]
     pub pre_request: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(default, skip_serializing_if = "String::is_empty", deserialize_with = "script_text")]
     pub tests: String,
 }
+
+fn script_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let code = String::deserialize(d)?;
+    Ok(legacy_api(&code))
+}
+
+/// Scripts written for other clients call the API object `pm`; Reqster
+/// calls it `rq`. Rewrites `pm.` and `pm[` at word starts so imported
+/// scripts run as they are. Saved collections from before the rename go
+/// through it too when they are read.
+pub(crate) fn legacy_api(code: &str) -> String {
+    const OLD: &str = "pm";
+    let b = code.as_bytes();
+    let mut out = String::with_capacity(code.len());
+    let mut i = 0;
+    while i < b.len() {
+        let word_start = i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_' || b[i - 1] == b'$' || b[i - 1] == b'.');
+        if word_start && code[i..].starts_with(OLD) && matches!(b.get(i + 2), Some(b'.') | Some(b'[')) {
+            out.push_str("rq");
+            i += 2;
+            continue;
+        }
+        let ch = code[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
 
 impl Scripts {
     pub fn is_empty(&self) -> bool {

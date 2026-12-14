@@ -1891,7 +1891,7 @@ impl Reqster {
             return empty_state(
                 IconName::SquareTerminal,
                 t!("This request has no tests"),
-                t!("Write them in the Scripts tab with pm.test, or pick a snippet."),
+                t!("Write them in the Scripts tab with rq.test, or pick a snippet."),
                 None,
                 cx,
             )
@@ -2009,21 +2009,21 @@ impl Reqster {
 }
 
 const PRE_SNIPPETS: &[(&str, &str)] = &[
-    (tk!("Save the current time in a variable"), "pm.variables.set(\"now\", new Date().toISOString());"),
-    (tk!("Add a header"), "pm.request.headers.upsert({ key: \"X-Request-Id\", value: String(Date.now()) });"),
-    (tk!("Log the URL to the console"), "console.log(pm.request.url.toString());"),
-    (tk!("Sign the body with HMAC SHA-256"), "const CryptoJS = require(\"crypto-js\");\nconst body = pm.request.body ? pm.request.body.toString() : \"\";\nconst signature = CryptoJS.HmacSHA256(body, pm.environment.get(\"secret\")).toString(CryptoJS.enc.Hex);\npm.request.headers.upsert({ key: \"X-Signature\", value: signature });"),
+    (tk!("Save the current time in a variable"), "rq.variables.set(\"now\", new Date().toISOString());"),
+    (tk!("Add a header"), "rq.request.headers.upsert({ key: \"X-Request-Id\", value: String(Date.now()) });"),
+    (tk!("Log the URL to the console"), "console.log(rq.request.url.toString());"),
+    (tk!("Sign the body with HMAC SHA-256"), "const CryptoJS = require(\"crypto-js\");\nconst body = rq.request.body ? rq.request.body.toString() : \"\";\nconst signature = CryptoJS.HmacSHA256(body, rq.environment.get(\"secret\")).toString(CryptoJS.enc.Hex);\npm.request.headers.upsert({ key: \"X-Signature\", value: signature });"),
     (tk!("Save tomorrow's date with moment"), "const moment = require(\"moment\");\npm.variables.set(\"tomorrow\", moment().add(1, \"day\").format(\"YYYY-MM-DD\"));"),
 ];
 
 const TEST_SNIPPETS: &[(&str, &str)] = &[
-    (tk!("Status is 200"), "pm.test(\"Status is 200\", function () {\n    pm.response.to.have.status(200);\n});"),
-    (tk!("Responds in under 500 ms"), "pm.test(\"Responds in under 500 ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(500);\n});"),
-    (tk!("A JSON field has a value"), "pm.test(\"Field id is 1\", function () {\n    const data = pm.response.json();\n    pm.expect(data.id).to.eql(1);\n});"),
-    (tk!("The body contains some text"), "pm.test(\"Body contains 'ok'\", function () {\n    pm.expect(pm.response.text()).to.include(\"ok\");\n});"),
-    (tk!("A header is present"), "pm.test(\"Responds with Content-Type\", function () {\n    pm.response.to.have.header(\"Content-Type\");\n});"),
-    (tk!("Save a field to the environment"), "const data = pm.response.json();\npm.environment.set(\"token\", data.token);"),
-    (tk!("Check the body against a JSON schema"), "const tv4 = require(\"tv4\");\nconst schema = { type: \"object\", required: [\"id\"] };\npm.test(\"Body matches the schema\", function () {\n    pm.expect(tv4.validate(pm.response.json(), schema)).to.be.true;\n});"),
+    (tk!("Status is 200"), "rq.test(\"Status is 200\", function () {\n    rq.response.to.have.status(200);\n});"),
+    (tk!("Responds in under 500 ms"), "rq.test(\"Responds in under 500 ms\", function () {\n    rq.expect(rq.response.responseTime).to.be.below(500);\n});"),
+    (tk!("A JSON field has a value"), "rq.test(\"Field id is 1\", function () {\n    const data = rq.response.json();\n    rq.expect(data.id).to.eql(1);\n});"),
+    (tk!("The body contains some text"), "rq.test(\"Body contains 'ok'\", function () {\n    rq.expect(rq.response.text()).to.include(\"ok\");\n});"),
+    (tk!("A header is present"), "rq.test(\"Responds with Content-Type\", function () {\n    rq.response.to.have.header(\"Content-Type\");\n});"),
+    (tk!("Save a field to the environment"), "const data = rq.response.json();\npm.environment.set(\"token\", data.token);"),
+    (tk!("Check the body against a JSON schema"), "const tv4 = require(\"tv4\");\nconst schema = { type: \"object\", required: [\"id\"] };\npm.test(\"Body matches the schema\", function () {\n    rq.expect(tv4.validate(rq.response.json(), schema)).to.be.true;\n});"),
 ];
 
 pub(crate) fn kv_list(id: &str, rows: Vec<(String, String)>, cx: &App) -> impl IntoElement {
