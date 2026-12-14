@@ -46,6 +46,22 @@ pub fn violet() -> Hsla {
 }
 
 /// Reqster accent color: main button, focus, selection and active tab.
+/// Background of a raised window such as Settings: a step lighter than the
+/// canvas in dark mode, so it stands apart from the dimmed app behind it.
+pub fn raised() -> Hsla {
+    pick(0x1f2121, 0xffffff)
+}
+
+/// Side menu of a raised window.
+pub fn raised_side() -> Hsla {
+    pick(0x181a1a, 0xf3f4f6)
+}
+
+/// Border of a raised window and of the boxes inside it.
+pub fn raised_border() -> Hsla {
+    pick(0x323535, 0xe3e4e8)
+}
+
 pub fn accent() -> Hsla {
     pick(0x78aeed, 0x1c71d8)
 }
@@ -102,6 +118,8 @@ pub fn set_mode(dark: bool, window: Option<&mut Window>, cx: &mut App) {
             c.primary = h(0x3584e4);
             c.primary_hover = h(0x4a90e8);
             c.primary_active = h(0x1c71d8);
+            // Dims the app behind a dialog so the dialog stands out.
+            c.overlay = gpui_kit::hsla(0., 0., 0., 0.55);
         } else {
             c.background = h(0xffffff);
             c.foreground = h(0x17181c);
@@ -127,6 +145,7 @@ pub fn set_mode(dark: bool, window: Option<&mut Window>, cx: &mut App) {
             c.primary = h(0x3584e4);
             c.primary_hover = h(0x1c71d8);
             c.primary_active = h(0x1a5fb4);
+            c.overlay = gpui_kit::hsla(0., 0., 0., 0.18);
         }
         c.primary_foreground = white;
         c.button_primary = c.primary;

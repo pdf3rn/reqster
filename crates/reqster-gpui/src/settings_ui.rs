@@ -104,7 +104,11 @@ impl Reqster {
         window.open_dialog(cx, move |d, window, cx| {
             let Some(this) = view.upgrade() else { return d };
             let body = this.update(cx, |this, cx| this.render_settings(window, cx).into_any_element());
-            d.w(px(800.)).p_0().child(body)
+            d.w(px(800.))
+                .p_0()
+                .bg(crate::palette::raised())
+                .border_color(crate::palette::raised_border())
+                .child(body)
         });
     }
 
@@ -201,8 +205,8 @@ impl Reqster {
 
     fn render_settings(&mut self, _window: &mut Window, cx: &mut Cx) -> impl IntoElement {
         let theme = cx.theme();
-        let (sidebar, active, hover, fg, radius) =
-            (theme.sidebar, theme.list_active, theme.list_hover, theme.foreground, theme.radius_lg);
+        let (active, hover, fg, radius) = (theme.list_active, theme.list_hover, theme.foreground, theme.radius_lg);
+        let sidebar = crate::palette::raised_side();
         let current = self.set_section.min(SECTIONS - 1);
         let mut nav = v_flex()
             .w(px(200.))
@@ -470,8 +474,8 @@ impl Reqster {
 }
 
 /// Rows in a box with a line between them.
-fn group(rows: Vec<Div>, cx: &App) -> Div {
-    let border = cx.theme().border;
+fn group(rows: Vec<Div>, _cx: &App) -> Div {
+    let border = crate::palette::raised_border();
     let mut g = v_flex().w_full().rounded(px(8.)).border_1().border_color(border);
     for (ix, r) in rows.into_iter().enumerate() {
         g = g.child(r.when(ix > 0, |r| r.border_t_1().border_color(border)));
