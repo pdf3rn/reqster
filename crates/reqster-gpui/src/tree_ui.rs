@@ -72,7 +72,7 @@ pub enum DropHint {
 }
 
 /// Fixed height of each tree row.
-const ROW_H: f32 = 30.;
+const ROW_H: f32 = 24.;
 
 #[derive(Clone)]
 pub enum TreeRow {
@@ -314,7 +314,8 @@ impl Reqster {
                 .flex_shrink_0()
                 .overflow_hidden()
                 .relative()
-                .rounded_md()
+                .text_sm()
+                .rounded(px(4.))
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
         };
@@ -403,7 +404,7 @@ impl Reqster {
                 let drag = DragTreeItem { cid, id: fid, label: name.clone(), badge: None, grab: Point::default() };
                 marks(base(format!("fold-{fid}")), fid)
                     .gap_1()
-                    .pl(px(10. + depth as f32 * 14.))
+                    .pl(px(8. + depth as f32 * 12.))
                     .pr_2()
                     .on_drag(drag, |d, grab, _, cx| {
                         let d = DragTreeItem { grab, ..d.clone() };
@@ -472,8 +473,8 @@ impl Reqster {
                 let tg = targets.clone();
                 let drag = DragTreeItem { cid, id: rid, label: name.clone(), badge: Some(badge), grab: Point::default() };
                 marks(base(format!("req-{rid}")), rid)
-                    .gap_2()
-                    .pl(px(26. + depth as f32 * 14.))
+                    .gap_1p5()
+                    .pl(px(22. + depth as f32 * 12.))
                     .pr_2()
                     .on_drag(drag, |d, grab, _, cx| {
                         let d = DragTreeItem { grab, ..d.clone() };
@@ -500,7 +501,7 @@ impl Reqster {
                             this.open_name_dialog(NameDialog::RenameItem(cid, rid), w, cx);
                         }
                     }))
-                    .child(div().w(px(42.)).text_xs().font_weight(FontWeight::BOLD).text_color(badge.1).child(badge.0))
+                    .child(div().w(px(38.)).flex_shrink_0().whitespace_nowrap().text_xs().font_weight(FontWeight::BOLD).text_color(badge.1).child(badge.0))
                     .child(div().flex_1().truncate().child(name))
                     .context_menu(move |menu, w, cx| {
                         let menu = menu
