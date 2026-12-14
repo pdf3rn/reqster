@@ -1,5 +1,6 @@
 //! Authorization tab: kinds, fields and requesting OAuth 2.0 tokens.
 
+use crate::palette::TextScale as _;
 use reqster_core::i18n::tr;
 use reqster_core::{
     AUTH_FIELD_LABELS, ApiKeyLocation, Auth, OAuth2, OAuth2ClientAuth, OAuth2Grant, VarScope, oauth2, t, tk,
@@ -377,7 +378,7 @@ impl Reqster {
     pub(crate) fn render_request_auth(&mut self, cx: &mut Cx) -> AnyElement {
         if self.auth_target.is_some() {
             return div()
-                .text_sm()
+                .text_body()
                 .text_color(cx.theme().muted_foreground)
                 .child(t!("Editing the authorization of a collection or folder."))
                 .into_any_element();
@@ -423,7 +424,7 @@ impl Reqster {
                 }
                 menu
             });
-        let note = |t: String| div().text_sm().text_color(muted).child(t);
+        let note = |t: String| div().text_body().text_color(muted).child(t);
         let body = match &auth {
             Auth::Inherit => {
                 let text = match &parent_from {
@@ -562,7 +563,7 @@ impl Reqster {
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .text_meta()
                             .text_color(muted)
                             .child(t!("Register this callback URL with the provider; Reqster listens on it on your computer.")),
                     ),
@@ -610,7 +611,7 @@ impl Reqster {
                 h_flex()
                     .gap_2()
                     .child(div().size(px(8.)).rounded_full().bg(dot))
-                    .child(div().text_sm().child(status)),
+                    .child(div().text_body().child(status)),
             )
             .child(self.field("access_token", cx))
             .when(has_refresh, |d| d.child(self.field("refresh_token", cx)))
@@ -717,7 +718,7 @@ impl Reqster {
                         .gap_3()
                         .max_h(px(560.))
                         .overflow_y_scroll()
-                        .child(div().text_xs().text_color(cx.theme().muted_foreground).child(hint))
+                        .child(div().text_meta().text_color(cx.theme().muted_foreground).child(hint))
                         .child(this.update(cx, |this, cx| this.render_auth_panel(cx).into_any_element())),
                 )
                 .footer(

@@ -1,5 +1,6 @@
 //! Confirmation, variables in use and keyboard shortcut dialogs.
 
+use crate::palette::TextScale as _;
 use std::rc::Rc;
 
 use gpui_kit::component::{
@@ -111,7 +112,7 @@ impl Reqster {
             let (v1, v2) = (view.clone(), view.clone());
             d.title(t!("Save the changes to '{name}'?", name = name))
                 .w(px(460.))
-                .child(div().text_sm().text_color(muted).child(if saved {
+                .child(div().text_body().text_color(muted).child(if saved {
                     t!("If you close it without saving, you lose what you changed since you last saved it.")
                 } else {
                     t!("You can get it back with Ctrl+Shift+T while the app is open.")
@@ -299,7 +300,7 @@ impl Reqster {
                 h_flex()
                     .gap_3()
                     .py(px(5.))
-                    .text_sm()
+                    .text_body()
                     .border_b_1()
                     .border_color(border)
                     .child(div().w(px(150.)).flex_none().font_family(mono.clone()).truncate().child(name))
@@ -308,9 +309,9 @@ impl Reqster {
                         Some(v) => div().flex_1().min_w_0().font_family(mono.clone()).truncate().child(v),
                         None => div().flex_1().min_w_0().text_color(danger).child(t!("no value")),
                     })
-                    .child(div().w(px(150.)).flex_none().text_xs().text_color(muted).truncate().child(origin))
+                    .child(div().w(px(150.)).flex_none().text_meta().text_color(muted).truncate().child(origin))
             };
-            let heading = |t: String| div().pt_3().pb_1().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(t);
+            let heading = |t: String| div().pt_3().pb_1().text_meta().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(t);
 
             let mut body = v_flex().child(heading(t!("In this request").to_uppercase()));
             if used.is_empty() {
@@ -409,7 +410,7 @@ pub(crate) fn shortcuts_view(cx: &App) -> Div {
         let mut col = v_flex().flex_1().min_w_0().gap_4();
         for (group, items) in chunk {
             let mut g = v_flex().gap_1p5().child(
-                div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(tr(*group).to_uppercase()),
+                div().text_meta().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(tr(*group).to_uppercase()),
             );
             for (keys, what) in items.iter() {
                 let keys = tr(*keys);
@@ -417,7 +418,7 @@ pub(crate) fn shortcuts_view(cx: &App) -> Div {
                 g = g.child(
                     h_flex()
                         .gap_3()
-                        .text_sm()
+                        .text_body()
                         .justify_between()
                         .child(div().min_w_0().truncate().child(tr(*what)))
                         .child(div().flex_none().child(Kbd::label(keys).outline())),

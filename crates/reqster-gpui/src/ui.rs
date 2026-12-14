@@ -1,5 +1,6 @@
 //! Drawing the interface with GPUI + gpui-component.
 
+use crate::palette::TextScale as _;
 use std::rc::Rc;
 
 use reqster_core::i18n::tr;
@@ -50,6 +51,7 @@ pub(crate) fn seg_control(
     let theme = cx.theme();
     let (bar, active_bg, active_fg, idle_fg, fg) =
         (theme.tab_bar_segmented, theme.background, theme.tab_active_foreground, theme.muted_foreground, theme.foreground);
+    let large = gpui_kit::component::text_scale::text_delta() > 2.5;
     let mut row = h_flex().w_full().p(px(2.)).gap(px(2.)).rounded(px(5.)).bg(bar);
     for (ix, (icon, label)) in items.iter().enumerate() {
         let on = ix == selected;
@@ -62,12 +64,13 @@ pub(crate) fn seg_control(
                 .gap(px(5.))
                 .justify_center()
                 .rounded(px(5.))
-                .text_xs()
+                .text_meta()
                 .font_weight(if on { FontWeight::MEDIUM } else { FontWeight::NORMAL })
                 .text_color(if on { active_fg } else { idle_fg })
                 .when(on, |d| d.bg(active_bg).shadow_xs())
                 .when(!on, |d| d.cursor_pointer().hover(move |d| d.text_color(fg)))
-                .child(Icon::new(*icon).xsmall())
+                // With large text the icons are left out so the names fit.
+                .when(!large, |d| d.child(Icon::new(*icon).xsmall()))
                 .child(*label)
                 .on_click(cx.listener(move |this, _, _, cx| on_select(this, ix, cx))),
         );
@@ -97,7 +100,7 @@ pub(crate) fn seg_text(
                 .px(px(8.))
                 .justify_center()
                 .rounded(px(5.))
-                .text_xs()
+                .text_meta()
                 .font_weight(if on { FontWeight::MEDIUM } else { FontWeight::NORMAL })
                 .text_color(if on { active_fg } else { idle_fg })
                 .when(on, |d| d.bg(active_bg).shadow_xs())
@@ -198,7 +201,7 @@ pub(crate) fn human_size(n: usize) -> String {
 }
 
 pub(crate) fn field_label(text: &'static str, cx: &App) -> Div {
-    div().text_xs().text_color(cx.theme().muted_foreground).child(text)
+    div().text_meta().text_color(cx.theme().muted_foreground).child(text)
 }
 
 /// Empty panel: icon, title, a hint and, when there is one, the shortcut.
@@ -234,7 +237,7 @@ pub(crate) fn empty_state(
                 div()
                     .max_w(px(380.))
                     .text_center()
-                    .text_xs()
+                    .text_meta()
                     .text_color(theme.muted_foreground)
                     .child(hint),
             )
@@ -243,7 +246,7 @@ pub(crate) fn empty_state(
             d.child(
                 h_flex()
                     .gap_1p5()
-                    .text_xs()
+                    .text_meta()
                     .text_color(theme.muted_foreground)
                     .child(t!("Shortcut"))
                     .child(Kbd::label(k)),
@@ -261,7 +264,7 @@ pub(crate) fn loading_state(text: &'static str, cx: &App) -> Div {
         .justify_center()
         .gap_2()
         .child(Spinner::new().color(muted))
-        .child(div().text_xs().text_color(muted).child(text))
+        .child(div().text_meta().text_color(muted).child(text))
 }
 
 /// Error panel. If the error is a known one, it says in plain words what
@@ -289,10 +292,10 @@ pub(crate) fn error_state(fallback: &'static str, raw: String, cx: &App) -> Div 
             v_flex()
                 .pl_6()
                 .gap_1()
-                .when(known, |d| d.pt_1().child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(theme.muted_foreground).child(t!("Technical details"))))
+                .when(known, |d| d.pt_1().child(div().text_meta().font_weight(FontWeight::MEDIUM).text_color(theme.muted_foreground).child(t!("Technical details"))))
                 .child(
                     div()
-                        .text_xs()
+                        .text_meta()
                         .when(known, |d| d.text_color(theme.muted_foreground).font_family(theme.mono_font_family.clone()))
                         .when(!known, |d| d.text_color(theme.foreground))
                         .child(e.detail),
@@ -323,7 +326,7 @@ fn fmt_ms(ms: f64) -> String {
 pub(crate) fn timing_button(r: &reqster_core::ResponseData, cx: &App) -> AnyElement {
     let total = r.total_ms;
     let Some(t) = r.timing.clone() else {
-        return div().text_xs().text_color(cx.theme().muted_foreground).child(fmt_ms(total)).into_any_element();
+        return div().text_meta().text_color(cx.theme().muted_foreground).child(fmt_ms(total)).into_any_element();
     };
     let ttfb = r.ttfb_ms;
     gpui_kit::component::popover::Popover::new("timing-pop")
@@ -354,7 +357,7 @@ pub(crate) fn timing_button(r: &reqster_core::ResponseData, cx: &App) -> AnyElem
                         .gap_1()
                         .child(
                             h_flex()
-                                .text_xs()
+                                .text_meta()
                                 .child(div().flex_1().text_color(theme.foreground).child(*name))
                                 .child(div().text_color(muted).child(fmt_ms(*ms))),
                         )
@@ -389,7 +392,7 @@ pub(crate) fn timing_button(r: &reqster_core::ResponseData, cx: &App) -> AnyElem
                 )
                 .child(list)
                 .child(
-                    div().text_xs().text_color(muted).child(if t.reused {
+                    div().text_meta().text_color(muted).child(if t.reused {
                         t!("Connection reused. First byte at {time}.", time = fmt_ms(ttfb))
                     } else {
                         t!("First byte arrived at {time}.", time = fmt_ms(ttfb))
@@ -420,7 +423,7 @@ pub(crate) fn status_pill(text: impl Into<SharedString>, color: Hsla) -> Div {
         .rounded_md()
         .bg(color.opacity(0.14))
         .text_color(color)
-        .text_xs()
+        .text_meta()
         .font_weight(FontWeight::SEMIBOLD)
         .child(text.into())
 }
@@ -428,7 +431,7 @@ pub(crate) fn status_pill(text: impl Into<SharedString>, color: Hsla) -> Div {
 /// Response details on one line, separated by dots.
 pub(crate) fn meta_line(items: Vec<String>, cx: &App) -> Div {
     let theme = cx.theme();
-    let mut row = h_flex().gap_2().text_xs().text_color(theme.muted_foreground);
+    let mut row = h_flex().gap_2().text_meta().text_color(theme.muted_foreground);
     for (ix, item) in items.into_iter().enumerate() {
         if ix > 0 {
             row = row.child(div().size(px(3.)).rounded_full().bg(theme.muted_foreground.opacity(0.6)));
@@ -466,7 +469,7 @@ impl Render for Reqster {
             .size_full()
             .bg(canvas)
             .text_color(fg)
-            .text_sm()
+            .text_body()
             .on_action(cx.listener(|this, _: &SendRequest, w, cx| this.send(w, cx)))
             .on_action(cx.listener(|this, _: &SaveRequest, w, cx| {
                 if !this.save_in_place(w, cx) {
@@ -535,7 +538,7 @@ impl Reqster {
                     .child(
                         img(app_logo()).size(px(24.)).flex_none(),
                     )
-                    .child(div().font_weight(FontWeight::SEMIBOLD).text_base().child("Reqster")),
+                    .child(div().font_weight(FontWeight::SEMIBOLD).text_title().child("Reqster")),
             )
             .child(div().w(px(10.)))
             .child(div().w(px(1.)).h(px(18.)).bg(cx.theme().border))
@@ -574,7 +577,7 @@ impl Reqster {
                     .bg(cx.theme().secondary)
                     .cursor_pointer()
                     .hover(|s| s.border_color(cx.theme().muted_foreground.opacity(0.5)))
-                    .text_sm()
+                    .text_body()
                     .text_color(cx.theme().muted_foreground)
                     .on_click(cx.listener(|this, _, w, cx| this.open_palette(w, cx)))
                     .child(Icon::new(IconName::Search).small())
@@ -751,7 +754,7 @@ impl Reqster {
                     .gap_2()
                     .text_color(muted)
                     .child(t!("Nothing matches '{q}'.", q = raw_query))
-                    .child(div().text_xs().child(t!("Searches by name, address and method.")))
+                    .child(div().text_meta().child(t!("Searches by name, address and method.")))
                     .child(
                         crate::ui::btn("search-clear")
                             .label(t!("Clear search"))
@@ -852,7 +855,7 @@ impl Reqster {
                             })),
                     )
                     .child(div().flex_1().truncate().child(e.name.clone()))
-                    .child(div().text_xs().text_color(muted).child(format!("{} var.", e.variables.len())))
+                    .child(div().text_meta().text_color(muted).child(format!("{} var.", e.variables.len())))
                     .context_menu(move |menu, _, _| {
                         menu.item(PopupMenuItem::new(t!("Edit…")).icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_env_dialog(EnvTarget::Env(id), w, cx))))
                             .item(
@@ -914,8 +917,8 @@ impl Reqster {
                             .gap_2()
                             .child(
                                 div()
-                                    .w(px(42.))
-                                    .text_xs()
+                                    .w(crate::palette::badge_w(42.))
+                                    .text_meta()
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(req_badge(&h.request).1)
                                     .child(req_badge(&h.request).0),
@@ -926,7 +929,7 @@ impl Reqster {
                         h_flex()
                             .gap_2()
                             .pl(px(50.))
-                            .text_xs()
+                            .text_meta()
                             .text_color(muted)
                             .child(match h.status {
                                 Some(s) => div().text_color(status_color(s)).child(s.to_string()),
@@ -1034,7 +1037,7 @@ impl Reqster {
                     })
                     .child(
                         div()
-                            .text_xs()
+                            .text_meta()
                             .font_weight(FontWeight::BOLD)
                             .text_color(req_badge(&t.req).1)
                             .child(req_badge(&t.req).0),
@@ -1378,9 +1381,9 @@ impl Reqster {
                 let muted = cx.theme().muted_foreground;
                 v_flex()
                     .gap_2()
-                    .child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(muted).child(t!("Query parameters")))
+                    .child(div().text_meta().font_weight(FontWeight::MEDIUM).text_color(muted).child(t!("Query parameters")))
                     .child(self.params.clone())
-                    .child(div().pt_3().text_xs().font_weight(FontWeight::MEDIUM).text_color(muted).child(t!("Path variables")))
+                    .child(div().pt_3().text_meta().font_weight(FontWeight::MEDIUM).text_color(muted).child(t!("Path variables")))
                     .child(self.path_vars.clone())
                     .into_any_element()
             }
@@ -1783,7 +1786,7 @@ impl Reqster {
                     .gap_2()
                     .px_2()
                     .pb_2()
-                    .text_xs()
+                    .text_meta()
                     .text_color(muted)
                     .when(!keeps_cookies, |d| {
                         d.child(gpui_kit::component::Icon::new(Lucide::CircleSlash).xsmall())
@@ -1898,7 +1901,7 @@ impl Reqster {
             div()
                 .pt_3()
                 .pb_1()
-                .text_xs()
+                .text_meta()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(muted)
                 .child(title)
@@ -1931,9 +1934,9 @@ impl Reqster {
                             .min_w_0()
                             .child(div().child(t.name.clone()))
                             .when_some(t.error.clone().filter(|_| !t.passed), |el, e| {
-                                el.child(div().text_xs().text_color(theme.danger).child(e))
+                                el.child(div().text_meta().text_color(theme.danger).child(e))
                             })
-                            .when(t.skipped, |el| el.child(div().text_xs().text_color(muted).child(t!("skipped")))),
+                            .when(t.skipped, |el| el.child(div().text_meta().text_color(muted).child(t!("skipped")))),
                     ),
             );
         }
@@ -1948,7 +1951,7 @@ impl Reqster {
                         v_flex()
                             .flex_1()
                             .child(div().child(t!("Error in the {src} script", src = src)))
-                            .child(div().text_xs().text_color(theme.danger).child(e)),
+                            .child(div().text_meta().text_color(theme.danger).child(e)),
                     ),
             );
         }
@@ -1973,12 +1976,12 @@ impl Reqster {
                         .items_center()
                         .child(Icon::new(Lucide::Variable).small().text_color(palette::accent()))
                         .child(div().font_weight(FontWeight::SEMIBOLD).child(c.key.clone()))
-                        .child(div().text_xs().text_color(muted).child(t!("in {scope}", scope = c.scope.label())))
+                        .child(div().text_meta().text_color(muted).child(t!("in {scope}", scope = c.scope.label())))
                         .child(div().flex_1().min_w_0().truncate().text_color(muted).child(v)),
                 );
             }
             for w in &ex.warnings {
-                col = col.child(div().py_1().text_xs().text_color(theme.warning).child(w.clone()));
+                col = col.child(div().py_1().text_meta().text_color(theme.warning).child(w.clone()));
             }
         }
         let logs: Vec<_> = ex.logs().cloned().collect();
@@ -1990,7 +1993,7 @@ impl Reqster {
                 .rounded(px(6.))
                 .bg(theme.muted.opacity(0.6))
                 .font_family("monospace")
-                .text_xs();
+                .text_meta();
             for l in logs {
                 let color = match l.level.as_str() {
                     "warn" => theme.warning,
@@ -2187,7 +2190,7 @@ impl Reqster {
                         .px_3()
                         .py_1p5()
                         .rounded(px(6.))
-                        .text_sm()
+                        .text_body()
                         .cursor_pointer()
                         .when(on, |d| d.bg(cx.theme().list_active).font_weight(FontWeight::MEDIUM))
                         .when(!on, |d| d.text_color(cx.theme().muted_foreground).hover(|s| s.bg(cx.theme().list_hover)))
@@ -2205,7 +2208,7 @@ impl Reqster {
                         .gap_2()
                         .child(
                             div()
-                                .text_xs()
+                                .text_meta()
                                 .text_color(theme.muted_foreground)
                                 .child(t!("With the active environment's variables filled in and the authorization included.")),
                         )
@@ -2454,7 +2457,7 @@ impl Reqster {
                         .gap_2()
                         .child(
                             div()
-                                .text_xs()
+                                .text_meta()
                                 .text_color(cx.theme().muted_foreground)
                                 .child(hint),
                         )
@@ -2495,7 +2498,7 @@ impl Reqster {
                     div()
                         .pt_2()
                         .pb_1()
-                        .text_xs()
+                        .text_meta()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.muted_foreground)
                         .child(t!("ITERATION {n} OF {total}", n = r.iteration + 1, total = rounds))
@@ -2509,12 +2512,12 @@ impl Reqster {
                     .border_color(theme.border)
                     .child({
                         let (label, color) = kind_badge(r.kind, r.method);
-                        div().w(px(48.)).text_xs().font_weight(FontWeight::BOLD).text_color(color).child(label)
+                        div().w(crate::palette::badge_w(48.)).text_meta().font_weight(FontWeight::BOLD).text_color(color).child(label)
                     })
                     .child(div().flex_1().truncate().child(r.name.clone()))
                     .child(div().w(px(64.)).flex().justify_end().when(r.passed + r.failed > 0, |el| {
                         let color = if r.failed == 0 { palette::green() } else { palette::red() };
-                        el.child(div().text_xs().text_color(color).child(format!("{}/{}", r.passed, r.passed + r.failed)))
+                        el.child(div().text_meta().text_color(color).child(format!("{}/{}", r.passed, r.passed + r.failed)))
                     }))
                     .child(div().w(px(96.)).flex().child(match (r.skipped, r.grpc_code, r.status) {
                         (true, _, _) => status_pill(t!("skipped"), theme.muted_foreground),
@@ -2526,7 +2529,7 @@ impl Reqster {
                         div()
                             .w(px(64.))
                             .text_right()
-                            .text_xs()
+                            .text_meta()
                             .text_color(theme.muted_foreground)
                             .child(if r.skipped { String::new() } else { format!("{:.0} ms", r.ms) }),
                     )
@@ -2535,14 +2538,14 @@ impl Reqster {
                     v_flex()
                         .pl(px(60.))
                         .pb_1()
-                        .children(r.failures.iter().map(|f| div().text_xs().text_color(theme.danger).child(f.clone())))
+                        .children(r.failures.iter().map(|f| div().text_meta().text_color(theme.danger).child(f.clone())))
                         .into_any_element()
                 });
                 header.into_iter().chain(Some(row)).chain(fails)
             }));
             let errors = v_flex().gap_1().children(run.rows.iter().filter_map(|r| {
                 let round_label = if rounds > 1 { format!(" ({})", t!("iteration {n}", n = r.iteration + 1)) } else { String::new() };
-                r.error.as_ref().map(|e| div().text_xs().text_color(theme.danger).child(format!("{}{round_label}: {e}", r.name)))
+                r.error.as_ref().map(|e| div().text_meta().text_color(theme.danger).child(format!("{}{round_label}: {e}", r.name)))
             }));
             d.title(t!("Run '{name}'", name = run.collection))
                 .w(px(720.))

@@ -2,6 +2,7 @@
 //! response. Only the rows that fit on screen are drawn, so a huge response
 //! does not freeze the window.
 
+use crate::palette::TextScale as _;
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -184,7 +185,7 @@ impl Reqster {
                 ),
             )
             .when(filtering, |d| {
-                d.child(div().text_xs().text_color(muted).child(match hits {
+                d.child(div().text_meta().text_color(muted).child(match hits {
                     0 => t!("Nothing matches").to_string(),
                     1 => t!("1 match").to_string(),
                     n => t!("{n} matches", n = n),
@@ -246,7 +247,7 @@ impl Reqster {
                     d.child(
                         div()
                             .pt_1()
-                            .text_xs()
+                            .text_meta()
                             .text_color(muted)
                             .child(t!("Showing the first 100,000 rows. Use the filter to find the rest.")),
                     )
@@ -284,7 +285,7 @@ impl Reqster {
             .gap_1()
             .rounded_sm()
             .font_family(mono)
-            .text_sm()
+            .text_body()
             .hover(|s| s.bg(theme.list_hover))
             .when(row.hit, |d| d.bg(theme.warning.opacity(0.14)))
             .when(expandable, |d| {

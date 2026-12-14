@@ -285,7 +285,7 @@ impl RenderOnce for Kbd {
             .text_center()
             .rounded(cx.theme().radius.half())
             .line_height(relative(1.))
-            .text_xs()
+            .text_size(crate::text_scale::text_px(11.))
             .whitespace_normal()
             .flex_shrink_0()
             .refine_style(&self.style)

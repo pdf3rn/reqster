@@ -86,6 +86,9 @@ pub struct SpaceIndex {
     /// App theme: empty is dark, or "light" / "system".
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub theme: String,
+    /// Text size: empty is small, or "normal" / "large".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text_size: String,
 }
 
 impl Default for SpaceIndex {
@@ -96,6 +99,7 @@ impl Default for SpaceIndex {
             spaces: vec![Space { id, name: "Personal".into(), dir: String::new(), git: None }],
             language: String::new(),
             theme: String::new(),
+            text_size: String::new(),
         }
     }
 }

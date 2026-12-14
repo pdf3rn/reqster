@@ -1,6 +1,7 @@
 //! Saved cookies: the manager dialog (list by site, add, edit, delete) and
 //! the switch that turns cookies on or off for a collection.
 
+use crate::palette::TextScale as _;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
     button::ButtonVariants as _,
@@ -238,7 +239,7 @@ impl Reqster {
             .p_3()
             .rounded(px(6.))
             .bg(muted_bg)
-            .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(if adding { t!("New cookie") } else { t!("Edit cookie") }))
+            .child(div().text_body().font_weight(FontWeight::MEDIUM).child(if adding { t!("New cookie") } else { t!("Edit cookie") }))
             .child(h_flex().gap_3().child(field(t!("Site"), &f.domain, cx)).child(div().w(px(160.)).child(field(t!("Path"), &f.path, cx))))
             .child(h_flex().gap_3().child(div().w(px(220.)).child(field(t!("Name"), &f.name, cx))).child(field(t!("Value"), &f.value, cx)))
             .child(
@@ -249,7 +250,7 @@ impl Reqster {
                     .child(check("ck-secure", t!("Only over HTTPS (Secure)"), f.secure, |f, on| f.secure = on))
                     .child(check("ck-http", "HttpOnly", f.http_only, |f, on| f.http_only = on)),
             )
-            .when(!f.error.is_empty(), |d| d.child(div().text_sm().text_color(danger).child(f.error.clone())))
+            .when(!f.error.is_empty(), |d| d.child(div().text_body().text_color(danger).child(f.error.clone())))
             .child(
                 h_flex()
                     .gap_2()
@@ -295,7 +296,7 @@ impl Reqster {
             body = body.child(
                 h_flex()
                     .gap_2()
-                    .text_xs()
+                    .text_meta()
                     .text_color(muted)
                     .child(gpui_kit::component::Icon::new(Lucide::CircleSlash).xsmall())
                     .child(t!("Not used by: {list}. Turn it on in each collection's menu.", list = off.join(", "))),
@@ -316,10 +317,10 @@ impl Reqster {
                     .gap_2()
                     .py_6()
                     .child(gpui_kit::component::Icon::new(Lucide::Cookie).large().text_color(muted))
-                    .child(div().text_sm().text_color(muted).child(t!("No cookies yet. They appear here when a response sets one."))),
+                    .child(div().text_body().text_color(muted).child(t!("No cookies yet. They appear here when a response sets one."))),
             );
         } else if shown.is_empty() {
-            list = list.child(div().text_sm().text_color(muted).py_2().child(t!("No cookie matches the filter.")));
+            list = list.child(div().text_body().text_color(muted).py_2().child(t!("No cookie matches the filter.")));
         }
         let mut sites: Vec<(String, Vec<StoredCookie>)> = Vec::new();
         for c in shown {
@@ -338,8 +339,8 @@ impl Reqster {
                     .border_b_1()
                     .border_color(border)
                     .child(gpui_kit::component::Icon::new(Lucide::Earth).xsmall().text_color(muted))
-                    .child(div().text_sm().font_weight(FontWeight::MEDIUM).text_color(fg).child(site.clone()))
-                    .child(div().text_xs().text_color(muted).child(cookies.len().to_string()))
+                    .child(div().text_body().font_weight(FontWeight::MEDIUM).text_color(fg).child(site.clone()))
+                    .child(div().text_meta().text_color(muted).child(cookies.len().to_string()))
                     .child(div().flex_1())
                     .child(
                         crate::ui::btn(SharedString::from(format!("ck-site-del-{site}")))
@@ -376,13 +377,13 @@ impl Reqster {
                         .px_3()
                         .py_1p5()
                         .when(i > 0, |d| d.border_t_1().border_color(border.opacity(0.6)))
-                        .child(div().w(px(150.)).flex_shrink_0().text_sm().font_family("monospace").truncate().child(c.name.clone()))
+                        .child(div().w(px(150.)).flex_shrink_0().text_body().font_family("monospace").truncate().child(c.name.clone()))
                         .child(
                             v_flex()
                                 .flex_1()
                                 .min_w_0()
-                                .child(div().text_sm().font_family("monospace").truncate().child(c.value.clone()))
-                                .child(div().text_xs().text_color(muted).truncate().child(flags.join(" · "))),
+                                .child(div().text_body().font_family("monospace").truncate().child(c.value.clone()))
+                                .child(div().text_meta().text_color(muted).truncate().child(flags.join(" · "))),
                         )
                         .child(
                             crate::ui::btn(SharedString::from(format!("ck-edit-{key}")))

@@ -1366,7 +1366,7 @@ impl PopupMenu {
 
         let this = MenuItemElement::new(ix)
             .relative()
-            .text_sm()
+            .text_size(crate::text_scale::text_px(12.))
             .py_0()
             .px(INNER_PADDING)
             .rounded(radius)

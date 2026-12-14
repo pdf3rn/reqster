@@ -569,7 +569,7 @@ impl InputGroupButton {
             size => size,
         };
         let content_style = div()
-            .text_sm()
+            .text_size(crate::text_scale::text_px(12.))
             .line_height(rems(1.25))
             .map(|this| match self.size {
                 Size::XSmall => this.gap_1(),
@@ -599,7 +599,7 @@ impl InputGroupButton {
                 .when(disabled, |this| this.opacity(0.5))
             })
             .when(disabled, |this| this.focus_ring(false))
-            .text_sm()
+            .text_size(crate::text_scale::text_px(12.))
             .font_medium()
             .border_1()
             .shadow_none()
@@ -716,7 +716,7 @@ impl RenderOnce for InputGroupText {
         h_flex()
             .flex_row_dir(cx)
             .gap_2()
-            .text_sm()
+            .text_size(crate::text_scale::text_px(12.))
             .text_color(cx.theme().muted_foreground)
             .refine_style(&self.style)
             .children(self.children.into_iter().map(addon_child))
@@ -732,7 +732,7 @@ fn addon_child(mut child: AnyElement) -> AnyElement {
         // default; an explicit size stays with the icon.
         div()
             .flex_none()
-            .text_base()
+            .text_size(crate::text_scale::text_px(14.))
             .child(child)
             .into_any_element()
     } else {

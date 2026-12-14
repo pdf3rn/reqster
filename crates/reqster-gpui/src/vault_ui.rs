@@ -4,6 +4,7 @@
 //! used as `{{vault:name}}`. The credentials dialog shows what a synced space
 //! would upload as it is, and moves it to the vault in one click.
 
+use crate::palette::TextScale as _;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
@@ -69,7 +70,7 @@ impl Reqster {
                         .border_1()
                         .border_color(danger.opacity(0.4))
                         .bg(danger.opacity(0.08))
-                        .child(div().text_sm().text_color(danger).child(err.clone()))
+                        .child(div().text_body().text_color(danger).child(err.clone()))
                         .child(
                             h_flex().child(
                                 crate::ui::btn("vault-new")
@@ -113,7 +114,7 @@ impl Reqster {
                         .pt_2()
                         .border_t_1()
                         .border_color(border)
-                        .text_xs()
+                        .text_meta()
                         .text_color(muted)
                         .child(gpui_kit::component::Icon::new(Lucide::KeyRound).xsmall())
                         .child(text),
@@ -225,7 +226,7 @@ impl Reqster {
                     h_flex()
                         .gap_3()
                         .py(px(6.))
-                        .text_sm()
+                        .text_body()
                         .border_b_1()
                         .border_color(border)
                         .child(
@@ -233,15 +234,15 @@ impl Reqster {
                                 .flex_1()
                                 .min_w_0()
                                 .child(div().truncate().child(f.field.clone()))
-                                .child(div().text_xs().text_color(muted).truncate().child(f.place.clone())),
+                                .child(div().text_meta().text_color(muted).truncate().child(f.place.clone())),
                         )
-                        .child(div().w(px(110.)).flex_none().font_family(mono.clone()).text_xs().text_color(muted).truncate().child(masked(&f.value)))
+                        .child(div().w(px(110.)).flex_none().font_family(mono.clone()).text_meta().text_color(muted).truncate().child(masked(&f.value)))
                         .child(
                             div()
                                 .w(px(230.))
                                 .flex_none()
                                 .font_family(mono.clone())
-                                .text_xs()
+                                .text_meta()
                                 .truncate()
                                 .child(format!("{{{{{}{}}}}}", vault::PREFIX, f.name)),
                         ),
@@ -255,7 +256,7 @@ impl Reqster {
                         .items_start()
                         .child(gpui_kit::component::Icon::new(Lucide::ShieldAlert).text_color(warning))
                         .child(
-                            div().text_sm().child(t!(
+                            div().text_body().child(t!(
                                 "{count} would go to the Git repo as they are. Anyone who can read the repo could use them.",
                                 count = count
                             )),

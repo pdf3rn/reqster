@@ -1,5 +1,6 @@
 //! Drawing of the WebSocket, server-sent events (SSE) and gRPC panels.
 
+use crate::palette::TextScale as _;
 use reqster_core::ws::{WsDir, WsPayload};
 use reqster_core::{t, RequestKind};
 use gpui_kit::component::{
@@ -131,7 +132,7 @@ impl Reqster {
                     RequestKind::SocketIo => Some(
                         h_flex()
                             .gap_2()
-                            .child(div().w(px(56.)).text_sm().text_color(muted).child(t!("Event")))
+                            .child(div().w(px(56.)).text_body().text_color(muted).child(t!("Event")))
                             .child(div().flex_1().child(Input::new(&self.rt_event).small()))
                             .child(
                                 Checkbox::new("sio-ack")
@@ -149,9 +150,9 @@ impl Reqster {
                     RequestKind::Mqtt => Some(
                         h_flex()
                             .gap_2()
-                            .child(div().w(px(56.)).text_sm().text_color(muted).child(t!("Topic")))
+                            .child(div().w(px(56.)).text_body().text_color(muted).child(t!("Topic")))
                             .child(div().flex_1().child(Input::new(&self.rt_event).small()))
-                            .child(div().text_sm().text_color(muted).child("QoS"))
+                            .child(div().text_body().text_color(muted).child("QoS"))
                             .child(
                                 h_flex().gap_0p5().p_0p5().rounded_md().bg(cx.theme().muted).children((0u8..3).map(|q| {
                                     crate::ui::btn(SharedString::from(format!("mqtt-qos-{q}")))
@@ -214,7 +215,7 @@ impl Reqster {
                                     .on_click(cx.listener(|this, _, w, cx| this.ws_save_message(w, cx))),
                             )
                             .when(!open, |d| {
-                                d.child(div().text_xs().text_color(muted).child(t!("Connect to be able to send.")))
+                                d.child(div().text_meta().text_color(muted).child(t!("Connect to be able to send.")))
                             }),
                     )
                     .when(!saved.is_empty(), |d| {
@@ -226,7 +227,7 @@ impl Reqster {
                 .gap_2()
                 .child(crate::ui::field_label(t!("Client ID"), cx))
                 .child(Input::new(&self.rt_client).small())
-                .child(div().text_xs().text_color(muted).child(t!(
+                .child(div().text_meta().text_color(muted).child(t!(
                     "The session starts clean and the client checks that the broker is alive every 30 seconds."
                 )))
                 .into_any_element(),
@@ -236,13 +237,13 @@ impl Reqster {
                 .child(Input::new(&self.rt_path).small())
                 .child(crate::ui::field_label(t!("Auth payload (JSON sent when joining the namespace)"), cx))
                 .child(Input::new(&self.rt_auth).small())
-                .child(div().text_xs().text_color(muted).child(t!(
+                .child(div().text_meta().text_color(muted).child(t!(
                     "The URL path is the namespace. Headers and params go with the connection, and the message is sent as the event's argument (JSON or text)."
                 )))
                 .into_any_element(),
             Topics => v_flex()
                 .gap_2()
-                .child(div().text_xs().text_color(muted).child(t!(
+                .child(div().text_meta().text_color(muted).child(t!(
                     "The topics are subscribed when you connect. Use + for one level and # for the rest. The value is the QoS."
                 )))
                 .child(self.rt_topics.clone())
@@ -262,7 +263,7 @@ impl Reqster {
             Headers => self.headers.clone().into_any_element(),
             Auth => {
                 let note = (kind == RequestKind::Mqtt).then(|| {
-                    div().text_xs().text_color(muted).child(t!("MQTT uses the username and password of Basic auth, or the ones in the URL."))
+                    div().text_meta().text_color(muted).child(t!("MQTT uses the username and password of Basic auth, or the ones in the URL."))
                 });
                 v_flex().gap_2().children(note).child(self.render_auth_panel(cx)).into_any_element()
             }
@@ -391,7 +392,7 @@ impl Reqster {
                                 .w(px(92.))
                                 .flex_shrink_0()
                                 .pt(px(2.))
-                                .text_xs()
+                                .text_meta()
                                 .text_color(muted)
                                 .child(m.at.with_timezone(&chrono::Local).format("%H:%M:%S%.3f").to_string()),
                         )
@@ -403,7 +404,7 @@ impl Reqster {
                                 .when_some(m.label.clone(), |d, label| {
                                     d.child(
                                         div()
-                                            .text_xs()
+                                            .text_meta()
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(if outgoing { palette::blue() } else { palette::green() })
                                             .child(label),
@@ -431,8 +432,8 @@ impl Reqster {
                         v_flex()
                             .gap_0p5()
                             .child(div().text_color(theme.danger).font_weight(FontWeight::MEDIUM).child(ex.title))
-                            .child(div().text_xs().text_color(theme.foreground).child(ex.hint))
-                            .child(div().text_xs().text_color(muted).child(ex.detail)),
+                            .child(div().text_meta().text_color(theme.foreground).child(ex.hint))
+                            .child(div().text_meta().text_color(muted).child(ex.detail)),
                     )
                 }
             })
@@ -482,7 +483,7 @@ impl Reqster {
                     .child(
                         h_flex()
                             .gap_2()
-                            .child(div().flex_1().text_xs().text_color(muted).child(info))
+                            .child(div().flex_1().text_meta().text_color(muted).child(info))
                             .child(
                                 crate::ui::btn("grpc-template")
                                     .icon(Lucide::WandSparkles)
@@ -545,7 +546,7 @@ impl Reqster {
                                 .primary()
                                 .on_click(cx.listener(|this, _, w, cx| this.grpc_load_schema(w, cx))),
                         )
-                        .child(div().flex_1().text_xs().text_color(schema_line.1).child(schema_line.0)),
+                        .child(div().flex_1().text_meta().text_color(schema_line.1).child(schema_line.0)),
                 )
                 .into_any_element(),
         };
@@ -651,5 +652,5 @@ impl Reqster {
 }
 
 fn field_label_owned(text: String, color: Hsla) -> Div {
-    div().text_xs().text_color(color).child(text)
+    div().text_meta().text_color(color).child(text)
 }

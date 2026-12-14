@@ -1,6 +1,7 @@
 //! Collection documentation: description, browser preview and export to
 //! HTML or Markdown.
 
+use crate::palette::TextScale as _;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
     button::ButtonVariants as _, h_flex, input::Editor, v_flex, ActiveTheme as _, Sizable as _, WindowExt as _,
@@ -68,11 +69,11 @@ impl Reqster {
                     v_flex()
                         .gap_3()
                         .child(
-                            div().text_xs().text_color(muted).child(
+                            div().text_meta().text_color(muted).child(
                                 t!("Secrets are not included."),
                             ),
                         )
-                        .child(div().text_sm().child(summary.clone()))
+                        .child(div().text_body().child(summary.clone()))
                         .child(field_label(t!("Collection description (Markdown)"), cx))
                         .child(
                             div()

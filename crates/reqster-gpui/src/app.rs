@@ -712,6 +712,7 @@ impl Reqster {
             _subs: subs,
         };
         this.load_editors(window, cx);
+        this.apply_text_size(window, cx);
         this.apply_theme(window, cx);
         this.start_sync_ticker(window, cx);
         if this.ws.settings.check_updates {

@@ -1,6 +1,7 @@
 //! Settings: a large dialog with the sections on the left. Every change is
 //! saved as soon as it is made.
 
+use crate::palette::TextScale as _;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, Sizable as _, WindowExt as _,
@@ -192,6 +193,30 @@ impl Reqster {
         cx.notify();
     }
 
+    /// Puts the text size ("" small, "normal" or "large") and remembers it.
+    pub fn set_text_size(&mut self, size: &str, window: &mut Window, cx: &mut Cx) {
+        if self.spaces.text_size != size {
+            self.spaces.text_size = size.to_string();
+            let _ = reqster_core::spaces::save_index(&self.spaces);
+        }
+        self.apply_text_size(window, cx);
+    }
+
+    /// Applies the saved text size to every text in the app.
+    pub fn apply_text_size(&mut self, window: &mut Window, cx: &mut Cx) {
+        let delta = match self.spaces.text_size.as_str() {
+            "normal" => 2.,
+            "large" => 3.,
+            _ => 0.,
+        };
+        gpui_kit::component::text_scale::set_text_delta(delta);
+        gpui_kit::component::Theme::update(cx, |theme| {
+            theme.mono_font_size = gpui_kit::component::text_scale::text_px(12.);
+        });
+        window.refresh();
+        cx.notify();
+    }
+
     fn set_language(&mut self, code: &str, cx: &mut Cx) {
         if self.spaces.language == code {
             return;
@@ -217,7 +242,7 @@ impl Reqster {
             .px_2()
             .pt_4()
             .gap(px(2.))
-            .child(div().px_2().pb_3().text_base().font_weight(FontWeight::SEMIBOLD).child(t!("Settings")));
+            .child(div().px_2().pb_3().text_title().font_weight(FontWeight::SEMIBOLD).child(t!("Settings")));
         for ix in 0..SECTIONS {
             let on = ix == current;
             nav = nav.child(
@@ -227,7 +252,7 @@ impl Reqster {
                     .px_2()
                     .gap_2()
                     .rounded(px(6.))
-                    .text_sm()
+                    .text_body()
                     .text_color(fg)
                     .when(on, |d| d.bg(active).font_weight(FontWeight::MEDIUM))
                     .when(!on, |d| d.cursor_pointer().hover(move |d| d.bg(hover)))
@@ -252,7 +277,7 @@ impl Reqster {
                 .flex_1()
                 .min_w_0()
                 .h_full()
-                .child(div().px_6().pt_5().pb_4().text_lg().font_weight(FontWeight::SEMIBOLD).child(section_name(current)))
+                .child(div().px_6().pt_5().pb_4().text_heading().font_weight(FontWeight::SEMIBOLD).child(section_name(current)))
                 .child(
                     div()
                         .id("set-body")
@@ -270,6 +295,11 @@ impl Reqster {
             "en" => "English",
             "es" => "Español",
             _ => t!("Same as the system"),
+        };
+        let size_ix = match self.spaces.text_size.as_str() {
+            "normal" => 1,
+            "large" => 2,
+            _ => 0,
         };
         let theme_ix = match self.spaces.theme.as_str() {
             "light" => 1,
@@ -305,6 +335,18 @@ impl Reqster {
                         &[t!("Dark"), t!("Light"), t!("System")],
                         theme_ix,
                         |this, ix, w, cx| this.set_theme(["", "light", "system"][ix], w, cx),
+                        cx,
+                    ),
+                    cx,
+                ),
+                row(
+                    t!("Text size"),
+                    None,
+                    seg_text(
+                        "set-text-size",
+                        &[t!("Small"), t!("Normal"), t!("Large")],
+                        size_ix,
+                        |this, ix, w, cx| this.set_text_size(["", "normal", "large"][ix], w, cx),
                         cx,
                     ),
                     cx,
@@ -407,7 +449,7 @@ impl Reqster {
                 ],
                 cx,
             ))
-            .when_some(err, |d, e| d.child(div().text_xs().text_color(danger).child(t!("Invalid settings: {e}", e = e))))
+            .when_some(err, |d, e| d.child(div().text_meta().text_color(danger).child(t!("Invalid settings: {e}", e = e))))
     }
 
     fn settings_data(&mut self, cx: &mut Cx) -> impl IntoElement {
@@ -420,8 +462,8 @@ impl Reqster {
                     v_flex()
                         .min_w_0()
                         .gap_0p5()
-                        .child(div().text_sm().child(t!("Data folder")))
-                        .child(div().text_xs().text_color(muted).truncate().child(data)),
+                        .child(div().text_body().child(t!("Data folder")))
+                        .child(div().text_meta().text_color(muted).truncate().child(data)),
                     btn("set-copy-dir")
                         .icon(Lucide::Copy)
                         .label(t!("Copy"))
@@ -490,8 +532,8 @@ fn row(title: &'static str, note: Option<&'static str>, control: impl IntoElemen
         v_flex()
             .min_w_0()
             .gap_0p5()
-            .child(div().text_sm().child(title))
-            .when_some(note, |d, n| d.child(div().text_xs().text_color(muted).child(n))),
+            .child(div().text_body().child(title))
+            .when_some(note, |d, n| d.child(div().text_meta().text_color(muted).child(n))),
         control,
         cx,
     )

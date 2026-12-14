@@ -1,6 +1,7 @@
 //! Workspaces and their Git sync: switching, creating, renaming and deleting
 //! spaces, and the dialog to connect a repo.
 
+use crate::palette::TextScale as _;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -273,7 +274,7 @@ impl Reqster {
                             el.child(
                                 div()
                                     .pt_1()
-                                    .text_xs()
+                                    .text_meta()
                                     .text_color(cx.theme().muted_foreground)
                                     .child(t!("It starts empty, with its own collections, environments and history.")),
                             )
@@ -374,12 +375,12 @@ impl Reqster {
                 )
                 .child(
                     div()
-                        .text_xs()
+                        .text_meta()
                         .text_color(muted)
                         .child(t!("Secret values are not uploaded.")),
                 );
             if let Some((color, text)) = status {
-                body = body.child(div().pt_1().text_xs().text_color(color).child(text));
+                body = body.child(div().pt_1().text_meta().text_color(color).child(text));
             }
             if conflict {
                 body = body.child(

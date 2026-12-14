@@ -1,6 +1,7 @@
 //! Client certificates (mTLS): per domain, with PEM files or a PFX.
 //! They apply to HTTP, WebSocket and gRPC, in the app and in reqster-cli.
 
+use crate::palette::TextScale as _;
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName as Lucide;
@@ -176,7 +177,7 @@ impl Reqster {
         let certs = self.ws.settings.client_certs.clone();
         let mut list = v_flex().gap_1();
         if certs.is_empty() {
-            list = list.child(div().text_sm().text_color(muted).child(t!("No certificates yet.")));
+            list = list.child(div().text_body().text_color(muted).child(t!("No certificates yet.")));
         }
         for (ix, c) in certs.iter().enumerate() {
             let files = if !c.pfx_path.is_empty() {
@@ -207,8 +208,8 @@ impl Reqster {
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .child(div().text_sm().font_weight(FontWeight::MEDIUM).truncate().child(c.host.clone()))
-                            .child(div().text_xs().text_color(muted).truncate().child(files)),
+                            .child(div().text_body().font_weight(FontWeight::MEDIUM).truncate().child(c.host.clone()))
+                            .child(div().text_meta().text_color(muted).truncate().child(files)),
                     )
                     .child(
                         crate::ui::btn(SharedString::from(format!("cert-del-{ix}")))
@@ -239,7 +240,7 @@ impl Reqster {
             .p_3()
             .rounded(px(6.))
             .bg(theme.muted.opacity(0.4))
-            .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(t!("Add certificate")))
+            .child(div().text_body().font_weight(FontWeight::MEDIUM).child(t!("Add certificate")))
             .child(v_flex().gap_1().child(field_label(t!("Domain"), cx)).child(Input::new(&f.host).small()))
             .child(
                 h_flex()
@@ -248,7 +249,7 @@ impl Reqster {
                     .child(div().flex_1().child(file_row(t!("Certificate (CRT or PEM)"), &f.cert, "cert-pick-crt", 1, cx)))
                     .child(div().flex_1().child(file_row(t!("Private key (KEY)"), &f.key, "cert-pick-key", 2, cx))),
             )
-            .child(div().text_xs().text_color(muted).child(t!("Or a single PFX/P12 file with its password:")))
+            .child(div().text_meta().text_color(muted).child(t!("Or a single PFX/P12 file with its password:")))
             .child(
                 h_flex()
                     .gap_3()
@@ -262,7 +263,7 @@ impl Reqster {
                             .child(Input::new(&f.pass).small().mask_toggle()),
                     ),
             )
-            .when(!f.error.is_empty(), |d| d.child(div().text_sm().text_color(theme.danger).child(f.error.clone())))
+            .when(!f.error.is_empty(), |d| d.child(div().text_body().text_color(theme.danger).child(f.error.clone())))
             .child(
                 h_flex().justify_end().child(
                     crate::ui::btn("cert-add")
@@ -276,7 +277,7 @@ impl Reqster {
         v_flex()
             .gap_3()
             .child(
-                div().text_xs().text_color(muted).child(
+                div().text_meta().text_color(muted).child(
                     t!("Keys with a password have to come in a PFX."),
                 ),
             )

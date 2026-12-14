@@ -244,10 +244,10 @@ impl<T: Styled> StyleSized<T> for T {
     #[inline]
     fn input_text_size(self, size: Size) -> Self {
         match size {
-            Size::XSmall => self.text_xs(),
-            Size::Small => self.text_sm(),
-            Size::Medium => self.text_sm(),
-            Size::Large => self.text_base(),
+            Size::XSmall => self.text_size(crate::text_scale::text_px(11.)),
+            Size::Small => self.text_size(crate::text_scale::text_px(12.)),
+            Size::Medium => self.text_size(crate::text_scale::text_px(12.)),
+            Size::Large => self.text_size(crate::text_scale::text_px(14.)),
             Size::Size(size) => self.text_size(size * 0.875),
         }
     }
@@ -336,9 +336,9 @@ impl<T: Styled> StyleSized<T> for T {
 
     fn button_text_size(self, size: Size) -> Self {
         match size {
-            Size::XSmall => self.text_xs(),
-            Size::Small | Size::Medium => self.text_sm(),
-            _ => self.text_base(),
+            Size::XSmall => self.text_size(crate::text_scale::text_px(11.)),
+            Size::Small | Size::Medium => self.text_size(crate::text_scale::text_px(12.)),
+            _ => self.text_size(crate::text_scale::text_px(14.)),
         }
     }
 }

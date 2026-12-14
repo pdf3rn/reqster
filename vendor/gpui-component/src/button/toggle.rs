@@ -208,10 +208,10 @@ impl RenderOnce for Toggle {
             .items_center()
             .justify_center()
             .map(|this| match self.size {
-                Size::XSmall => this.min_w_5().h_5().px_0p5().text_xs(),
-                Size::Small => this.min_w_6().h_6().px_1().text_sm(),
-                Size::Large => this.min_w_9().h_9().px_3().text_base(),
-                _ => this.min_w_8().h_8().px_2().text_sm(),
+                Size::XSmall => this.min_w_5().h_5().px_0p5().text_size(crate::text_scale::text_px(11.)),
+                Size::Small => this.min_w_6().h_6().px_1().text_size(crate::text_scale::text_px(12.)),
+                Size::Large => this.min_w_9().h_9().px_3().text_size(crate::text_scale::text_px(14.)),
+                _ => this.min_w_8().h_8().px_2().text_size(crate::text_scale::text_px(12.)),
             })
             .when(border_corners.top_left, |this| this.rounded_tl(rounding))
             .when(border_corners.top_right, |this| this.rounded_tr(rounding))

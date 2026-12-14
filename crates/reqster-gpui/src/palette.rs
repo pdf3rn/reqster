@@ -87,6 +87,7 @@ pub fn set_mode(dark: bool, window: Option<&mut Window>, cx: &mut App) {
     Theme::change(mode, window, cx);
     Theme::update(cx, |theme| {
         theme.font_family = "Inter".into();
+        theme.mono_font_size = gpui_kit::component::text_scale::text_px(12.);
         theme.radius = px(5.);
         theme.radius_lg = px(8.);
         let c = &mut theme.colors;
@@ -163,3 +164,34 @@ pub fn set_mode(dark: bool, window: Option<&mut Window>, cx: &mut App) {
         c.success = green();
     });
 }
+
+/// The app's type scale. Every text uses one of these four sizes, so the
+/// screens look even: 11 for details, 12 for the main text, 14 for titles
+/// and 15 for the title of a page. The text size chosen in Settings adds
+/// the same step to all of them.
+/// Width of a column of method badges, grown with the text size so a long
+/// method such as MQTT never touches the name next to it.
+pub fn badge_w(base: f32) -> gpui_kit::Pixels {
+    px(base + gpui_kit::component::text_scale::text_delta() * 3.5)
+}
+
+pub trait TextScale: gpui_kit::Styled + Sized {
+    /// Details next to the main text: counts, hints, method badges.
+    fn text_meta(self) -> Self {
+        self.text_size(gpui_kit::component::text_scale::text_px(11.))
+    }
+    /// The main text: tree, tabs, fields, buttons and rows.
+    fn text_body(self) -> Self {
+        self.text_size(gpui_kit::component::text_scale::text_px(12.))
+    }
+    /// Titles of dialogs and groups.
+    fn text_title(self) -> Self {
+        self.text_size(gpui_kit::component::text_scale::text_px(14.))
+    }
+    /// The title of a page, such as a section of Settings.
+    fn text_heading(self) -> Self {
+        self.text_size(gpui_kit::component::text_scale::text_px(15.))
+    }
+}
+
+impl<T: gpui_kit::Styled> TextScale for T {}

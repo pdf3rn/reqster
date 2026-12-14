@@ -985,9 +985,9 @@ impl RenderOnce for Tab {
             // A folder tab's curves reach past its bounds.
             .when(!folder, |this| this.overflow_hidden())
             .map(|this| match self.size {
-                Size::XSmall => this.text_xs(),
-                Size::Large => this.text_base(),
-                _ => this.text_sm(),
+                Size::XSmall => this.text_size(crate::text_scale::text_px(11.)),
+                Size::Large => this.text_size(crate::text_scale::text_px(14.)),
+                _ => this.text_size(crate::text_scale::text_px(12.)),
             })
             .rounded(radius)
             .when(folder, |this| {

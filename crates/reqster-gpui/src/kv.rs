@@ -4,6 +4,7 @@
 //! Variable tables also have a search box, hidden secret values, a counter
 //! and warnings about repeated names.
 
+use crate::palette::TextScale as _;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
     ActiveTheme as _, IconName, Selectable as _, Sizable as _, WindowExt as _,
@@ -293,7 +294,7 @@ impl Render for KvEditor {
                 bar = bar.child(div().w(px(260.)).child(Input::new(search).small().cleanable(true)));
             }
             if let Some(summary) = self.summary(cx) {
-                bar = bar.child(div().text_xs().text_color(muted).child(summary));
+                bar = bar.child(div().text_meta().text_color(muted).child(summary));
             }
             let bar = bar.child(div().flex_1());
             root = root.child(if self.vault { bar } else { bar.child(self.bulk_toggle_button(cx)) });
@@ -307,7 +308,7 @@ impl Render for KvEditor {
                 .child(Textarea::new(bulk).h(px(if variables { 300. } else { 170. })))
                 .child(
                     div()
-                        .text_xs()
+                        .text_meta()
                         .text_color(muted)
                         .child(t!("One per line, as key: value. Start the line with // to disable it.")),
                 );
@@ -324,7 +325,7 @@ impl Render for KvEditor {
             let header = h_flex()
                 .gap_2()
                 .px_1()
-                .text_xs()
+                .text_meta()
                 .text_color(muted)
                 .child(div().w(px(20.)))
                 .child(div().flex_1().child(self.key_ph.clone()))
@@ -428,7 +429,7 @@ impl Render for KvEditor {
                     div()
                         .px_1()
                         .py_2()
-                        .text_sm()
+                        .text_body()
                         .text_color(muted)
                         .child(t!("No variable matches '{query}'.", query = query)),
                 );
@@ -443,7 +444,7 @@ impl Render for KvEditor {
                     v_flex()
                         .gap_0p5()
                         .pt_1()
-                        .text_xs()
+                        .text_meta()
                         .text_color(color)
                         .children(warnings.into_iter().map(|w| div().child(w))),
                 );

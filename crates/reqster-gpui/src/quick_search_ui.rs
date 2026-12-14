@@ -1,6 +1,7 @@
 //! Quick search (Ctrl+K): a window with a text field and the list of
 //! matching requests. Arrows to move, Enter to open.
 
+use crate::palette::TextScale as _;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _, h_flex, input::{Input, InputState}, kbd::Kbd, v_flex,
 };
@@ -130,7 +131,7 @@ impl Reqster {
 
         let recent_count = if empty_query { hits.iter().take_while(|h| h.recent).count() } else { 0 };
         let section = |text: &'static str| {
-            div().px_2().pt_2().pb_1().text_xs().text_color(theme.muted_foreground).child(text)
+            div().px_2().pt_2().pb_1().text_meta().text_color(theme.muted_foreground).child(text)
         };
         if hits.is_empty() {
             let text = if self.ws.collections.iter().all(|c| c.items.is_empty()) {
@@ -138,7 +139,7 @@ impl Reqster {
             } else {
                 t!("No requests match.")
             };
-            list = list.child(div().px_2().py_6().text_sm().text_center().text_color(theme.muted_foreground).child(text));
+            list = list.child(div().px_2().py_6().text_body().text_center().text_color(theme.muted_foreground).child(text));
         } else if recent_count > 0 {
             list = list.child(section(t!("Recently used")));
         }
@@ -165,9 +166,9 @@ impl Reqster {
                     })
                     .child(
                         div()
-                            .w(px(46.))
+                            .w(crate::palette::badge_w(46.))
                             .flex_none()
-                            .text_xs()
+                            .text_meta()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(color)
                             .child(label),
@@ -176,10 +177,10 @@ impl Reqster {
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .child(div().text_sm().truncate().child(h.name.clone()))
+                            .child(div().text_body().truncate().child(h.name.clone()))
                             .child(
                                 div()
-                                    .text_xs()
+                                    .text_meta()
                                     .truncate()
                                     .text_color(theme.muted_foreground)
                                     .child(if h.url.is_empty() { h.path.clone() } else { format!("{}  ·  {}", h.path, h.url) }),
@@ -221,7 +222,7 @@ impl Reqster {
                     .py_2()
                     .border_t_1()
                     .border_color(theme.border)
-                    .text_xs()
+                    .text_meta()
                     .text_color(theme.muted_foreground)
                     .child(h_flex().gap_1().child(Kbd::label("↑")).child(Kbd::label("↓")).child(t!("move")))
                     .child(h_flex().gap_1().child(Kbd::label("Enter")).child(t!("open")))

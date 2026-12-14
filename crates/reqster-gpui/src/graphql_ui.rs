@@ -1,6 +1,7 @@
 //! GraphQL autocomplete: the server schema is read (introspection) and the
 //! query editor suggests fields, arguments and values.
 
+use crate::palette::TextScale as _;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -166,7 +167,7 @@ impl Reqster {
             .gap_2()
             .min_w_0()
             .child(div().flex_none().size(px(7.)).rounded_full().bg(dot))
-            .child(div().flex_1().min_w_0().text_xs().text_color(if error.is_some() && schema.is_none() { theme.danger } else { muted }).truncate().child(text))
+            .child(div().flex_1().min_w_0().text_meta().text_color(if error.is_some() && schema.is_none() { theme.danger } else { muted }).truncate().child(text))
             .child(
                 crate::ui::btn("gql-schema")
                     .icon(Lucide::RefreshCw)

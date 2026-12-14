@@ -5,6 +5,7 @@
 //! and with red when they don't. The strip under the URL lists the missing
 //! ones, and its button opens a dialog with one field per variable.
 
+use crate::palette::TextScale as _;
 use std::rc::Rc;
 
 use gpui_kit::component::input::{Input, InputState, TextDecoration};
@@ -306,7 +307,7 @@ impl Reqster {
                                 .w(px(230.))
                                 .flex_none()
                                 .truncate()
-                                .text_sm()
+                                .text_body()
                                 .font_family(mono.clone())
                                 .text_color(palette::red())
                                 .child(label.clone()),
@@ -352,7 +353,7 @@ impl Reqster {
                 .child(
                     v_flex()
                         .gap_3()
-                        .child(div().text_sm().text_color(muted).child(note.clone()))
+                        .child(div().text_body().text_color(muted).child(note.clone()))
                         .child(div().id("fill-vars").max_h(px(360.)).overflow_y_scroll().child(list)),
                 )
                 .footer(footer_el)
@@ -376,7 +377,7 @@ impl Reqster {
         Some(
             h_flex()
                 .gap_2()
-                .text_xs()
+                .text_meta()
                 .text_color(theme.warning)
                 .child(gpui_kit::component::Icon::new(IconName::TriangleAlert).xsmall())
                 .child(div().min_w_0().truncate().child(text))
@@ -615,9 +616,9 @@ impl Reqster {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(div().text_sm().font_family(mono).text_color(color).truncate().child(title))
+                    .child(div().text_body().font_family(mono).text_color(color).truncate().child(title))
                     .child(div().flex_1())
-                    .child(div().flex_none().text_xs().text_color(muted).child(origin)),
+                    .child(div().flex_none().text_meta().text_color(muted).child(origin)),
             )
             .when(editable, |d| {
                 d.child(
@@ -633,7 +634,7 @@ impl Reqster {
                         ),
                 )
             })
-            .child(div().text_xs().text_color(muted).child(note));
+            .child(div().text_meta().text_color(muted).child(note));
         let _ = window;
         let at = point(bounds.origin.x - px(6.), bounds.origin.y + bounds.size.height + px(8.));
         Some(deferred(anchored().position(at).snap_to_window_with_margin(px(8.)).child(card)).with_priority(2).into_any_element())

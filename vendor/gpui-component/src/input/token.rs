@@ -137,7 +137,7 @@ mod tests {
                     .flex()
                     .items_start()
                     .gap_2()
-                    .text_size(px(14.))
+                    .text_size(crate::text_scale::text_px(12.))
                     .line_height(px(24.))
                     .child(
                         div()

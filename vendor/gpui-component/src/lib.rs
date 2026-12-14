@@ -15,6 +15,7 @@ mod index_path;
 mod inspector;
 mod root;
 mod sizing;
+pub mod text_scale;
 mod styled;
 mod time;
 mod title_bar;

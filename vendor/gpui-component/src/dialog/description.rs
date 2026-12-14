@@ -46,7 +46,7 @@ impl Styled for DialogDescription {
 impl RenderOnce for DialogDescription {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         self.base
-            .text_sm()
+            .text_size(crate::text_scale::text_px(12.))
             .text_color(cx.theme().muted_foreground)
             .refine_style(&self.style)
             .children(self.children)

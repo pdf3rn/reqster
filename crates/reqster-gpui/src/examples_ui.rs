@@ -1,6 +1,7 @@
 //! Response examples: save the current response, view them, rename them and
 //! delete them. They are saved with the request and travel on export.
 
+use crate::palette::TextScale as _;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{button::ButtonVariants as _, h_flex, input::Editor, v_flex, ActiveTheme as _, Sizable as _, WindowExt as _};
 use gpui_kit::*;
@@ -98,7 +99,7 @@ impl Reqster {
                 h_flex()
                     .gap_2()
                     .items_baseline()
-                    .child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(muted).child(t!("Description")))
+                    .child(div().text_meta().font_weight(FontWeight::MEDIUM).text_color(muted).child(t!("Description")))
             )
             .child(
                 div()
@@ -112,7 +113,7 @@ impl Reqster {
             .child(
                 div()
                     .pt_3()
-                    .text_xs()
+                    .text_meta()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(muted)
                     .child(if n > 0 { t!("Response examples ({n})", n = n) } else { t!("Response examples").to_string() }),
@@ -161,8 +162,8 @@ impl Reqster {
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .child(div().text_sm().truncate().child(ex.name.clone()))
-                            .child(div().text_xs().text_color(muted).truncate().child(detail)),
+                            .child(div().text_body().truncate().child(ex.name.clone()))
+                            .child(div().text_meta().text_color(muted).truncate().child(detail)),
                     )
                     .child(
                         crate::ui::btn(SharedString::from(format!("ex-ren-{id}")))
@@ -192,7 +193,7 @@ impl Reqster {
             .gap_2()
             .child(
                 div()
-                    .text_xs()
+                    .text_meta()
                     .text_color(muted)
                     .child(t!("Press an example to view it in the response panel.")),
             )

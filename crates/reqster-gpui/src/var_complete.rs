@@ -2,6 +2,7 @@
 //! editors (body, GraphQL variables, messages) and a small list under the
 //! URL bar, which is a single-line input without completion support.
 
+use crate::palette::TextScale as _;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -254,7 +255,7 @@ impl Reqster {
                             .flex_none()
                             .max_w(px(170.))
                             .truncate()
-                            .text_sm()
+                            .text_body()
                             .font_family(mono.clone())
                             .child(s.name.clone()),
                     )
@@ -263,11 +264,11 @@ impl Reqster {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_xs()
+                            .text_meta()
                             .text_color(theme.muted_foreground)
                             .child(short(&s.preview)),
                     )
-                    .child(div().flex_none().text_xs().text_color(theme.muted_foreground).child(s.origin.label())),
+                    .child(div().flex_none().text_meta().text_color(theme.muted_foreground).child(s.origin.label())),
             );
         }
         let at = point(bounds.origin.x - px(8.), bounds.origin.y + bounds.size.height + px(10.));

@@ -39,7 +39,7 @@ impl Styled for DialogTitle {
 impl RenderOnce for DialogTitle {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         self.base
-            .text_base()
+            .text_size(crate::text_scale::text_px(14.))
             .font_semibold()
             .line_height(relative(1.25))
             .refine_style(&self.style)

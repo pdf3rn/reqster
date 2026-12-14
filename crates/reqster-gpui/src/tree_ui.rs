@@ -2,6 +2,7 @@
 //! and only the rows that fit on screen are drawn, so the app stays quick
 //! even with thousands of saved requests.
 
+use crate::palette::TextScale as _;
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -51,10 +52,10 @@ impl Render for DragTreeItem {
             .border_1()
             .border_color(theme.border)
             .shadow_md()
-            .text_sm()
+            .text_body()
             .text_color(theme.foreground)
             .child(match self.badge {
-                Some((t, c)) => div().text_xs().font_weight(FontWeight::BOLD).text_color(c).child(t).into_any_element(),
+                Some((t, c)) => div().text_meta().font_weight(FontWeight::BOLD).text_color(c).child(t).into_any_element(),
                 None => Icon::new(IconName::FolderOpen).small().into_any_element(),
             })
             .child(div().truncate().child(self.label.clone()));
@@ -314,7 +315,7 @@ impl Reqster {
                 .flex_shrink_0()
                 .overflow_hidden()
                 .relative()
-                .text_sm()
+                .text_body()
                 .rounded(px(4.))
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
@@ -357,7 +358,7 @@ impl Reqster {
                                 .child(gpui_kit::component::Icon::new(Lucide::Server).xsmall().text_color(success)),
                         )
                     })
-                    .child(div().text_xs().text_color(muted).child(count.to_string()))
+                    .child(div().text_meta().text_color(muted).child(count.to_string()))
                     .child(
                         crate::ui::btn(SharedString::from(format!("coll-menu-{cid}")))
                             .icon(IconName::Ellipsis)
@@ -501,7 +502,7 @@ impl Reqster {
                             this.open_name_dialog(NameDialog::RenameItem(cid, rid), w, cx);
                         }
                     }))
-                    .child(div().w(px(38.)).flex_shrink_0().whitespace_nowrap().text_xs().font_weight(FontWeight::BOLD).text_color(badge.1).child(badge.0))
+                    .child(div().w(crate::palette::badge_w(38.)).flex_shrink_0().whitespace_nowrap().text_meta().font_weight(FontWeight::BOLD).text_color(badge.1).child(badge.0))
                     .child(div().flex_1().truncate().child(name))
                     .context_menu(move |menu, w, cx| {
                         let menu = menu
@@ -532,7 +533,7 @@ impl Reqster {
                 .flex()
                 .items_center()
                 .pl(px(34.))
-                .text_xs()
+                .text_meta()
                 .text_color(muted)
                 .child(t!("Empty"))
                 .into_any_element(),
