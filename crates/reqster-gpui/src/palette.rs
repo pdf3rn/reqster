@@ -162,7 +162,65 @@ pub fn set_mode(dark: bool, window: Option<&mut Window>, cx: &mut App) {
         c.tab_active_foreground = c.foreground;
         c.warning = amber();
         c.success = green();
+        if let Some(hl) = gnome_highlight(&theme.highlight_theme, dark) {
+            theme.highlight_theme = hl;
+        }
     });
+}
+
+/// Syntax colors taken from the same GNOME palette as the method badges,
+/// with the deeper shades in the light theme: strings green, numbers and
+/// constants orange, keys and tags blue, keywords violet, types teal and
+/// comments gray. Fonts and editor colors stay as the base theme has them.
+fn gnome_highlight(
+    base: &std::sync::Arc<gpui_kit::component::highlighter::HighlightTheme>,
+    dark: bool,
+) -> Option<std::sync::Arc<gpui_kit::component::highlighter::HighlightTheme>> {
+    let p = |d: &str, l: &str| serde_json::json!({ "color": if dark { d } else { l } });
+    let green = p("#57e389", "#26a269");
+    let orange = p("#ffa348", "#c64600");
+    let blue = p("#62a0ea", "#1c71d8");
+    let light_blue = p("#99c1f1", "#1a5fb4");
+    let violet = p("#dc8add", "#813d9c");
+    let teal = p("#5bc8af", "#1f7a6a");
+    let red = p("#f66151", "#c01c28");
+    let gray = p("#9a9996", "#77767b");
+    let text = p("#ededf0", "#17181c");
+    let syntax = serde_json::json!({
+        "attribute": teal,
+        "boolean": orange,
+        "comment": gray,
+        "comment.doc": gray,
+        "constant": orange,
+        "constructor": teal,
+        "embedded": text,
+        "emphasis": { "font_style": "italic" },
+        "emphasis.strong": { "font_weight": 700 },
+        "enum": teal,
+        "function": light_blue,
+        "keyword": violet,
+        "link_text": { "color": if dark { "#78aeed" } else { "#1c71d8" }, "font_style": "normal" },
+        "link_uri": { "color": if dark { "#9a9996" } else { "#77767b" }, "font_style": "italic" },
+        "number": orange,
+        "operator": text,
+        "property": blue,
+        "string": green,
+        "string.escape": teal,
+        "string.regex": teal,
+        "string.special": green,
+        "string.special.symbol": green,
+        "tag": blue,
+        "text.literal": green,
+        "text.code.span": green,
+        "title": { "color": if dark { "#f8e45c" } else { "#9c6e03" }, "font_weight": 600 },
+        "type": teal,
+        "variable": text,
+        "variable.special": red,
+    });
+    let mut v = serde_json::to_value(base.as_ref()).ok()?;
+    v.get_mut("style")?.as_object_mut()?.insert("syntax".into(), syntax);
+    let theme = serde_json::from_value(v).ok()?;
+    Some(std::sync::Arc::new(theme))
 }
 
 /// The app's type scale. Every text uses one of these four sizes, so the
