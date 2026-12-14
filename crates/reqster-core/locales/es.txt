@@ -1205,9 +1205,6 @@ Tenés la última versión ({current}).
 Could not check for a new version: {e}
 No se pudo consultar si hay una versión nueva: {e}
 
-Settings saved.
-Ajustes guardados.
-
 Invalid settings: {e}
 Ajustes inválidos: {e}
 
@@ -2395,9 +2392,6 @@ Nombre de la colección nueva
 Timeout (seconds)
 Tiempo máximo de espera (segundos)
 
-Proxy (empty uses the system one)
-Proxy (vacío usa el del sistema)
-
 Client certificates (mTLS)
 Certificados de cliente (mTLS)
 
@@ -2412,9 +2406,6 @@ Avisar cuando haya una versión nueva
 
 Check now
 Buscar ahora
-
-Data is stored in:
-Los datos se guardan en:
 
 Iterations
 Vueltas
@@ -3258,3 +3249,58 @@ Usalos como {{vault:nombre}}. Nunca van a un repo de Git.
 
 On another computer, add the same names to its vault.
 En otra compu, agregá los mismos nombres a su vault.
+
+# Settings with sections
+Response
+Respuesta
+
+Network and security
+Red y seguridad
+
+Shortcuts
+Atajos
+
+Theme
+Tema
+
+Dark
+Oscuro
+
+Light
+Claro
+
+System
+Sistema
+
+Maximum redirects
+Máximo de redirecciones
+
+Default view
+Vista por defecto
+
+Preview web pages
+Vista previa de páginas web
+
+Response beside the request
+Respuesta al costado de la petición
+
+Largest body to show (MB)
+Tamaño máximo a mostrar (MB)
+
+Proxy
+Proxy
+
+Empty uses the system one.
+Vacío usa el del sistema.
+
+Data folder
+Carpeta de datos
+
+Requests kept in the history
+Peticiones guardadas en el historial
+
+Saved cookies
+Cookies guardadas
+
+Open vault
+Abrir vault

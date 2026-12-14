@@ -268,11 +268,14 @@ pub struct Reqster {
     pub dlg_coll: Option<Uuid>,
     pub dlg_env: EnvTarget,
     pub dlg_flag_a: bool,
-    pub dlg_flag_b: bool,
-    pub dlg_flag_c: bool,
-    pub dlg_flag_d: bool,
-    /// Language picked in the settings dialog: "", "en" or "es".
-    pub dlg_lang: String,
+    /// Text boxes of the settings dialog.
+    pub set_in: crate::settings_ui::SettingsInputs,
+    /// Section shown in the settings.
+    pub set_section: usize,
+    /// Why the last network setting could not be saved.
+    pub set_error: Option<String>,
+    /// The language was changed while the app is open.
+    pub lang_changed: bool,
     /// New published version, if any.
     pub update: Option<reqster_core::update_check::Release>,
     pub dlg_pre: Entity<EditorState>,
@@ -609,6 +612,12 @@ impl Reqster {
         subs.push(lines_sub(cx, &grpc_protos, |r, v| r.grpc.proto_files = v));
         subs.push(lines_sub(cx, &grpc_imports, |r, v| r.grpc.import_paths = v));
 
+        let set_in = crate::settings_ui::SettingsInputs::new(window, cx, &mut subs);
+        subs.push(cx.observe_window_appearance(window, |this, window, cx| {
+            if this.spaces.theme == "system" {
+                this.apply_theme(window, cx);
+            }
+        }));
         let mut this = Self {
             focus: cx.focus_handle(),
             ws,
@@ -667,10 +676,10 @@ impl Reqster {
             dlg_coll: None,
             dlg_env: EnvTarget::New,
             dlg_flag_a: false,
-            dlg_flag_b: false,
-            dlg_flag_c: false,
-            dlg_flag_d: false,
-            dlg_lang: String::new(),
+            set_in,
+            set_section: 0,
+            set_error: None,
+            lang_changed: false,
             update: None,
             dlg_pre,
             dlg_test,
@@ -703,6 +712,7 @@ impl Reqster {
             _subs: subs,
         };
         this.load_editors(window, cx);
+        this.apply_theme(window, cx);
         this.start_sync_ticker(window, cx);
         if this.ws.settings.check_updates {
             this.check_for_update(false, window, cx);
@@ -1966,46 +1976,6 @@ impl Reqster {
         .detach();
     }
 
-    // ---------- settings ----------
-
-    pub fn apply_settings(
-        &mut self,
-        timeout: String,
-        proxy: String,
-        verify: bool,
-        follow: bool,
-        check_updates: bool,
-        warn_missing: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let mut s = self.ws.settings.clone();
-        if let Ok(t) = timeout.trim().parse::<u64>() {
-            s.timeout_secs = t.clamp(1, 3600);
-        }
-        s.proxy = proxy.trim().to_string();
-        s.verify_tls = verify;
-        s.follow_redirects = follow;
-        s.check_updates = check_updates;
-        s.warn_missing_vars = warn_missing;
-        if self.spaces.language != self.dlg_lang {
-            self.spaces.language = self.dlg_lang.clone();
-            let _ = reqster_core::spaces::save_index(&self.spaces);
-            reqster_core::i18n::set_language(reqster_core::i18n::resolve(&self.spaces.language));
-        }
-        let _g = self.rt.enter();
-        match HttpClient::new(&s) {
-            Ok(c) => {
-                self.client = Arc::new(c);
-                self.ws.settings = s;
-                self.persist();
-                window.push_notification(t!("Settings saved."), cx);
-            }
-            Err(e) => window.push_notification(t!("Invalid settings: {e}", e = e), cx),
-        }
-        cx.notify();
-    }
-
     // ---------- run collection ----------
 
     /// Runs the collection `rounds` times, or once per row of `data`.
@@ -2148,9 +2118,7 @@ impl Reqster {
     }
 
     pub fn toggle_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.dark = !self.dark;
-        crate::palette::set_mode(self.dark, Some(window), cx);
-        cx.notify();
+        self.set_theme(if self.dark { "light" } else { "" }, window, cx);
     }
 }
 

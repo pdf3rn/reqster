@@ -25,6 +25,7 @@ mod mock_ui;
 mod url_marks;
 mod vault_ui;
 mod html_preview_ui;
+mod settings_ui;
 
 use app::{
     CloseTab, FocusSearch, QuickSearch, FocusUrl, FormatBody, NewTab, NextTab, OpenSettings, PrevTab, ReopenTab, Reqster, SaveRequest,
@@ -39,7 +40,8 @@ gpui_kit::assets::icon_assets!(ExtraIcons, [
     Zap, Save, Trash, Pencil, CopyPlus, Download, Plug, Unplug, MessageSquare, MessagesSquare,
     BookmarkPlus, Server, ServerOff, WandSparkles, Lock, LockOpen, Eraser, Radio, Keyboard, FolderInput, Terminal, ExternalLink, RotateCcw,
     Layers, GitBranch, Cloud, CloudOff, CloudCheck, RefreshCw, Unlink, CornerDownLeft, BookOpenText, Inbox, FileKey, FileText,
-    ChevronsUpDown, ChevronsDownUp, PanelRight, PanelBottom, Route, Timer, ListTree, TextSearch, Languages, LockKeyhole, ShieldAlert, CircleSlash
+    ChevronsUpDown, ChevronsDownUp, PanelRight, PanelBottom, Route, Timer, ListTree, TextSearch, Languages, LockKeyhole, ShieldAlert, CircleSlash,
+    ShieldCheck, Database, Copy
 ]);
 
 /// Basic icons plus the ones Reqster adds.

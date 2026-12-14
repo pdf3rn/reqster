@@ -388,33 +388,8 @@ impl Reqster {
     // ---------- shortcuts ----------
 
     pub fn open_shortcuts_dialog(&mut self, window: &mut Window, cx: &mut Cx) {
-        let mac = cfg!(target_os = "macos");
         window.open_dialog(cx, move |d, _, cx| {
-            let muted = cx.theme().muted_foreground;
-            let mut cols = h_flex().gap_8().items_start();
-            for chunk in SHORTCUTS.chunks(2) {
-                let mut col = v_flex().flex_1().min_w_0().gap_4();
-                for (group, items) in chunk {
-                    let mut g = v_flex().gap_1p5().child(
-                        div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(tr(*group).to_uppercase()),
-                    );
-                    for (keys, what) in items.iter() {
-                        let keys = tr(*keys);
-                        let keys = if mac { keys.replace("Ctrl+", "⌘") } else { keys.to_string() };
-                        g = g.child(
-                            h_flex()
-                                .gap_3()
-                                .text_sm()
-                                .justify_between()
-                                .child(div().min_w_0().truncate().child(tr(*what)))
-                                .child(div().flex_none().child(Kbd::label(keys).outline())),
-                        );
-                    }
-                    col = col.child(g);
-                }
-                cols = cols.child(col);
-            }
-            d.title(t!("Keyboard shortcuts")).w(px(760.)).child(cols).footer(
+            d.title(t!("Keyboard shortcuts")).w(px(760.)).child(shortcuts_view(cx)).footer(
                 h_flex()
                     .w_full()
                     .justify_end()
@@ -422,4 +397,35 @@ impl Reqster {
             )
         });
     }
+}
+
+/// Keyboard shortcuts in two columns, grouped. Used by the help and by
+/// the settings.
+pub(crate) fn shortcuts_view(cx: &App) -> Div {
+    let mac = cfg!(target_os = "macos");
+    let muted = cx.theme().muted_foreground;
+    let mut cols = h_flex().gap_8().items_start();
+    for chunk in SHORTCUTS.chunks(2) {
+        let mut col = v_flex().flex_1().min_w_0().gap_4();
+        for (group, items) in chunk {
+            let mut g = v_flex().gap_1p5().child(
+                div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(tr(*group).to_uppercase()),
+            );
+            for (keys, what) in items.iter() {
+                let keys = tr(*keys);
+                let keys = if mac { keys.replace("Ctrl+", "⌘") } else { keys.to_string() };
+                g = g.child(
+                    h_flex()
+                        .gap_3()
+                        .text_sm()
+                        .justify_between()
+                        .child(div().min_w_0().truncate().child(tr(*what)))
+                        .child(div().flex_none().child(Kbd::label(keys).outline())),
+                );
+            }
+            col = col.child(g);
+        }
+        cols = cols.child(col);
+    }
+    cols
 }
