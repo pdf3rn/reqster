@@ -8,6 +8,6 @@ license.workspace = true
 anyhow = "1.0.105"
 chrono = "0.4"
 clap = { version = "4.6.10", features = ["derive"] }
-reqster-core = { version = "0.9.0", path = "../reqster-core" }
+reqster-core = { version = "0.10.0", path = "../reqster-core" }
 serde_json = "1.0.157"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "io-std", "io-util", "sync", "time"] }
