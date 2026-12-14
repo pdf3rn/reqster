@@ -14,13 +14,13 @@ codegen-units = 1
 strip = true
 panic = "abort"
 
-# gpui-kit 0.13.0 from the pdf3rn/gpui-kit fork, branch `reqster`, which adds
+# gpui-kit 1.0.0 from the pdf3rn/gpui-kit fork, branch `reqster-1.0`, which adds
 # cursor and text size changes to gpui-component (see
 # crates/component/REQSTER-CHANGES.md there). All its crates come from the fork
 # so they share one copy of gpui-base.
 [patch.crates-io]
-gpui-kit = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster" }
-gpui-component = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster" }
-gpui-base = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster" }
-gpui-component-macros = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster" }
-gpui-kit-assets = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster" }
+gpui-kit = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster-1.0" }
+gpui-component = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster-1.0" }
+gpui-base = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster-1.0" }
+gpui-component-macros = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster-1.0" }
+gpui-kit-assets = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster-1.0" }

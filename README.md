@@ -487,9 +487,9 @@ crates/
 packaging/linux   .desktop file, installer and package builder
 ```
 
-The component library comes from the `reqster` branch of the
-[pdf3rn/gpui-kit](https://github.com/pdf3rn/gpui-kit/tree/reqster) fork: version
-0.13.0 with cursor and text size changes (see
+The component library comes from the `reqster-1.0` branch of the
+[pdf3rn/gpui-kit](https://github.com/pdf3rn/gpui-kit/tree/reqster-1.0) fork: version
+1.0.0 with cursor and text size changes (see
 `crates/component/REQSTER-CHANGES.md` there).
 
 `cargo test -p reqster-core` runs the core tests.
