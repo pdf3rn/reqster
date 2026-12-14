@@ -12,9 +12,10 @@ by default, and you can pick one in Settings.
 
 ![Sent request](docs/screenshot-request.png)
 
-With the light theme (switch it with the sun or moon button at the top right):
+With the light theme (switch it with the sun or moon button at the top right),
+while the headers table suggests values for `Accept`:
 
-![Light theme](docs/screenshot-light-theme.png)
+![Light theme and header suggestions](docs/screenshot-light-theme.png)
 
 ## Features
 
@@ -95,12 +96,6 @@ With the light theme (switch it with the sun or moon button at the top right):
 - The mouse cursor shows the hand on everything that can be pressed
   (buttons, tabs, checkboxes and menus) and the text cursor in fields.
 
-![Move a request](docs/screenshot-move-request.png)
-
-![Keyboard shortcuts](docs/screenshot-shortcuts.png)
-
-![Generate code](docs/screenshot-generate-code.png)
-
 **Response**
 - Status, total time, size and HTTP version. Clicking the time shows how
   long each part took: DNS lookup, TCP and TLS connection, server wait and
@@ -139,15 +134,11 @@ With the light theme (switch it with the sun or moon button at the top right):
 - Each event shows the time, its name (if it is not the default), its id and
   multi-line data. You can stop whenever you want.
 
-![Server-sent events](docs/screenshot-sse-events.png)
-
 **Socket.IO**
 - Connect to a Socket.IO v4 server over `http://` or `https://`; the URL path
   is the namespace, and the server path and an auth payload are options.
 - Emit events with a JSON or text argument, optionally asking for an ack.
   Every event that arrives shows its name.
-
-![Socket.IO](docs/screenshot-socketio.png)
 
 **MQTT**
 - Connect to a broker over `mqtt://` or `mqtts://` (MQTT 3.1.1), with a
@@ -157,8 +148,6 @@ With the light theme (switch it with the sun or moon button at the top right):
 - Publish to any topic with QoS and retain. Each message shows its topic, and
   JSON payloads are shown on one line, or indented when they are long.
 
-![MQTT](docs/screenshot-mqtt.png)
-
 **gRPC**
 - Method list fetched from the server (reflection) or read from `.proto`
   files.
@@ -167,8 +156,6 @@ With the light theme (switch it with the sun or moon button at the top right):
 - JSON messages with a sample built from the schema.
 - Metadata, authorization, TLS (`grpcs://`) and the status code with its
   name, response metadata and trailers.
-
-![gRPC](docs/screenshot-grpc.png)
 
 **Scripts and tests**
 - A pre-request script and a tests script on every request, with the `rq`
