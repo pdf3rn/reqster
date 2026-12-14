@@ -210,6 +210,7 @@ pub(crate) fn empty_state(
     cx: &App,
 ) -> Div {
     let theme = cx.theme();
+    let hint: SharedString = hint.into();
     v_flex()
         .flex_1()
         .size_full()
@@ -228,14 +229,16 @@ pub(crate) fn empty_state(
                 .child(Icon::new(icon).size_5().text_color(theme.muted_foreground)),
         )
         .child(div().font_weight(FontWeight::MEDIUM).child(title))
-        .child(
-            div()
-                .max_w(px(380.))
-                .text_center()
-                .text_xs()
-                .text_color(theme.muted_foreground)
-                .child(hint.into()),
-        )
+        .when(!hint.is_empty(), |d| {
+            d.child(
+                div()
+                    .max_w(px(380.))
+                    .text_center()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(hint),
+            )
+        })
         .when_some(shortcut, |d, k| {
             d.child(
                 h_flex()
@@ -387,13 +390,25 @@ pub(crate) fn timing_button(r: &reqster_core::ResponseData, cx: &App) -> AnyElem
                 .child(list)
                 .child(
                     div().text_xs().text_color(muted).child(if t.reused {
-                        t!("An open connection was reused, with no DNS lookup or new connection. First byte at {time}.", time = fmt_ms(ttfb))
+                        t!("Connection reused. First byte at {time}.", time = fmt_ms(ttfb))
                     } else {
                         t!("First byte arrived at {time}.", time = fmt_ms(ttfb))
                     }),
                 )
         })
         .into_any_element()
+}
+
+/// What the URL box shows while it is empty, by the kind of request.
+pub(crate) fn url_placeholder(kind: RequestKind) -> &'static str {
+    match kind {
+        RequestKind::Http => t!("https://api.example.com/resource or {{base_url}}/path"),
+        RequestKind::WebSocket => "ws://localhost:8080/chat",
+        RequestKind::Sse => "https://server/events",
+        RequestKind::SocketIo => "http://localhost:3000",
+        RequestKind::Mqtt => "mqtt://test.mosquitto.org",
+        RequestKind::Grpc => "localhost:50051",
+    }
 }
 
 /// Short status (200 OK, Connected, 0 OK) in a pill of its color.
@@ -810,7 +825,7 @@ impl Reqster {
                 div()
                     .p_2()
                     .text_color(muted)
-                    .child(t!("Environments keep variables like {{base_url}} or {{token}} to use in your requests.")),
+                    .child(t!("No environments yet")),
             );
         }
         for e in &self.ws.environments {
@@ -1334,15 +1349,6 @@ impl Reqster {
                             })
                     }),
             )
-            .when(kind != RequestKind::Http && self.tab().req.url.trim().is_empty(), |d| {
-                d.child(div().text_xs().text_color(theme.muted_foreground).child(match kind {
-                    RequestKind::WebSocket => t!("Example: ws://localhost:8080/chat or wss://server/path"),
-                    RequestKind::Sse => t!("Example: https://server/events. Any method works; the server answers with text/event-stream."),
-                    RequestKind::SocketIo => t!("Example: http://localhost:3000 or https://server/admin (the path is the namespace)"),
-                    RequestKind::Mqtt => t!("Example: mqtt://test.mosquitto.org or mqtts://user:pass@broker:8883"),
-                    _ => t!("Example: localhost:50051 (plain) or grpcs://server:443 (TLS)"),
-                }))
-            })
             .when_some(missing, |d, m| d.child(m))
     }
 
@@ -1374,19 +1380,7 @@ impl Reqster {
                     .gap_2()
                     .child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(muted).child(t!("Query parameters")))
                     .child(self.params.clone())
-                    .child(
-                        h_flex()
-                            .pt_3()
-                            .gap_2()
-                            .items_baseline()
-                            .child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(muted).child(t!("Path variables")))
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(muted)
-                                    .child(t!("They come from the URL: each /:name is replaced by its value when sending.")),
-                            ),
-                    )
+                    .child(div().pt_3().text_xs().font_weight(FontWeight::MEDIUM).text_color(muted).child(t!("Path variables")))
                     .child(self.path_vars.clone())
                     .into_any_element()
             }
@@ -1441,20 +1435,9 @@ impl Reqster {
             cx,
         );
         let theme = cx.theme();
-        let muted = theme.muted_foreground;
-        let (coll, rid) = (self.tab().coll, self.tab().req.id);
-        let inherited = coll
-            .and_then(|c| self.ws.collection(c))
-            .map(|c| c.parent_scripts(rid).into_iter().map(|(n, _)| n).collect::<Vec<_>>())
-            .unwrap_or_default();
         let section = self.script_section;
         let view = cx.entity().downgrade();
         let snippets: &'static [(&'static str, &'static str)] = if section == 0 { PRE_SNIPPETS } else { TEST_SNIPPETS };
-        let hint = if section == 0 {
-            t!("Runs before sending. It can change variables, the URL and the headers.")
-        } else {
-            t!("Runs with the response. Use pm.test for tests and pm.environment.set to keep values.")
-        };
         let editor = if section == 0 { self.pre_script.clone() } else { self.test_script.clone() };
         v_flex()
             .size_full()
@@ -1466,7 +1449,7 @@ impl Reqster {
                     .child(
                         div().w(px(250.)).child(seg),
                     )
-                    .child(div().flex_1().min_w_0().truncate().text_xs().text_color(muted).child(hint))
+                    .child(div().flex_1())
                     .child(
                         crate::ui::btn("snippets")
                             .icon(Icon::new(Lucide::CodeXml))
@@ -1494,14 +1477,6 @@ impl Reqster {
                     .overflow_hidden()
                     .child(Editor::new(&editor).h(relative(1.))),
             )
-            .when(!inherited.is_empty(), |el| {
-                el.child(
-                    div()
-                        .text_xs()
-                        .text_color(muted)
-                        .child(t!("The scripts of the {list} also run before these.", list = inherited.join(&format!(" {} ", t!("and of the"))))),
-                )
-            })
     }
 
     fn render_body(&mut self, cx: &mut Cx) -> impl IntoElement {
@@ -1509,7 +1484,6 @@ impl Reqster {
         let body = &self.tab().req.body;
         let mode = body.mode;
         let lang = body.raw_lang;
-        let muted = cx.theme().muted_foreground;
         let labels: Vec<&'static str> = BodyMode::ALL
             .iter()
             .map(|m| match m {
@@ -1563,7 +1537,7 @@ impl Reqster {
             );
         }
         let content: AnyElement = match mode {
-            BodyMode::None => div().text_color(muted).child(t!("This request has no body.")).into_any_element(),
+            BodyMode::None => div().into_any_element(),
             BodyMode::Raw => Editor::new(&self.raw).h(px(220.)).into_any_element(),
             BodyMode::UrlEncoded | BodyMode::FormData => v_flex()
                 .gap_1()
@@ -1618,7 +1592,7 @@ impl Reqster {
                 return shell.child(empty_state(
                     IconName::Globe,
                     t!("No response yet"),
-                    t!("Type a URL and press Send."),
+                    "",
                     Some("Ctrl+Enter"),
                     cx,
                 ));
@@ -1741,7 +1715,6 @@ impl Reqster {
                                     .xsmall()
                                     .ghost()
                                     .selected(view_ix == 2)
-                                    .tooltip(t!("Fold and unfold the data, and copy values or paths"))
                                     .on_click(cx.listener(|this, _, w, cx| this.set_response_view(2, w, cx))),
                             )
                         })
@@ -1767,7 +1740,6 @@ impl Reqster {
                         .when(!compact, |b| b.label(t!("Save as example")))
                         .xsmall()
                         .ghost()
-                        .tooltip(t!("Keeps this response with the request"))
                         .on_click(cx.listener(|this, _, w, cx| this.open_name_dialog(NameDialog::SaveExample, w, cx))),
                 )
             })
@@ -1807,19 +1779,17 @@ impl Reqster {
             1 => tests_view.unwrap_or_else(|| div().into_any_element()),
             2 => kv_list("resp-h", headers, cx).into_any_element(),
             3 => {
-                let note = if keeps_cookies {
-                    t!("Saved and sent on the next requests to the same site.")
-                } else {
-                    t!("This collection does not save cookies.")
-                };
                 let strip = h_flex()
                     .gap_2()
                     .px_2()
                     .pb_2()
                     .text_xs()
                     .text_color(muted)
-                    .child(gpui_kit::component::Icon::new(if keeps_cookies { Lucide::Cookie } else { Lucide::CircleSlash }).xsmall())
-                    .child(div().flex_1().child(note))
+                    .when(!keeps_cookies, |d| {
+                        d.child(gpui_kit::component::Icon::new(Lucide::CircleSlash).xsmall())
+                            .child(t!("This collection does not save cookies."))
+                    })
+                    .child(div().flex_1())
                     .child(
                         crate::ui::btn("resp-manage-cookies")
                             .label(t!("Manage cookies"))
@@ -2103,13 +2073,12 @@ impl Reqster {
         self.dlg_text.update(cx, |s, cx| s.set_value("", window, cx));
         let view = cx.entity().downgrade();
         let text = self.dlg_text.clone();
-        window.open_dialog(cx, move |d, _, cx| {
+        window.open_dialog(cx, move |d, _, _| {
             d.title(t!("Import"))
                 .w(px(680.))
                 .child(
                     v_flex()
                         .gap_2()
-                        .child(field_label(t!("A collection or environment in JSON (v2.0 or v2.1), an OpenAPI 3 or Swagger 2 spec (JSON or YAML), or a cURL command."), cx))
                         .child(Textarea::new(&text).h(px(280.)))
                         .child(
                             crate::ui::btn("imp-file")
@@ -2367,7 +2336,7 @@ impl Reqster {
                             d.child(field_label(t!("Name"), cx)).child(div().w(px(360.)).child(Input::new(&name_in)))
                         })
                         .child(field_label(
-                            t!("Use them in the URL, headers or body as {{name}}. Secret ones are hidden on screen."),
+                            t!("Use them as {{name}}."),
                             cx,
                         ))
                         .child(div().id("env-kv").max_h(px(420.)).overflow_y_scrollbar().pr_3().child(kv.clone())),
@@ -2577,12 +2546,7 @@ impl Reqster {
                                         .child(div().flex_1().child(Input::new(&data)))
                                         .child(crate::ui::btn("run-data").label(t!("Choose…")).on_click(act(&view, |this, w, cx| this.pick_run_data(w, cx)))),
                                 )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(cx.theme().muted_foreground)
-                                        .child(t!("With a file, there is one iteration per row and each column becomes a variable.")),
-                                ),
+
                         ),
                 )
                 .footer(footer(&view, t!("Run"), move |this, w, cx| {
@@ -2629,13 +2593,13 @@ impl Reqster {
             None => (
                 c.name.clone(),
                 c.scripts.clone(),
-                t!("They run on every request in the collection, before its folders' scripts and the request's own."),
+                t!("They run before the scripts of each request."),
             ),
             Some(fid) => match c.find(fid) {
                 Some(Item::Folder(f)) => (
                     f.name.clone(),
                     f.scripts.clone(),
-                    t!("They run on every request in this folder, after the collection's scripts and before the request's own."),
+                    t!("They run before the scripts of each request."),
                 ),
                 _ => return,
             },

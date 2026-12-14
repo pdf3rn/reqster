@@ -692,9 +692,9 @@ impl Reqster {
         self.load_auth_editors(window, cx);
         let view = cx.entity().downgrade();
         let hint = if folder.is_none() {
-            t!("Applies to every request in the collection set to 'Inherit from parent', except those in a folder with its own authorization.")
+            t!("For requests set to 'Inherit from parent'.")
         } else {
-            t!("Applies to the requests in this folder (and its subfolders) set to 'Inherit from parent'.")
+            t!("For requests set to 'Inherit from parent'.")
         };
         let title = if folder.is_none() {
             t!("Authorization of the collection '{name}'", name = name)

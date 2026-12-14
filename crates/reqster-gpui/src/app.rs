@@ -419,7 +419,7 @@ impl Reqster {
         let dlg_text = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .rows(12)
-                .placeholder(t!("Paste the JSON of a collection or an environment here, or a cURL command"))
+                .placeholder(t!("Paste a collection, an environment, an OpenAPI spec or a cURL command"))
         });
         let dlg_kv = cx.new(|cx| KvEditor::new("dlgkv", t!("Variable"), t!("Value"), window, cx).for_variables(window, cx));
         let vault_kv = cx.new(|cx| KvEditor::new("vaultkv", t!("Name"), t!("Value"), window, cx).for_vault(window, cx));
@@ -737,7 +737,11 @@ impl Reqster {
         // Requests saved before path variables existed.
         self.tab_mut().req.sync_path_vars_from_url();
         let req = self.tab().req.clone();
-        self.url.update(cx, |s, cx| s.set_value(req.url.clone(), window, cx));
+        let ph = crate::ui::url_placeholder(req.kind);
+        self.url.update(cx, |s, cx| {
+            s.set_value(req.url.clone(), window, cx);
+            s.set_placeholder(ph, window, cx);
+        });
         self.params.update(cx, |e, cx| e.set_rows(&req.params, window, cx));
         self.path_vars.update(cx, |e, cx| e.set_rows(&req.path_vars, window, cx));
         self.headers.update(cx, |e, cx| e.set_rows(&req.headers, window, cx));

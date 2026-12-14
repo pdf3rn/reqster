@@ -277,7 +277,7 @@ impl Reqster {
             .gap_3()
             .child(
                 div().text_xs().text_color(muted).child(
-                    t!("They are presented to the server when it asks for one (mutual TLS), in HTTPS, secure WebSocket and gRPC with TLS. Without a port, the domain applies to any port. Keys with a password have to come in a PFX."),
+                    t!("Keys with a password have to come in a PFX."),
                 ),
             )
             .child(list)

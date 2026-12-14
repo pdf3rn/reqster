@@ -57,7 +57,7 @@ impl Reqster {
             let theme = cx.theme();
             let (muted, danger, border) = (theme.muted_foreground, theme.danger, theme.border);
             let mut body = v_flex().gap_2().child(field_label(
-                t!("Passwords, tokens and keys kept encrypted on this computer only. They never go to a Git repo. Use them as {{vault:name}} in the URL, headers, body or authorization."),
+                t!("Use them as {{vault:name}}. They never go to a Git repo."),
                 cx,
             ));
             if let Some(err) = &error {
@@ -263,7 +263,7 @@ impl Reqster {
                 )
                 .child(div().id("creds-list").max_h(px(320.)).overflow_y_scrollbar().pr_3().child(list))
                 .child(field_label(
-                    t!("Moving them keeps the values in this computer's vault and leaves {{vault:name}} in their place. On another computer, add the same names to its vault."),
+                    t!("On another computer, add the same names to its vault."),
                     cx,
                 ));
             let footer = h_flex()

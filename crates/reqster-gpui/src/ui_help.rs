@@ -114,7 +114,7 @@ impl Reqster {
                 .child(div().text_sm().text_color(muted).child(if saved {
                     t!("If you close it without saving, you lose what you changed since you last saved it.")
                 } else {
-                    t!("This request is not in any collection. If you close it without saving, you can get it back with Ctrl+Shift+T while the app stays open.")
+                    t!("You can get it back with Ctrl+Shift+T while the app is open.")
                 }))
                 .footer(
                     h_flex()
@@ -199,7 +199,7 @@ impl Reqster {
             window,
             cx,
             t!("Delete the collection '{name}'?", name = c.name),
-            t!("{desc} You can undo it afterwards with the Undo button in the notice.", desc = desc),
+            desc.into(),
             t!("Delete"),
             move |this, w, cx| this.delete_collection(cid, w, cx),
         );
@@ -220,7 +220,7 @@ impl Reqster {
             window,
             cx,
             t!("Delete the folder '{name}'?", name = f.name),
-            t!("{desc} You can undo it afterwards with the Undo button in the notice.", desc = desc),
+            desc.into(),
             t!("Delete"),
             move |this, w, cx| this.delete_item(cid, fid, w, cx),
         );
@@ -233,7 +233,7 @@ impl Reqster {
             window,
             cx,
             t!("Delete the request '{name}'?", name = it.name()),
-            t!("If it is open, the tab stays as a detached request. You can undo it afterwards with the Undo button in the notice.").into(),
+            t!("If it is open, the tab stays as a detached request.").into(),
             t!("Delete"),
             move |this, w, cx| this.delete_item(cid, rid, w, cx),
         );

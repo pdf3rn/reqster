@@ -99,7 +99,6 @@ impl Reqster {
                     .gap_2()
                     .items_baseline()
                     .child(div().text_xs().font_weight(FontWeight::MEDIUM).text_color(muted).child(t!("Description")))
-                    .child(div().text_xs().text_color(muted).child(t!("In Markdown. It goes into the collection documentation."))),
             )
             .child(
                 div()
@@ -128,7 +127,7 @@ impl Reqster {
             return empty_state(
                 Lucide::Inbox,
                 t!("No examples yet"),
-                t!("Send the request and press Save as example above the response. Examples document what the API returns and are exported with the collection."),
+                t!("Send the request and press Save as example above the response."),
                 None,
                 cx,
             )

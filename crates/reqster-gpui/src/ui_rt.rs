@@ -357,13 +357,13 @@ impl Reqster {
                 empty_state(
                     IconName::Network,
                     t!("No open connection"),
-                    t!("Click Connect. The messages you send and receive show up here."),
+                    "",
                     Some("Ctrl+Enter"),
                     cx,
                 )
                 .into_any_element()
             } else if n == 0 && sse {
-                empty_state(IconName::Inbox, t!("No events yet"), t!("Every event the server sends shows up here."), None, cx)
+                empty_state(IconName::Inbox, t!("No events yet"), "", None, cx)
                     .into_any_element()
             } else if n == 0 {
                 empty_state(IconName::Inbox, t!("No messages yet"), t!("The messages you send and receive show up here."), None, cx)
@@ -579,7 +579,7 @@ impl Reqster {
             return shell.child(empty_state(
                 IconName::Network,
                 t!("No response yet"),
-                t!("Type the URL, pick a method and click Invoke."),
+                "",
                 Some("Ctrl+Enter"),
                 cx,
             ));

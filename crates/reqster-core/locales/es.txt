@@ -849,9 +849,6 @@ La conexión ya estaba cerrada
 Documentation for '{name}'
 Documentación de «{name}»
 
-Built from the description of the collection, of each folder and of each request (Docs tab), their parameters, headers, body and examples. Secrets are not included.
-Se arma con la descripción de la colección, de cada carpeta y de cada petición (pestaña Docs), sus parámetros, encabezados, cuerpo y ejemplos. Los secretos no se incluyen.
-
 Collection description (Markdown)
 Descripción de la colección (Markdown)
 
@@ -886,9 +883,6 @@ Ejemplo «{name}» agregado. Guardá la petición en una colección para conserv
 Example '{name}' deleted.
 Ejemplo «{name}» borrado.
 
-In Markdown. It goes into the collection documentation.
-En Markdown. Sale en la documentación de la colección.
-
 Response examples ({n})
 Ejemplos de respuesta ({n})
 
@@ -897,9 +891,6 @@ Ejemplos de respuesta
 
 No examples yet
 Todavía no hay ejemplos
-
-Send the request and press Save as example above the response. Examples document what the API returns and are exported with the collection.
-Enviá la petición y tocá Guardar como ejemplo arriba de la respuesta. Los ejemplos documentan qué devuelve la API y se exportan con la colección.
 
 Rename
 Renombrar
@@ -919,9 +910,6 @@ El servidor respondió {status} {text}.
 
 The schema read was cancelled.
 Se canceló la lectura del esquema.
-
-Schema loaded: {n} types. Type or press Ctrl+Space to see suggestions.
-Esquema cargado: {n} tipos. Escribí o tocá Ctrl+Espacio para ver sugerencias.
 
 Schema: {n} types. Ctrl+Space shows suggestions.
 Esquema: {n} tipos. Ctrl+Espacio muestra sugerencias.
@@ -1005,9 +993,6 @@ O un solo archivo PFX/P12 con su contraseña:
 Add
 Agregar
 
-They are presented to the server when it asks for one (mutual TLS), in HTTPS, secure WebSocket and gRPC with TLS. Without a port, the domain applies to any port. Keys with a password have to come in a PFX.
-Se presentan al servidor cuando pide uno (TLS mutuo), en HTTPS, WebSocket seguro y gRPC con TLS. Sin puerto, el dominio vale para cualquier puerto. Las claves con contraseña tienen que venir en un PFX.
-
 # quick_search_ui
 There are no saved requests in this space yet.
 Todavía no hay peticiones guardadas en este espacio.
@@ -1072,9 +1057,6 @@ Filtrar por clave o valor
 
 Search requests by name, URL or collection
 Buscar peticiones por nombre, dirección o colección
-
-Paste the JSON of a collection or an environment here, or a cURL command
-Pegá aquí el JSON de una colección o un entorno, o un comando cURL
 
 … (response cut to display it; save it to a file to see all of it)
 … (respuesta recortada para mostrarla; guardala en un archivo para verla entera)
@@ -1414,9 +1396,6 @@ Save the changes to '{name}'?
 If you close it without saving, you lose what you changed since you last saved it.
 Si la cerrás sin guardar, se pierde lo que cambiaste desde la última vez que la guardaste.
 
-This request is not in any collection. If you close it without saving, you can get it back with Ctrl+Shift+T while the app stays open.
-Esta petición no está en ninguna colección. Si la cerrás sin guardar, la podés recuperar con Ctrl+Shift+T mientras la app siga abierta.
-
 Save and close
 Guardar y cerrar
 
@@ -1450,9 +1429,6 @@ Se borra con {n} peticiones y todas sus carpetas.
 Delete the collection '{name}'?
 ¿Eliminar la colección «{name}»?
 
-{desc} You can undo it afterwards with the Undo button in the notice.
-{desc} Después podés deshacerlo con el botón Deshacer del aviso.
-
 The folder is empty.
 La carpeta está vacía.
 
@@ -1467,9 +1443,6 @@ Delete the folder '{name}'?
 
 Delete the request '{name}'?
 ¿Eliminar la petición «{name}»?
-
-If it is open, the tab stays as a detached request. You can undo it afterwards with the Undo button in the notice.
-Si está abierta, la pestaña queda como petición suelta. Después podés deshacerlo con el botón Deshacer del aviso.
 
 Delete the environment '{name}'?
 ¿Eliminar el entorno «{name}»?
@@ -1613,14 +1586,8 @@ Tocá Escuchar. Los eventos que mande el servidor aparecen acá, en orden.
 No open connection
 Sin conexión abierta
 
-Click Connect. The messages you send and receive show up here.
-Tocá Conectar. Los mensajes que mandes y recibas aparecen acá.
-
 No events yet
 Todavía no llegaron eventos
-
-Every event the server sends shows up here.
-Cada evento que mande el servidor aparece acá.
 
 No messages yet
 Todavía no hay mensajes
@@ -1696,9 +1663,6 @@ Definición
 
 No response yet
 Todavía no hay respuesta
-
-Type the URL, pick a method and click Invoke.
-Escribí la dirección, elegí un método y tocá Invocar.
 
 The call could not be made
 No se pudo hacer la llamada
@@ -1898,9 +1862,6 @@ Sincronizando…
 Last sync: {when}
 Última sincronización: {when}
 
-Saves the collections, environments and global variables of '{name}' in a repo, and pulls what others upload.
-Guarda las colecciones, entornos y variables globales de «{name}» en un repo, y trae lo que suban otros.
-
 Repo address (https, ssh or a folder)
 Dirección del repo (https, ssh o una carpeta)
 
@@ -1909,9 +1870,6 @@ Rama
 
 Sync on its own, when saving changes and every two minutes
 Sincronizar solo, al guardar cambios y cada dos minutos
-
-It uses this computer's git credentials (SSH key or credential manager). Secret variable values are not uploaded.
-Usa las credenciales de git de este equipo (clave SSH o gestor de credenciales). Los valores de las variables secretas no se suben.
 
 Keep mine
 Quedarme con lo mío
@@ -2109,12 +2067,6 @@ Renovar
 Clear token
 Borrar token
 
-Applies to every request in the collection set to 'Inherit from parent', except those in a folder with its own authorization.
-Vale para todas las peticiones de la colección que tengan «Heredar del padre», salvo las que estén en una carpeta con su propia autorización.
-
-Applies to the requests in this folder (and its subfolders) set to 'Inherit from parent'.
-Vale para las peticiones de esta carpeta (y sus subcarpetas) que tengan «Heredar del padre».
-
 Authorization of the collection '{name}'
 Autorización de la colección «{name}»
 
@@ -2181,9 +2133,6 @@ Se busca por nombre, dirección y método.
 
 Clear search
 Limpiar búsqueda
-
-Environments keep variables like {{base_url}} or {{token}} to use in your requests.
-Los entornos guardan variables como {{base_url}} o {{token}} para usar en las peticiones.
 
 Edit…
 Editar…
@@ -2278,32 +2227,14 @@ Generar código…
 Save as…
 Guardar como…
 
-Example: ws://localhost:8080/chat or wss://server/path
-Ejemplo: ws://localhost:8080/chat o wss://servidor/ruta
-
-Example: https://server/events. Any method works; the server answers with text/event-stream.
-Ejemplo: https://servidor/eventos. Se puede usar cualquier método; el servidor responde con text/event-stream.
-
-Example: localhost:50051 (plain) or grpcs://server:443 (TLS)
-Ejemplo: localhost:50051 (sin cifrar) o grpcs://servidor:443 (con TLS)
-
 Query parameters
 Parámetros de la query
-
-They come from the URL: each /:name is replaced by its value when sending.
-Salen de la URL: cada /:nombre se reemplaza por su valor al enviar.
 
 Before sending
 Antes de enviar
 
 Tests
 Pruebas
-
-Runs before sending. It can change variables, the URL and the headers.
-Corre antes de enviar. Puede cambiar variables, la URL y los encabezados.
-
-Runs with the response. Use pm.test for tests and pm.environment.set to keep values.
-Corre con la respuesta. Usá pm.test para las pruebas y pm.environment.set para guardar valores.
 
 Snippets
 Fragmentos
@@ -2326,9 +2257,6 @@ Ordenar el JSON con sangría (Ctrl+Shift+F)
 One tag per line, indented (Ctrl+Shift+F)
 Poner una etiqueta por línea con sangría (Ctrl+Shift+F)
 
-This request has no body.
-Esta petición no tiene cuerpo.
-
 To attach a file, type @ and its path, for example @/home/me/photo.png
 Para adjuntar un archivo escribí @ y la ruta, por ejemplo @/home/yo/foto.png
 
@@ -2337,9 +2265,6 @@ Se envía el contenido del archivo tal cual
 
 Query
 Consulta
-
-Type a URL and press Send.
-Escribí una URL y tocá Enviar.
 
 Request cancelled
 Petición cancelada
@@ -2389,14 +2314,8 @@ El texto exacto que mandó el servidor
 Tree
 Árbol
 
-Fold and unfold the data, and copy values or paths
-Plegar y desplegar los datos, y copiar valores o rutas
-
 Save as example
 Guardar como ejemplo
-
-Keeps this response with the request
-Guarda esta respuesta con la petición
 
 Copy the response
 Copiar la respuesta
@@ -2437,9 +2356,6 @@ omitida
 (deleted)
 (borrada)
 
-A collection or environment in JSON (v2.0 or v2.1), an OpenAPI 3 or Swagger 2 spec (JSON or YAML), or a cURL command.
-Colección o entorno en JSON (v2.0 o v2.1), especificación OpenAPI 3 o Swagger 2 (JSON o YAML), o un comando cURL.
-
 Choose file…
 Elegir archivo…
 
@@ -2476,9 +2392,6 @@ Guardar en
 New collection name
 Nombre de la colección nueva
 
-Use them in the URL, headers or body as {{name}}. Secret ones are hidden on screen.
-Usalas en la URL, los encabezados o el cuerpo como {{nombre}}. Las secretas se ocultan en pantalla.
-
 Timeout (seconds)
 Tiempo máximo de espera (segundos)
 
@@ -2509,9 +2422,6 @@ Vueltas
 Data for each iteration
 Datos para cada vuelta
 
-With a file, there is one iteration per row and each column becomes a variable.
-Con un archivo, se hace una vuelta por fila y cada columna queda como variable.
-
 Run
 Ejecutar
 
@@ -2521,12 +2431,6 @@ El archivo de datos no tiene filas.
 Data
 Datos
 
-They run on every request in the collection, before its folders' scripts and the request's own.
-Corren en cada petición de la colección, antes que los de sus carpetas y los de la propia petición.
-
-They run on every request in this folder, after the collection's scripts and before the request's own.
-Corren en cada petición de esta carpeta, después de los de la colección y antes que los de la propia petición.
-
 Run collection
 Ejecutar colección
 
@@ -2535,9 +2439,6 @@ Atajo
 
 Add…
 Agregar…
-
-An open connection was reused, with no DNS lookup or new connection. First byte at {time}.
-Se usó una conexión ya abierta, sin buscar el dominio ni conectar de nuevo. Primer byte a los {time}.
 
 First byte arrived at {time}.
 El primer byte llegó a los {time}.
@@ -2556,12 +2457,6 @@ hace {n} h
 
 Body · {mode}
 Cuerpo · {mode}
-
-The scripts of the {list} also run before these.
-Antes de estos también corren los scripts de la {list}.
-
-and of the
-y de la
 
 Example · {name}
 Ejemplo · {name}
@@ -2955,12 +2850,6 @@ Escribí la URL del broker (mqtt:// o mqtts://).
 Type the event name.
 Escribí el nombre del evento.
 
-Example: http://localhost:3000 or https://server/admin (the path is the namespace)
-Ejemplo: http://localhost:3000 o https://servidor/admin (la ruta es el namespace)
-
-Example: mqtt://test.mosquitto.org or mqtts://user:pass@broker:8883
-Ejemplo: mqtt://test.mosquitto.org o mqtts://usuario:clave@broker:8883
-
 Random when empty
 Al azar si queda vacío
 
@@ -3016,9 +2905,6 @@ Completar valores faltantes
 
 {name} has no value
 {name} no tiene valor
-
-{n} variables have no value: {list}
-{n} variables no tienen valor: {list}
 
 Add value
 Agregar valor
@@ -3123,9 +3009,6 @@ The vault key is not on this computer, so the vault cannot be opened.
 La clave del vault no está en esta computadora, así que no se puede abrir.
 
 # Vault (interface)
-Passwords, tokens and keys kept encrypted on this computer only. They never go to a Git repo. Use them as {{vault:name}} in the URL, headers, body or authorization.
-Contraseñas, tokens y claves que se guardan cifrados solo en esta compu. Nunca van a un repo de Git. Usalos como {{vault:nombre}} en la URL, los encabezados, el cuerpo o la autorización.
-
 Start a new vault
 Empezar un vault nuevo
 
@@ -3164,9 +3047,6 @@ No hay credenciales escritas tal cual: todo puede ir al repo.
 
 {count} would go to the Git repo as they are. Anyone who can read the repo could use them.
 {count} irían al repo de Git tal cual. Cualquiera que pueda leer el repo podría usarlas.
-
-Moving them keeps the values in this computer's vault and leaves {{vault:name}} in their place. On another computer, add the same names to its vault.
-Al pasarlas, los valores quedan en el vault de esta compu y en su lugar queda {{vault:nombre}}. En otra compu, agregá los mismos nombres a su vault.
 
 Upload them anyway
 Subirlas igual
@@ -3239,12 +3119,6 @@ api.example.com
 Until deleted
 Hasta que la borres
 
-'{name}' now saves cookies and sends them on the next requests.
-'{name}' ahora guarda las cookies y las manda en las próximas peticiones.
-
-'{name}' no longer saves or sends cookies. The ones already saved stay in Cookies.
-'{name}' ya no guarda ni manda cookies. Las que ya estaban guardadas siguen en Cookies.
-
 Cookies
 Cookies
 
@@ -3281,9 +3155,6 @@ También para sus subdominios
 Only over HTTPS (Secure)
 Solo por HTTPS (Secure)
 
-Cookies that responses set are kept here and sent back on the next requests to the same site. They stay on this computer and never go to a Git repo.
-Las cookies que mandan las respuestas se guardan acá y se envían en las próximas peticiones al mismo sitio. Quedan en esta computadora y nunca van a un repo de Git.
-
 Not used by: {list}. Turn it on in each collection's menu.
 No las usan: {list}. Se activa en el menú de cada colección.
 
@@ -3314,9 +3185,6 @@ No se pudo guardar la cookie: {e}
 Cookies saved for the next requests
 Cookies guardadas para las próximas peticiones
 
-Saved and sent on the next requests to the same site.
-Se guardan y se mandan en las próximas peticiones al mismo sitio.
-
 This collection does not save cookies.
 Esta colección no guarda cookies.
 
@@ -3332,3 +3200,61 @@ Dejar de guardar cookies
 
 Expires {date}
 Vence el {date}
+
+# Shorter texts
+Paste a collection, an environment, an OpenAPI spec or a cURL command
+Pegá una colección, un entorno, una especificación OpenAPI o un comando cURL
+
+For requests set to 'Inherit from parent'.
+Para las peticiones con «Heredar del padre».
+
+Keys with a password have to come in a PFX.
+Las claves con contraseña tienen que venir en un PFX.
+
+'{name}' now saves cookies.
+«{name}» ahora guarda cookies.
+
+'{name}' no longer saves cookies.
+«{name}» ya no guarda cookies.
+
+They never go to a Git repo.
+Nunca van a un repo de Git.
+
+Secrets are not included.
+Los secretos no se incluyen.
+
+Send the request and press Save as example above the response.
+Enviá la petición y tocá Guardar como ejemplo arriba de la respuesta.
+
+Schema loaded: {n} types.
+Esquema cargado: {n} tipos.
+
+Secret values are not uploaded.
+Los valores secretos no se suben.
+
+Connection reused. First byte at {time}.
+Conexión reutilizada. Primer byte a los {time}.
+
+No environments yet
+Todavía no hay entornos
+
+Use them as {{name}}.
+Usalas como {{nombre}}.
+
+They run before the scripts of each request.
+Corren antes que los scripts de cada petición.
+
+You can get it back with Ctrl+Shift+T while the app is open.
+La podés recuperar con Ctrl+Shift+T mientras la app esté abierta.
+
+If it is open, the tab stays as a detached request.
+Si está abierta, la pestaña queda como petición suelta.
+
+{n} variables have no value
+{n} variables sin valor
+
+Use them as {{vault:name}}. They never go to a Git repo.
+Usalos como {{vault:nombre}}. Nunca van a un repo de Git.
+
+On another computer, add the same names to its vault.
+En otra compu, agregá los mismos nombres a su vault.

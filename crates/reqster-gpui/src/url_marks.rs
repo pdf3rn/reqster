@@ -371,7 +371,7 @@ impl Reqster {
         let text = if n == 1 {
             t!("{name} has no value", name = names[0])
         } else {
-            t!("{n} variables have no value: {list}", n = n, list = names.join(", "))
+            t!("{n} variables have no value", n = n)
         };
         Some(
             h_flex()

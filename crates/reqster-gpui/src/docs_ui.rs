@@ -69,7 +69,7 @@ impl Reqster {
                         .gap_3()
                         .child(
                             div().text_xs().text_color(muted).child(
-                                t!("Built from the description of the collection, of each folder and of each request (Docs tab), their parameters, headers, body and examples. Secrets are not included."),
+                                t!("Secrets are not included."),
                             ),
                         )
                         .child(div().text_sm().child(summary.clone()))

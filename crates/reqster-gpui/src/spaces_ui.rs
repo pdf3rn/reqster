@@ -352,11 +352,6 @@ impl Reqster {
             });
             let mut body = v_flex()
                 .gap_2()
-                .child(
-                    div()
-                        .text_sm()
-                        .child(t!("Saves the collections, environments and global variables of '{name}' in a repo, and pulls what others upload.", name = space.name)),
-                )
                 .child(field_label(t!("Repo address (https, ssh or a folder)"), cx))
                 .child(Input::new(&remote))
                 .child(field_label(t!("Branch"), cx))
@@ -381,7 +376,7 @@ impl Reqster {
                     div()
                         .text_xs()
                         .text_color(muted)
-                        .child(t!("It uses this computer's git credentials (SSH key or credential manager). Secret variable values are not uploaded.")),
+                        .child(t!("Secret values are not uploaded.")),
                 );
             if let Some((color, text)) = status {
                 body = body.child(div().pt_1().text_xs().text_color(color).child(text));

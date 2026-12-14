@@ -89,9 +89,9 @@ impl Reqster {
         let (on, name) = (c.keep_cookies, c.name.clone());
         self.persist();
         let msg = if on {
-            t!("'{name}' now saves cookies and sends them on the next requests.", name = name)
+            t!("'{name}' now saves cookies.", name = name)
         } else {
-            t!("'{name}' no longer saves or sends cookies. The ones already saved stay in Cookies.", name = name)
+            t!("'{name}' no longer saves cookies.", name = name)
         };
         window.push_notification(msg, cx);
         cx.notify();
@@ -288,7 +288,7 @@ impl Reqster {
         let off: Vec<String> = self.ws.collections.iter().filter(|c| !c.keep_cookies).map(|c| c.name.clone()).collect();
 
         let mut body = v_flex().gap_3().child(field_label(
-            t!("Cookies that responses set are kept here and sent back on the next requests to the same site. They stay on this computer and never go to a Git repo."),
+            t!("They never go to a Git repo."),
             cx,
         ));
         if !off.is_empty() {

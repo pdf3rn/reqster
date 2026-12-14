@@ -139,7 +139,7 @@ impl Reqster {
                         let n = s.user_type_count();
                         this.gql.schemas.insert(key.clone(), Arc::new(s));
                         this.sync_gql_schema();
-                        window.push_notification(t!("Schema loaded: {n} types. Type or press Ctrl+Space to see suggestions.", n = n), cx);
+                        window.push_notification(t!("Schema loaded: {n} types.", n = n), cx);
                     }
                     Err(e) => this.gql.error = Some((key, e)),
                 }

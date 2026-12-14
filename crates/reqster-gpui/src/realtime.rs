@@ -35,6 +35,9 @@ impl Reqster {
         }
         t.req.kind = kind;
         t.dirty = true;
+        let ph = crate::ui::url_placeholder(kind);
+        self.url.update(cx, |s, cx| s.set_placeholder(ph, window, cx));
+        let t = self.tab_mut();
         // an open WebSocket connection makes no sense in another kind
         t.ws_tx = None;
         self.req_section = 0;
