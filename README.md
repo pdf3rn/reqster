@@ -485,9 +485,12 @@ crates/
   reqster-gpui   desktop application (GPUI)
   reqster-cli    terminal tool
 packaging/linux   .desktop file, installer and package builder
-vendor/gpui-component   copy of the component library with two cursor
-                        changes (see REQSTER-CHANGES.md inside)
 ```
+
+The component library comes from the `reqster` branch of the
+[pdf3rn/gpui-kit](https://github.com/pdf3rn/gpui-kit/tree/reqster) fork: version
+0.13.0 with cursor and text size changes (see
+`crates/component/REQSTER-CHANGES.md` there).
 
 `cargo test -p reqster-core` runs the core tests.
 
