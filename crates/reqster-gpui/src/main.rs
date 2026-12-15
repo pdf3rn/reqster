@@ -4,6 +4,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod file_dialog;
 mod cookies_ui;
 mod tree_ui;
 mod auth_ui;

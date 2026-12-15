@@ -178,15 +178,16 @@ impl KvEditor {
 
     /// Asks for a file and puts it in the row as `@path`.
     fn pick_file(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = rfd::FileDialog::new().pick_file() else { return };
-        let Some(row) = self.rows.get(ix) else { return };
-        let value = format!("@{}", path.display());
-        row.value.update(cx, |s, cx| s.set_value(value, window, cx));
-        if row.key.read(cx).value().trim().is_empty() {
-            let name = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
-            row.key.update(cx, |s, cx| s.set_value(name, window, cx));
-        }
-        self.edited(window, cx);
+        crate::file_dialog::open(rfd::AsyncFileDialog::new(), window, cx, move |this, path, window, cx| {
+            let Some(row) = this.rows.get(ix) else { return };
+            let value = format!("@{}", path.display());
+            row.value.update(cx, |s, cx| s.set_value(value, window, cx));
+            if row.key.read(cx).value().trim().is_empty() {
+                let name = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+                row.key.update(cx, |s, cx| s.set_value(name, window, cx));
+            }
+            this.edited(window, cx);
+        });
     }
 
     fn row_blank(row: &Row, cx: &App) -> bool {

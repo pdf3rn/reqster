@@ -336,22 +336,22 @@ impl Reqster {
     }
 
     pub fn grpc_add_protos(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(paths) = rfd::FileDialog::new().add_filter("Protocol Buffers", &["proto"]).pick_files() else {
-            return;
-        };
-        let t = self.tab_mut();
-        for p in paths {
-            let s = p.display().to_string();
-            if !t.req.grpc.proto_files.contains(&s) {
-                t.req.grpc.proto_files.push(s);
+        let dialog = rfd::AsyncFileDialog::new().add_filter("Protocol Buffers", &["proto"]);
+        crate::file_dialog::open_many(dialog, window, cx, |this, paths, window, cx| {
+            let t = this.tab_mut();
+            for p in paths {
+                let s = p.display().to_string();
+                if !t.req.grpc.proto_files.contains(&s) {
+                    t.req.grpc.proto_files.push(s);
+                }
             }
-        }
-        t.req.grpc.use_reflection = false;
-        t.schema = SchemaState::Idle;
-        t.dirty = true;
-        let text = t.req.grpc.proto_files.join("\n");
-        self.grpc_protos.update(cx, |s, cx| s.set_value(text, window, cx));
-        cx.notify();
+            t.req.grpc.use_reflection = false;
+            t.schema = SchemaState::Idle;
+            t.dirty = true;
+            let text = t.req.grpc.proto_files.join("\n");
+            this.grpc_protos.update(cx, |s, cx| s.set_value(text, window, cx));
+            cx.notify();
+        });
     }
 
     /// Loads the methods (by reflection or from the .proto files).

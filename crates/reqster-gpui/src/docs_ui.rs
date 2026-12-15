@@ -53,11 +53,11 @@ impl Reqster {
         let Some(c) = self.ws.collection(cid) else { return };
         let (text, ext) = if markdown { (docs::collection_markdown(c), "md") } else { (docs::collection_html(c), "html") };
         let file = format!("{}.{ext}", file_stem(&c.name));
-        if let Some(path) = rfd::FileDialog::new().set_file_name(file).save_file() {
+        crate::file_dialog::save(file, window, cx, move |_, path, window, cx| {
             match std::fs::write(&path, text) {
                 Ok(_) => window.push_notification(t!("Documentation saved to {path}", path = path.display()), cx),
                 Err(e) => window.push_notification(t!("Could not save: {e}", e = e), cx),
             }
-        }
+        });
     }
 }

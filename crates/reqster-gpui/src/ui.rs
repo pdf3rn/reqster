@@ -2676,10 +2676,11 @@ impl Reqster {
     }
 
     pub fn pick_run_data(&mut self, window: &mut Window, cx: &mut Cx) {
-        if let Some(path) = rfd::FileDialog::new().add_filter(t!("Data"), &["csv", "json"]).pick_file() {
+        let dialog = rfd::AsyncFileDialog::new().add_filter(t!("Data"), &["csv", "json"]);
+        crate::file_dialog::open(dialog, window, cx, |this, path, window, cx| {
             let p = path.display().to_string();
-            self.dlg_data.update(cx, |s, cx| s.set_value(p, window, cx));
-        }
+            this.dlg_data.update(cx, |s, cx| s.set_value(p, window, cx));
+        });
     }
 
     /// Scripts that run before and after each request in the collection,

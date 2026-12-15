@@ -102,18 +102,18 @@ impl Reqster {
             2 => (t!("Private key"), &["key", "pem", "der"]),
             _ => (t!("PFX file"), &["pfx", "p12"]),
         };
-        let Some(path) = rfd::FileDialog::new().add_filter(title, exts).add_filter(t!("All"), &["*"]).pick_file() else {
-            return;
-        };
-        let p = path.display().to_string();
-        let f = self.cert_form(window, cx);
-        let e = match which {
-            1 => f.cert.clone(),
-            2 => f.key.clone(),
-            _ => f.pfx.clone(),
-        };
-        e.update(cx, |s, cx| s.set_value(p, window, cx));
-        cx.notify();
+        let dialog = rfd::AsyncFileDialog::new().add_filter(title, exts).add_filter(t!("All"), &["*"]);
+        crate::file_dialog::open(dialog, window, cx, move |this, path, window, cx| {
+            let p = path.display().to_string();
+            let f = this.cert_form(window, cx);
+            let e = match which {
+                1 => f.cert.clone(),
+                2 => f.key.clone(),
+                _ => f.pfx.clone(),
+            };
+            e.update(cx, |s, cx| s.set_value(p, window, cx));
+            cx.notify();
+        });
     }
 
     fn add_cert(&mut self, window: &mut Window, cx: &mut Cx) {

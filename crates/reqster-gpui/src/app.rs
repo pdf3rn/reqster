@@ -1385,12 +1385,12 @@ impl Reqster {
             let base = base.trim_matches('_');
             format!("{}.{}", if base.is_empty() { "request" } else { base }, lang.extension())
         };
-        if let Some(path) = rfd::FileDialog::new().set_file_name(file).save_file() {
+        crate::file_dialog::save(file, window, cx, move |_, path, window, cx| {
             match std::fs::write(&path, code) {
                 Ok(_) => window.push_notification(t!("Code saved to {path}", path = path.display()), cx),
                 Err(e) => window.push_notification(t!("Could not save: {e}", e = e), cx),
             }
-        }
+        });
     }
 
     /// Switches between the formatted, colored response and the raw one.
@@ -1428,24 +1428,25 @@ impl Reqster {
 
     /// Picks the file sent as the binary body.
     pub fn pick_binary_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = rfd::FileDialog::new().pick_file() else { return };
-        let path = path.display().to_string();
-        self.binary.update(cx, |s, cx| s.set_value(path.clone(), window, cx));
-        let tab = self.tab_mut();
-        tab.req.body.binary_path = path;
-        tab.dirty = true;
-        cx.notify();
+        crate::file_dialog::open(rfd::AsyncFileDialog::new(), window, cx, |this, path, window, cx| {
+            let path = path.display().to_string();
+            this.binary.update(cx, |s, cx| s.set_value(path.clone(), window, cx));
+            let tab = this.tab_mut();
+            tab.req.body.binary_path = path;
+            tab.dirty = true;
+            cx.notify();
+        });
     }
 
     pub fn save_response_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(RespState::Ok(r)) = &self.tab().response else { return };
         let body = r.body.clone();
-        if let Some(path) = rfd::FileDialog::new().set_file_name(self.response_file_name()).save_file() {
+        crate::file_dialog::save(self.response_file_name(), window, cx, move |_, path, window, cx| {
             match std::fs::write(&path, body) {
                 Ok(_) => window.push_notification(t!("Saved to {path}", path = path.display()), cx),
                 Err(e) => window.push_notification(t!("Could not save: {e}", e = e), cx),
             }
-        }
+        });
     }
 
     // ---------- collections ----------
@@ -1769,12 +1770,12 @@ impl Reqster {
         let Some(c) = self.ws.collection(cid) else { return };
         let json = interchange::export_collection(c);
         let file = format!("{}.collection.json", c.name);
-        if let Some(path) = rfd::FileDialog::new().set_file_name(file).save_file() {
+        crate::file_dialog::save(file, window, cx, move |_, path, window, cx| {
             match std::fs::write(&path, json) {
                 Ok(_) => window.push_notification(t!("Exported to {path}", path = path.display()), cx),
                 Err(e) => window.push_notification(t!("Could not export: {e}", e = e), cx),
             }
-        }
+        });
     }
 
     /// Replaces the active tab's request with the one from a cURL command
@@ -1893,20 +1894,16 @@ impl Reqster {
     /// Picks a file and imports it directly, without going through the text
     /// box (a large spec would make it slow).
     pub fn pick_import_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(path) = rfd::FileDialog::new()
+        let dialog = rfd::AsyncFileDialog::new()
             .add_filter(t!("Collection, environment or OpenAPI"), &["json", "yaml", "yml"])
-            .add_filter(t!("All files"), &["*"])
-            .pick_file()
-        else {
-            return;
-        };
-        match std::fs::read_to_string(&path) {
-            Ok(text) => match self.import_text(&text, window, cx) {
+            .add_filter(t!("All files"), &["*"]);
+        crate::file_dialog::open(dialog, window, cx, |this, path, window, cx| match std::fs::read_to_string(&path) {
+            Ok(text) => match this.import_text(&text, window, cx) {
                 Ok(()) => window.close_dialog(cx),
                 Err(e) => window.push_notification(t!("Could not import: {e}", e = e), cx),
             },
             Err(e) => window.push_notification(t!("Could not read the file: {e}", e = e), cx),
-        }
+        });
     }
 
     // ---------- environments ----------
@@ -1977,12 +1974,12 @@ impl Reqster {
         let Some(e) = self.ws.environments.iter().find(|e| e.id == id) else { return };
         let json = interchange::export_environment(e);
         let file = format!("{}.environment.json", e.name);
-        if let Some(path) = rfd::FileDialog::new().set_file_name(file).save_file() {
+        crate::file_dialog::save(file, window, cx, move |_, path, window, cx| {
             match std::fs::write(&path, json) {
                 Ok(_) => window.push_notification(t!("Environment exported to {path}", path = path.display()), cx),
                 Err(e) => window.push_notification(t!("Could not export: {e}", e = e), cx),
             }
-        }
+        });
     }
 
     pub fn delete_env(&mut self, id: Uuid, cx: &mut Context<Self>) {
