@@ -19,8 +19,8 @@ panic = "abort"
 # crates/component/REQSTER-CHANGES.md there). All its crates come from the fork
 # so they share one copy of gpui-base.
 [patch.crates-io]
-gpui-kit = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster-1.0" }
-gpui-component = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster-1.0" }
-gpui-base = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster-1.0" }
-gpui-component-macros = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster-1.0" }
-gpui-kit-assets = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster-1.0" }
+gpui-kit = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster-main" }
+gpui-component = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster-main" }
+gpui-base = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster-main" }
+gpui-component-macros = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster-main" }
+gpui-kit-assets = { git = "https://github.com/pdf3rn/gpui-kit", branch = "reqster-main" }

@@ -2724,7 +2724,7 @@ dependencies = [
 [[package]]
 name = "gpui-base"
 version = "1.0.0"
-source = "git+https://github.com/pdf3rn/gpui-kit?branch=reqster-1.0#d848f2dfda36d41028142d6535cc844da7f7f802"
+source = "git+https://github.com/pdf3rn/gpui-kit?branch=reqster-main#721798e85afc57747e56a76453be5f0cc2835642"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -2765,7 +2765,7 @@ dependencies = [
 [[package]]
 name = "gpui-component"
 version = "1.0.0"
-source = "git+https://github.com/pdf3rn/gpui-kit?branch=reqster-1.0#d848f2dfda36d41028142d6535cc844da7f7f802"
+source = "git+https://github.com/pdf3rn/gpui-kit?branch=reqster-main#721798e85afc57747e56a76453be5f0cc2835642"
 dependencies = [
  "anyhow",
  "core-text",
@@ -2830,7 +2830,7 @@ dependencies = [
 [[package]]
 name = "gpui-component-macros"
 version = "1.0.0"
-source = "git+https://github.com/pdf3rn/gpui-kit?branch=reqster-1.0#d848f2dfda36d41028142d6535cc844da7f7f802"
+source = "git+https://github.com/pdf3rn/gpui-kit?branch=reqster-main#721798e85afc57747e56a76453be5f0cc2835642"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -2841,7 +2841,7 @@ dependencies = [
 [[package]]
 name = "gpui-kit"
 version = "1.0.0"
-source = "git+https://github.com/pdf3rn/gpui-kit?branch=reqster-1.0#d848f2dfda36d41028142d6535cc844da7f7f802"
+source = "git+https://github.com/pdf3rn/gpui-kit?branch=reqster-main#721798e85afc57747e56a76453be5f0cc2835642"
 dependencies = [
  "gpui",
  "gpui-base",
@@ -2855,7 +2855,7 @@ dependencies = [
 [[package]]
 name = "gpui-kit-assets"
 version = "1.0.0"
-source = "git+https://github.com/pdf3rn/gpui-kit?branch=reqster-1.0#d848f2dfda36d41028142d6535cc844da7f7f802"
+source = "git+https://github.com/pdf3rn/gpui-kit?branch=reqster-main#721798e85afc57747e56a76453be5f0cc2835642"
 dependencies = [
  "anyhow",
  "gpui",
