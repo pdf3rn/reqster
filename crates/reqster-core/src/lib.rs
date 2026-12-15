@@ -7,6 +7,7 @@ pub mod json_tree;
 pub mod binary;
 pub mod bulk;
 pub mod search;
+pub mod session;
 pub mod codegen;
 pub mod curl;
 pub mod docs;

@@ -200,6 +200,7 @@ impl Reqster {
             return;
         }
         self.persist();
+        self.save_open_tabs();
         let settings = self.ws.settings.clone();
         self.spaces.active = id;
         let _ = spaces::save_index(&self.spaces);
@@ -212,6 +213,7 @@ impl Reqster {
         self.ws.settings = settings;
         self.tabs = vec![Tab::new(Request::default(), None)];
         self.active = 0;
+        self.restore_open_tabs();
         self.closed_tabs.clear();
         self.trash = None;
         self.collapsed.clear();

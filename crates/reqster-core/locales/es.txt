@@ -3389,3 +3389,12 @@ Texto
 
 The bytes as hexadecimal
 Los bytes en hexadecimal
+
+Choose a file
+Elegir un archivo
+
+There is no file at that path.
+No hay ningún archivo en esa ruta.
+
+Use the clip to attach a file, or type @ and its path
+Usá el clip para adjuntar un archivo, o escribí @ y su ruta

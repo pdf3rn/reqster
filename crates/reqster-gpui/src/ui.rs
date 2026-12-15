@@ -536,10 +536,6 @@ impl Render for Reqster {
                     this.open_code_dialog(w, cx);
                 }
             }))
-            .when_some(
-                self.ws.active_env().and_then(|e| e.color.as_deref()).and_then(palette::env_color),
-                |d, c| d.child(div().flex_none().h(px(3.)).w_full().bg(c)),
-            )
             .child(self.render_topbar(window, cx))
             .child(
                 div().flex_1().min_h_0().child(
@@ -1665,6 +1661,17 @@ impl Reqster {
         let body = &self.tab().req.body;
         let mode = body.mode;
         let lang = body.raw_lang;
+        // Name and size of the chosen file, or a warning if it is not there.
+        let path = body.binary_path.trim();
+        let binary_info: Option<String> = (mode == BodyMode::Binary && !path.is_empty() && !path.contains("{{")).then(|| {
+            match std::fs::metadata(path) {
+                Ok(m) if m.is_file() => {
+                    let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    format!("{name} · {}", human_size(m.len() as usize))
+                }
+                _ => t!("There is no file at that path.").to_string(),
+            }
+        });
         let labels: Vec<&'static str> = BodyMode::ALL
             .iter()
             .map(|m| match m {
@@ -1723,14 +1730,27 @@ impl Reqster {
             BodyMode::UrlEncoded | BodyMode::FormData => v_flex()
                 .gap_1()
                 .when(mode == BodyMode::FormData, |d| {
-                    d.child(field_label(t!("To attach a file, type @ and its path, for example @/home/me/photo.png"), cx))
+                    d.child(field_label(t!("Use the clip to attach a file, or type @ and its path"), cx))
                 })
                 .child(self.form.clone())
                 .into_any_element(),
             BodyMode::Binary => v_flex()
                 .gap_1()
                 .child(field_label(t!("The file's content is sent as is"), cx))
-                .child(Input::new(&self.binary))
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .child(div().flex_1().child(Input::new(&self.binary)))
+                        .child(
+                            crate::ui::btn("binary-pick")
+                                .icon(Lucide::FolderOpen)
+                                .label(t!("Choose file…"))
+                                .small()
+                                .outline()
+                                .on_click(cx.listener(|this, _, w, cx| this.pick_binary_file(w, cx))),
+                        ),
+                )
+                .when_some(binary_info, |d, info| d.child(div().text_meta().text_color(cx.theme().muted_foreground).child(info)))
                 .into_any_element(),
             BodyMode::GraphQl => v_flex()
                 .flex_1()

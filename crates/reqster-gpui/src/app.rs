@@ -319,6 +319,8 @@ pub struct Reqster {
     pub resp_image: Option<std::sync::Arc<gpui_kit::Image>>,
     /// Size of the box the response picture is drawn in.
     pub resp_image_box: Option<Size<Pixels>>,
+    /// Open tabs as last written to disk.
+    pub last_tabs_json: String,
     /// Filter of the response tree.
     pub jt_filter: Entity<InputState>,
     pub jt_scroll: UniformListScrollHandle,
@@ -333,7 +335,7 @@ pub struct Reqster {
     pub url_var_dismissed: Option<usize>,
     /// Mock servers that are running, by collection.
     pub mocks: std::collections::HashMap<Uuid, reqster_core::mock::MockServer>,
-    _subs: Vec<Subscription>,
+    pub(crate) _subs: Vec<Subscription>,
 }
 
 fn input(window: &mut Window, cx: &mut App, ph: &str) -> Entity<InputState> {
@@ -719,6 +721,7 @@ impl Reqster {
             resp_hex: false,
             resp_image: None,
             resp_image_box: None,
+            last_tabs_json: String::new(),
             jt_filter,
             jt_scroll: UniformListScrollHandle::new(),
             tree_cache: Default::default(),
@@ -729,10 +732,12 @@ impl Reqster {
             mocks: Default::default(),
             _subs: subs,
         };
+        this.restore_open_tabs();
         this.load_editors(window, cx);
         this.apply_text_size(window, cx);
         this.apply_theme(window, cx);
         this.start_sync_ticker(window, cx);
+        this.start_tabs_saver(window, cx);
         if this.ws.settings.check_updates {
             this.check_for_update(false, window, cx);
         }
@@ -805,7 +810,10 @@ impl Reqster {
         } else {
             body.urlencoded.clone()
         };
-        self.form.update(cx, |e, cx| e.set_rows(&rows, window, cx));
+        self.form.update(cx, |e, cx| {
+            e.set_files(body.mode == BodyMode::FormData, cx);
+            e.set_rows(&rows, window, cx);
+        });
         self.binary.update(cx, |s, cx| s.set_value(body.binary_path.clone(), window, cx));
         self.gql_query.update(cx, |s, cx| s.set_value(body.graphql_query.clone(), window, cx));
         self.gql_vars.update(cx, |s, cx| s.set_value(body.graphql_variables.clone(), window, cx));
@@ -1416,6 +1424,17 @@ impl Reqster {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
             window.push_notification(t!("Response copied."), cx);
         }
+    }
+
+    /// Picks the file sent as the binary body.
+    pub fn pick_binary_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = rfd::FileDialog::new().pick_file() else { return };
+        let path = path.display().to_string();
+        self.binary.update(cx, |s, cx| s.set_value(path.clone(), window, cx));
+        let tab = self.tab_mut();
+        tab.req.body.binary_path = path;
+        tab.dirty = true;
+        cx.notify();
     }
 
     pub fn save_response_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {

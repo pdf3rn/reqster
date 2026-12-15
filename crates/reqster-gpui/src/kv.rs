@@ -57,6 +57,8 @@ pub struct KvEditor {
     search: Option<Entity<InputState>>,
     /// Headers table: suggests header names and their usual values.
     hints: bool,
+    /// Form-data table: each value can be a file picked from disk.
+    files: bool,
     hint_sel: usize,
     /// Cell whose list was closed with Escape, until it is edited again.
     hint_closed: Option<(usize, bool)>,
@@ -88,6 +90,7 @@ impl KvEditor {
             fixed_keys: false,
             search: None,
             hints: false,
+            files: false,
             hint_sel: 0,
             hint_closed: None,
             bulk: None,
@@ -163,6 +166,27 @@ impl KvEditor {
             value,
             _subs: [s1, s2],
         });
+    }
+
+    /// Turns the button that picks a file for each value on or off.
+    pub fn set_files(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.files != on {
+            self.files = on;
+            cx.notify();
+        }
+    }
+
+    /// Asks for a file and puts it in the row as `@path`.
+    fn pick_file(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = rfd::FileDialog::new().pick_file() else { return };
+        let Some(row) = self.rows.get(ix) else { return };
+        let value = format!("@{}", path.display());
+        row.value.update(cx, |s, cx| s.set_value(value, window, cx));
+        if row.key.read(cx).value().trim().is_empty() {
+            let name = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+            row.key.update(cx, |s, cx| s.set_value(name, window, cx));
+        }
+        self.edited(window, cx);
     }
 
     fn row_blank(row: &Row, cx: &App) -> bool {
@@ -560,6 +584,16 @@ impl Render for KvEditor {
                         .child({
                             let cell = div().flex_1().child(Input::new(&row.value).small().when(secret, |i| i.mask_toggle()));
                             if self.hints { Self::hint_keys(cell, cx) } else { cell }
+                        })
+                        .when(self.files, |d| {
+                            d.child(
+                                crate::ui::btn(SharedString::from(format!("{id}-file-{ix}")))
+                                    .icon(Lucide::Paperclip)
+                                    .ghost()
+                                    .xsmall()
+                                    .tooltip(t!("Choose a file"))
+                                    .on_click(cx.listener(move |this, _, w, cx| this.pick_file(ix, w, cx))),
+                            )
                         })
                         .when(vault, |d| {
                             let name = row.key.read(cx).value().trim().to_string();

@@ -28,6 +28,7 @@ mod html_preview_ui;
 mod settings_ui;
 mod binary_ui;
 mod coll_ui;
+mod session_ui;
 
 use app::{
     CloseTab, FocusSearch, QuickSearch, FocusUrl, FormatBody, NewTab, NextTab, OpenSettings, PrevTab, ReopenTab, Reqster, SaveRequest,
@@ -43,7 +44,7 @@ gpui_kit::assets::icon_assets!(ExtraIcons, [
     BookmarkPlus, Server, ServerOff, WandSparkles, Lock, LockOpen, Eraser, Radio, Keyboard, FolderInput, Terminal, ExternalLink, RotateCcw,
     Layers, GitBranch, Cloud, CloudOff, CloudCheck, RefreshCw, Unlink, CornerDownLeft, BookOpenText, Inbox, FileKey, FileText,
     ChevronsUpDown, ChevronsDownUp, PanelRight, PanelBottom, Route, Timer, ListTree, TextSearch, Languages, LockKeyhole, ShieldAlert, CircleSlash,
-    ShieldCheck, Database, Copy, Binary, FileArchive, FileMusic, FilePlay, FileSpreadsheet
+    ShieldCheck, Database, Copy, Binary, FileArchive, FileMusic, FilePlay, FileSpreadsheet, Paperclip, FolderOpen
 ]);
 
 /// Basic icons plus the ones Reqster adds.
