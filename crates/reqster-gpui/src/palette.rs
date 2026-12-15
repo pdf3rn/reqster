@@ -110,7 +110,7 @@ pub fn set_mode(dark: bool, window: Option<&mut Window>, cx: &mut App) {
         if dark {
             // Canvas, card and borders.
             c.background = h(0x151616);
-            c.foreground = h(0xededf0);
+            c.foreground = h(0xd8dee9);
             c.border = h(0x222424);
             c.input = h(0x2a2c2c);
             c.sidebar = h(0x0c0d0d);
@@ -126,7 +126,7 @@ pub fn set_mode(dark: bool, window: Option<&mut Window>, cx: &mut App) {
             c.list_active_border = h(0x232626);
             c.popover = h(0x191b1b);
             c.muted = h(0x1d1f1f);
-            c.muted_foreground = h(0x9a9da7);
+            c.muted_foreground = h(0x8e95a3);
             c.secondary = h(0x242626);
             c.secondary_hover = h(0x2c2f2f);
             c.secondary_active = h(0x333636);
