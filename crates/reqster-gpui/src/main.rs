@@ -32,6 +32,7 @@ mod settings_ui;
 mod binary_ui;
 mod coll_ui;
 mod session_ui;
+mod tab_drag;
 
 use app::{
     CloseTab, FocusSearch, QuickSearch, FocusUrl, FormatBody, NewTab, NextTab, OpenSettings, PrevTab, ReopenTab, Reqster, SaveRequest,

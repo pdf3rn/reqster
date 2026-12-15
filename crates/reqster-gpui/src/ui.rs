@@ -1048,6 +1048,7 @@ impl Reqster {
     fn render_tabstrip(&mut self, cx: &mut Cx) -> impl IntoElement {
         let view = cx.entity().downgrade();
         let n_tabs = self.tabs.len();
+        let dragging = cx.has_active_drag();
         let can_reopen = !self.closed_tabs.is_empty();
         let theme = cx.theme();
         let beside = self.ws.settings.response_beside;
@@ -1064,9 +1065,44 @@ impl Reqster {
             let selected = ix == self.active;
             let v = view.clone();
             let saved_in = t.coll;
+            let drag = crate::tab_drag::DragTab { from: ix, label: t.title().into(), badge: req_badge(&t.req), grab: Point::default() };
+            let drop_side = self.tab_drop.filter(|(i, _)| *i == ix && dragging).map(|(_, a)| a);
             strip = strip.child(
                 h_flex()
                     .id(SharedString::from(format!("tab-{}", t.uid)))
+                    .relative()
+                    .on_drag(drag, |d, grab, _, cx| {
+                        let d = crate::tab_drag::DragTab { grab, ..d.clone() };
+                        cx.new(|_| d)
+                    })
+                    .on_drag_move(cx.listener(move |this, ev: &DragMoveEvent<crate::tab_drag::DragTab>, _, cx| {
+                        if !ev.bounds.contains(&ev.event.position) {
+                            return;
+                        }
+                        let place = Some((ix, ev.event.position.x > ev.bounds.center().x));
+                        if this.tab_drop != place {
+                            this.tab_drop = place;
+                            cx.notify();
+                        }
+                    }))
+                    .on_drop(cx.listener(move |this, d: &crate::tab_drag::DragTab, _, cx| {
+                        let after = this.tab_drop.is_some_and(|(i, a)| i == ix && a);
+                        this.tab_drop = None;
+                        let to = crate::tab_drag::reorder_to(d.from, ix, after);
+                        this.move_tab(d.from, to, cx);
+                    }))
+                    .when_some(drop_side, |d, after| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .top(px(4.))
+                                .bottom(px(4.))
+                                .w(px(2.))
+                                .rounded_full()
+                                .bg(theme.primary)
+                                .map(|l| if after { l.right(px(-3.)) } else { l.left(px(-3.)) }),
+                        )
+                    })
                     .h(px(28.))
                     .pl_2p5()
                     .pr_1()

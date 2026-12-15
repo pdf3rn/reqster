@@ -331,6 +331,8 @@ pub struct Reqster {
     pub tree_cache: std::cell::RefCell<crate::tree_ui::TreeCache>,
     /// Where the item being dragged in the tree would land.
     pub drop_hint: Option<crate::tree_ui::DropHint>,
+    /// Tab under a dragged tab, and whether the drop lands past it.
+    pub tab_drop: Option<(usize, bool)>,
     /// Variables offered after `{{`, shared with the editors.
     pub var_list: crate::var_complete::SharedVars,
     /// Entry selected in the URL variable list.
@@ -732,6 +734,7 @@ impl Reqster {
             jt_scroll: UniformListScrollHandle::new(),
             tree_cache: Default::default(),
             drop_hint: None,
+            tab_drop: None,
             var_list,
             url_var_sel: 0,
             url_var_dismissed: None,
