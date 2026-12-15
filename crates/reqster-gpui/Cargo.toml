@@ -13,7 +13,7 @@ embed-resource = "3"
 
 [dependencies]
 chrono = "0.4.46"
-reqster-core = { version = "0.10.0", path = "../reqster-core" }
+reqster-core = { version = "0.11.0", path = "../reqster-core" }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 gpui-kit = { version = "1.0.0", features = ["tree-sitter-javascript", "tree-sitter-bash", "tree-sitter-python", "tree-sitter-go", "tree-sitter-rust", "tree-sitter-html", "tree-sitter-css", "tree-sitter-graphql", "tree-sitter-markdown", "tree-sitter-yaml", "tree-sitter-java", "tree-sitter-csharp", "tree-sitter-kotlin", "tree-sitter-php", "tree-sitter-ruby", "tree-sitter-swift"] }
 rfd = "0.18.0"
