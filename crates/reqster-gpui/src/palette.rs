@@ -18,31 +18,31 @@ fn pick(dark: u32, light: u32) -> Hsla {
 }
 
 pub fn green() -> Hsla {
-    pick(0x57e389, 0x26a269)
+    pick(0xa3be8c, 0x6a8a52)
 }
 pub fn amber() -> Hsla {
-    pick(0xf8e45c, 0x9c6e03)
+    pick(0xebcb8b, 0xa8873a)
 }
 pub fn blue() -> Hsla {
-    pick(0x62a0ea, 0x1c71d8)
+    pick(0x81a1c1, 0x5e81ac)
 }
 pub fn purple() -> Hsla {
-    pick(0xc061cb, 0x813d9c)
+    pick(0xb48ead, 0x8f6a8a)
 }
 pub fn red() -> Hsla {
-    pick(0xf66151, 0xc01c28)
+    pick(0xbf616a, 0xa5444f)
 }
 pub fn teal() -> Hsla {
-    pick(0x5bc8af, 0x1f7a6a)
+    pick(0x8fbcbb, 0x4f8f8e)
 }
 pub fn pink() -> Hsla {
-    pick(0xf08cc0, 0xb33b78)
+    pick(0xd08770, 0xb2654d)
 }
 pub fn cyan() -> Hsla {
-    pick(0x56c3d6, 0x1a7a8a)
+    pick(0x88c0d0, 0x4f8a9a)
 }
 pub fn violet() -> Hsla {
-    pick(0xdc8add, 0x613583)
+    pick(0xa79bd1, 0x7a6fb0)
 }
 
 /// Color of an environment by its name (see `Environment::COLORS`).
@@ -176,30 +176,30 @@ pub fn set_mode(dark: bool, window: Option<&mut Window>, cx: &mut App) {
         c.tab_active_foreground = c.foreground;
         c.warning = amber();
         c.success = green();
-        if let Some(hl) = gnome_highlight(&theme.highlight_theme, dark) {
+        if let Some(hl) = nord_highlight(&theme.highlight_theme, dark) {
             theme.highlight_theme = hl;
         }
     });
 }
 
-/// Syntax colors taken from the same GNOME palette as the method badges,
+/// Syntax colors taken from the same Nord palette as the method badges,
 /// with the deeper shades in the light theme: strings green, numbers and
 /// constants orange, keys and tags blue, keywords violet, types teal and
 /// comments gray. Fonts and editor colors stay as the base theme has them.
-fn gnome_highlight(
+fn nord_highlight(
     base: &std::sync::Arc<gpui_kit::component::highlighter::HighlightTheme>,
     dark: bool,
 ) -> Option<std::sync::Arc<gpui_kit::component::highlighter::HighlightTheme>> {
     let p = |d: &str, l: &str| serde_json::json!({ "color": if dark { d } else { l } });
-    let green = p("#57e389", "#26a269");
-    let orange = p("#ffa348", "#c64600");
-    let blue = p("#62a0ea", "#1c71d8");
-    let light_blue = p("#99c1f1", "#1a5fb4");
-    let violet = p("#dc8add", "#813d9c");
-    let teal = p("#5bc8af", "#1f7a6a");
-    let red = p("#f66151", "#c01c28");
-    let gray = p("#9a9996", "#77767b");
-    let text = p("#ededf0", "#17181c");
+    let green = p("#a3be8c", "#6a8a52");
+    let orange = p("#d08770", "#b2654d");
+    let blue = p("#81a1c1", "#5e81ac");
+    let light_blue = p("#88c0d0", "#4f8a9a");
+    let violet = p("#b48ead", "#8f6a8a");
+    let teal = p("#8fbcbb", "#4f8f8e");
+    let red = p("#bf616a", "#a5444f");
+    let gray = p("#7b88a1", "#6b7488");
+    let text = p("#d8dee9", "#2e3440");
     let syntax = serde_json::json!({
         "attribute": teal,
         "boolean": orange,
@@ -213,8 +213,8 @@ fn gnome_highlight(
         "enum": teal,
         "function": light_blue,
         "keyword": violet,
-        "link_text": { "color": if dark { "#78aeed" } else { "#1c71d8" }, "font_style": "normal" },
-        "link_uri": { "color": if dark { "#9a9996" } else { "#77767b" }, "font_style": "italic" },
+        "link_text": { "color": if dark { "#88c0d0" } else { "#4f8a9a" }, "font_style": "normal" },
+        "link_uri": { "color": if dark { "#7b88a1" } else { "#6b7488" }, "font_style": "italic" },
         "number": orange,
         "operator": text,
         "property": blue,
@@ -226,7 +226,7 @@ fn gnome_highlight(
         "tag": blue,
         "text.literal": green,
         "text.code.span": green,
-        "title": { "color": if dark { "#f8e45c" } else { "#9c6e03" }, "font_weight": 600 },
+        "title": { "color": if dark { "#ebcb8b" } else { "#a8873a" }, "font_weight": 600 },
         "type": teal,
         "variable": text,
         "variable.special": red,
