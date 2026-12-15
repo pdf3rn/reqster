@@ -15,7 +15,6 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use reqster_core::cookies::StoredCookie;
 use reqster_core::t;
-use uuid::Uuid;
 
 use crate::app::Reqster;
 use crate::ui::{act, field_label};
@@ -81,21 +80,6 @@ impl Reqster {
             self.cookie_form = Some(CookieForm::new(window, cx));
         }
         self.cookie_form.as_mut().expect("form")
-    }
-
-    /// Turns saving cookies on or off for a collection.
-    pub fn toggle_keep_cookies(&mut self, cid: Uuid, window: &mut Window, cx: &mut Cx) {
-        let Some(c) = self.ws.collection_mut(cid) else { return };
-        c.keep_cookies = !c.keep_cookies;
-        let (on, name) = (c.keep_cookies, c.name.clone());
-        self.persist();
-        let msg = if on {
-            t!("'{name}' now saves cookies.", name = name)
-        } else {
-            t!("'{name}' no longer saves cookies.", name = name)
-        };
-        window.push_notification(msg, cx);
-        cx.notify();
     }
 
     pub fn open_cookies_dialog(&mut self, window: &mut Window, cx: &mut Cx) {

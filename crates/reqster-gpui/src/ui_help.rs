@@ -373,7 +373,7 @@ impl Reqster {
                         .when_some(coll.zip(coll_name.clone()), |f, (cid, _)| {
                             f.child(crate::ui::btn("vars-coll").label(t!("Collection variables")).on_click(move |_, w, cx| {
                                 w.close_dialog(cx);
-                                let _ = v2.update(cx, |this, cx| this.open_env_dialog(EnvTarget::CollectionVars(cid), w, cx));
+                                let _ = v2.update(cx, |this, cx| this.open_collection_dialog(cid, crate::coll_ui::CollSection::Variables, w, cx));
                             }))
                         })
                         .child(crate::ui::btn("vars-globals").label(t!("Globals")).ghost().on_click(move |_, w, cx| {

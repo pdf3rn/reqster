@@ -26,6 +26,7 @@ mod url_marks;
 mod vault_ui;
 mod html_preview_ui;
 mod settings_ui;
+mod coll_ui;
 
 use app::{
     CloseTab, FocusSearch, QuickSearch, FocusUrl, FormatBody, NewTab, NextTab, OpenSettings, PrevTab, ReopenTab, Reqster, SaveRequest,

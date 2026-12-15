@@ -45,6 +45,20 @@ pub fn violet() -> Hsla {
     pick(0xdc8add, 0x613583)
 }
 
+/// Color of an environment by its name (see `Environment::COLORS`).
+pub fn env_color(name: &str) -> Option<Hsla> {
+    Some(match name {
+        "red" => red(),
+        "amber" => amber(),
+        "green" => green(),
+        "teal" => teal(),
+        "blue" => blue(),
+        "purple" => purple(),
+        "pink" => pink(),
+        _ => return None,
+    })
+}
+
 /// Reqster accent color: main button, focus, selection and active tab.
 /// Background of a raised window such as Settings: a step lighter than the
 /// canvas in dark mode, so it stands apart from the dimmed app behind it.

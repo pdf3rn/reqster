@@ -3338,3 +3338,24 @@ Lo reemplaza tu encabezado
 
 Not sent
 No se envía
+
+Color
+Color
+
+No color
+Sin color
+
+Variables
+Variables
+
+Documentation
+Documentación
+
+Collection
+Colección
+
+Collection settings…
+Ajustes de la colección…
+
+Cookies from responses are kept and sent again, outside the repository.
+Las cookies de las respuestas se guardan y se vuelven a enviar, fuera del repositorio.

@@ -439,7 +439,10 @@ impl Reqster {
                             .icon(Lucide::Pencil)
                             .xsmall()
                             .outline()
-                            .on_click(act(&view2, move |this, w, cx| this.open_auth_dialog(cid, fid, w, cx))),
+                            .on_click(act(&view2, move |this, w, cx| match fid {
+                                None => this.open_collection_dialog(cid, crate::coll_ui::CollSection::Auth, w, cx),
+                                Some(_) => this.open_auth_dialog(cid, fid, w, cx),
+                            })),
                     );
                 }
                 let mut col = v_flex().gap_3().child(row);
@@ -742,19 +745,44 @@ impl Reqster {
     }
 
     fn save_auth_target(&mut self, window: &mut Window, cx: &mut Cx) {
-        let Some(t) = &self.auth_target else { return };
+        if let Some(label) = self.apply_auth_target() {
+            window.push_notification(t!("Authorization saved: {label}.", label = label), cx);
+        }
+    }
+
+    /// Writes the authorization being edited to its collection or folder.
+    /// Returns its label when it was saved.
+    pub(crate) fn apply_auth_target(&mut self) -> Option<&'static str> {
+        let t = self.auth_target.as_ref()?;
         let (cid, folder, auth) = (t.cid, t.folder, t.auth.clone());
-        let Some(c) = self.ws.collection_mut(cid) else { return };
+        let c = self.ws.collection_mut(cid)?;
         let label = auth.label();
         match folder {
             None => c.auth = auth,
             Some(fid) => match c.find_mut(fid) {
                 Some(reqster_core::Item::Folder(f)) => f.auth = auth,
-                _ => return,
+                _ => return None,
             },
         }
         self.persist();
-        window.push_notification(t!("Authorization saved: {label}.", label = label), cx);
+        Some(label)
+    }
+
+    /// Starts editing the authorization of a collection or folder in the
+    /// shared fields.
+    pub(crate) fn begin_auth_edit(&mut self, cid: uuid::Uuid, folder: Option<uuid::Uuid>, window: &mut Window, cx: &mut Cx) -> bool {
+        let Some(c) = self.ws.collection(cid) else { return false };
+        let auth = match folder {
+            None => c.auth.clone(),
+            Some(fid) => match c.find(fid) {
+                Some(reqster_core::Item::Folder(f)) => f.auth.clone(),
+                _ => return false,
+            },
+        };
+        let auth = if folder.is_none() && matches!(auth, Auth::Inherit) { Auth::None } else { auth };
+        self.auth_target = Some(AuthTarget { cid, folder, auth });
+        self.load_auth_editors(window, cx);
+        true
     }
 
     /// Ends editing the collection or folder; the fields show the request

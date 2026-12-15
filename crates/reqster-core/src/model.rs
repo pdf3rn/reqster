@@ -1237,14 +1237,22 @@ pub struct Environment {
     pub name: String,
     #[serde(default)]
     pub variables: Vec<KeyValue>,
+    /// Color that marks the environment (one of [`Environment::COLORS`]),
+    /// so a production one can stand out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 impl Environment {
+    /// Names of the colors an environment can take.
+    pub const COLORS: [&'static str; 7] = ["red", "amber", "green", "teal", "blue", "purple", "pink"];
+
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             id: Uuid::new_v4(),
             name: name.into(),
             variables: Vec::new(),
+            color: None,
         }
     }
 }

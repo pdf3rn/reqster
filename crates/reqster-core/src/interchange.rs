@@ -72,6 +72,7 @@ pub fn environment_from_value(v: &Value) -> Environment {
         id: uuid::Uuid::new_v4(),
         name: s(v.get("name")),
         variables: kv_list(v.get("values")),
+        color: None,
     }
 }
 

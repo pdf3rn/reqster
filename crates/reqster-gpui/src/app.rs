@@ -226,6 +226,8 @@ pub struct Reqster {
     pub auth_inputs: Vec<(&'static str, Entity<InputState>)>,
     /// Collection or folder whose authorization is edited in its dialog.
     pub auth_target: Option<crate::auth_ui::AuthTarget>,
+    /// Collection settings dialog in use.
+    pub coll_dlg: Option<crate::coll_ui::CollDialog>,
     /// Form of the client certificates dialog (created when it opens).
     pub cert_form: Option<crate::certs_ui::CertForm>,
     /// Cookie manager state (created when it opens).
@@ -269,6 +271,8 @@ pub struct Reqster {
     pub vault_kv: Entity<KvEditor>,
     pub dlg_coll: Option<Uuid>,
     pub dlg_env: EnvTarget,
+    /// Color picked in the environment dialog.
+    pub dlg_env_color: Option<String>,
     pub dlg_flag_a: bool,
     /// Text boxes of the settings dialog.
     pub set_in: crate::settings_ui::SettingsInputs,
@@ -651,6 +655,7 @@ impl Reqster {
             gql_vars,
             auth_inputs,
             auth_target: None,
+            coll_dlg: None,
             cert_form: None,
             cookie_form: None,
             oauth_busy: false,
@@ -678,6 +683,7 @@ impl Reqster {
             vault_kv,
             dlg_coll: None,
             dlg_env: EnvTarget::New,
+            dlg_env_color: None,
             dlg_flag_a: false,
             set_in,
             set_section: 0,

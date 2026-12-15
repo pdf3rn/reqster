@@ -19,6 +19,7 @@ use reqster_core::{DropPlace, Item, Method, Request, RequestKind, Workspace, cou
 use uuid::Uuid;
 
 use crate::app::*;
+use crate::coll_ui::CollSection;
 use crate::ui::{NameDialog, act};
 
 type Cx<'a> = Context<'a, Reqster>;
@@ -324,7 +325,6 @@ impl Reqster {
             TreeRow::Coll { cid, name, count, open } => {
                 let v = view.clone();
                 let mock_on = self.mocks.contains_key(&cid);
-                let keep_cookies = self.ws.collection(cid).map_or(true, |c| c.keep_cookies);
                 let mock_tip = self.mock_url(cid).map(|u| t!("Mock server at {url}", url = u));
                 let success = cx.theme().success;
                 marks(base(format!("coll-{cid}")), cid)
@@ -378,18 +378,7 @@ impl Reqster {
                                             m.item(PopupMenuItem::new(t!("Start mock server")).icon(Lucide::Server).on_click(act(&v, move |this, w, cx| this.toggle_mock(cid, w, cx))))
                                         }
                                     })
-                                    .item(PopupMenuItem::new(t!("Collection authorization…")).icon(Lucide::KeyRound).on_click(act(&v, move |this, w, cx| this.open_auth_dialog(cid, None, w, cx))))
-                                    .item(PopupMenuItem::new(t!("Collection scripts…")).icon(Lucide::CodeXml).on_click(act(&v, move |this, w, cx| this.open_scripts_dialog(cid, None, w, cx))))
-                                    .item(PopupMenuItem::new(t!("Documentation…")).icon(Lucide::BookOpenText).on_click(act(&v, move |this, w, cx| this.open_docs_dialog(cid, w, cx))))
-                                    .item(PopupMenuItem::new(t!("Collection variables…")).icon(Lucide::Variable).on_click(act(&v, move |this, w, cx| this.open_env_dialog(EnvTarget::CollectionVars(cid), w, cx))))
-                                    .map(|m| {
-                                        let item = if keep_cookies {
-                                            PopupMenuItem::new(t!("Stop saving cookies")).icon(Lucide::CircleSlash)
-                                        } else {
-                                            PopupMenuItem::new(t!("Save cookies")).icon(Lucide::Cookie)
-                                        };
-                                        m.item(item.on_click(act(&v, move |this, w, cx| this.toggle_keep_cookies(cid, w, cx))))
-                                    })
+                                    .item(PopupMenuItem::new(t!("Collection settings…")).icon(Lucide::Settings2).on_click(act(&v, move |this, w, cx| this.open_collection_dialog(cid, CollSection::General, w, cx))))
                                     .separator()
                                     .item(PopupMenuItem::new(t!("Rename…")).icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::Rename(cid), w, cx))))
                                     .item(PopupMenuItem::new(t!("Export collection…")).icon(Lucide::Download).on_click(act(&v, move |this, w, cx| this.export_collection(cid, w, cx))))

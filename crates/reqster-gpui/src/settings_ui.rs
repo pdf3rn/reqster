@@ -516,7 +516,7 @@ impl Reqster {
 }
 
 /// Rows in a box with a line between them.
-fn group(rows: Vec<Div>, _cx: &App) -> Div {
+pub(crate) fn group(rows: Vec<Div>, _cx: &App) -> Div {
     let border = crate::palette::raised_border();
     let mut g = v_flex().w_full().rounded(px(8.)).border_1().border_color(border);
     for (ix, r) in rows.into_iter().enumerate() {
@@ -526,7 +526,7 @@ fn group(rows: Vec<Div>, _cx: &App) -> Div {
 }
 
 /// A setting: its name (and a short note) on the left, the control on the right.
-fn row(title: &'static str, note: Option<&'static str>, control: impl IntoElement, cx: &App) -> Div {
+pub(crate) fn row(title: &'static str, note: Option<&'static str>, control: impl IntoElement, cx: &App) -> Div {
     let muted = cx.theme().muted_foreground;
     row_el(
         v_flex()
@@ -539,7 +539,7 @@ fn row(title: &'static str, note: Option<&'static str>, control: impl IntoElemen
     )
 }
 
-fn row_el(left: impl IntoElement, control: impl IntoElement, _cx: &App) -> Div {
+pub(crate) fn row_el(left: impl IntoElement, control: impl IntoElement, _cx: &App) -> Div {
     h_flex()
         .w_full()
         .min_h(px(52.))

@@ -159,6 +159,11 @@ pub(crate) fn itab_mark(icon: Lucide, label: impl Into<SharedString>, mark: Mark
     }
 }
 
+/// Round mark in an environment's color.
+pub(crate) fn env_dot(color: Hsla, size: f32) -> Div {
+    div().flex_none().size(px(size)).rounded_full().bg(color)
+}
+
 /// Turns an action on the view into a click handler that works in
 /// menus and dialogs (where there is no `cx.listener`).
 pub(crate) fn act(
@@ -531,6 +536,10 @@ impl Render for Reqster {
                     this.open_code_dialog(w, cx);
                 }
             }))
+            .when_some(
+                self.ws.active_env().and_then(|e| e.color.as_deref()).and_then(palette::env_color),
+                |d, c| d.child(div().flex_none().h(px(3.)).w_full().bg(c)),
+            )
             .child(self.render_topbar(window, cx))
             .child(
                 div().flex_1().min_h_0().child(
@@ -557,8 +566,14 @@ impl Reqster {
             .active_env()
             .map(|e| e.name.clone())
             .unwrap_or_else(|| t!("No environment").into());
-        let envs: Vec<(Uuid, String)> = self.ws.environments.iter().map(|e| (e.id, e.name.clone())).collect();
+        let envs: Vec<(Uuid, String, Option<Hsla>)> = self
+            .ws
+            .environments
+            .iter()
+            .map(|e| (e.id, e.name.clone(), e.color.as_deref().and_then(palette::env_color)))
+            .collect();
         let active_env = self.ws.active_environment;
+        let env_color = self.ws.active_env().and_then(|e| e.color.as_deref()).and_then(palette::env_color);
         h_flex()
             .h(px(44.))
             .pl_4()
@@ -631,8 +646,13 @@ impl Reqster {
             })
             .child(
                 crate::ui::btn("top-env")
-                    .icon(Lucide::Earth)
-                    .label(env_label)
+                    .map(|b| match env_color {
+                        Some(c) => b
+                            .child(h_flex().gap_2().items_center().child(env_dot(c, 8.)).child(env_label.clone()))
+                            .border_color(c.opacity(0.75))
+                            .bg(c.opacity(0.1)),
+                        None => b.icon(Lucide::Earth).label(env_label.clone()),
+                    })
                     .small()
                     .outline()
                     .dropdown_caret(true)
@@ -643,11 +663,25 @@ impl Reqster {
                                 .checked(active_env.is_none())
                                 .on_click(act(&view, |this, _, cx| this.set_active_env(None, cx))),
                         );
-                        for (id, name) in &envs {
+                        // With any color in use, every name leaves room for the mark so they line up.
+                        let any_color = envs.iter().any(|(_, _, c)| c.is_some());
+                        for (id, name, color) in &envs {
                             let id = *id;
-                            menu = menu.item(
+                            let item = if any_color {
+                                let (c, label) = (*color, name.clone());
+                                PopupMenuItem::element(move |_, _| {
+                                    let dot = match c {
+                                        Some(c) => env_dot(c, 8.),
+                                        None => div().flex_none().size(px(8.)),
+                                    };
+                                    h_flex().gap_2().items_center().child(dot).child(label.clone())
+                                })
+                                .accessibility_label(name.clone())
+                            } else {
                                 PopupMenuItem::new(name.clone())
-                                    .checked(active_env == Some(id))
+                            };
+                            menu = menu.item(
+                                item.checked(active_env == Some(id))
                                     .on_click(act(&view, move |this, _, cx| this.set_active_env(Some(id), cx))),
                             );
                         }
@@ -886,6 +920,7 @@ impl Reqster {
                                 this.set_active_env(if *on { Some(id) } else { None }, cx)
                             })),
                     )
+                    .when_some(e.color.as_deref().and_then(palette::env_color), |d, c| d.child(env_dot(c, 8.)))
                     .child(div().flex_1().truncate().child(e.name.clone()))
                     .child(div().text_meta().text_color(muted).child(format!("{} var.", e.variables.len())))
                     .context_menu(move |menu, _, _| {
@@ -1425,7 +1460,9 @@ impl Reqster {
             4 => self.render_scripts(cx).into_any_element(),
             _ => self.render_docs_tab(cx),
         };
-        let body: AnyElement = if self.req_section == 4 {
+        let fills = self.req_section == 4
+            || (self.req_section == 3 && matches!(self.tab().req.body.mode, BodyMode::Raw | BodyMode::GraphQl));
+        let body: AnyElement = if fills {
             div().id("req-content").flex_1().min_h_0().py_2().child(content).into_any_element()
         } else {
             div()
@@ -1682,7 +1719,7 @@ impl Reqster {
         }
         let content: AnyElement = match mode {
             BodyMode::None => div().into_any_element(),
-            BodyMode::Raw => Editor::new(&self.raw).h(px(220.)).into_any_element(),
+            BodyMode::Raw => div().flex_1().min_h(px(120.)).child(Editor::new(&self.raw).h(relative(1.))).into_any_element(),
             BodyMode::UrlEncoded | BodyMode::FormData => v_flex()
                 .gap_1()
                 .when(mode == BodyMode::FormData, |d| {
@@ -1696,15 +1733,17 @@ impl Reqster {
                 .child(Input::new(&self.binary))
                 .into_any_element(),
             BodyMode::GraphQl => v_flex()
+                .flex_1()
+                .min_h_0()
                 .gap_1()
                 .child(self.render_gql_schema_bar(cx))
                 .child(field_label(t!("Query"), cx))
-                .child(Editor::new(&self.gql_query).h(px(160.)))
+                .child(div().flex_1().min_h(px(100.)).child(Editor::new(&self.gql_query).h(relative(1.))))
                 .child(field_label("Variables (JSON)", cx))
-                .child(Editor::new(&self.gql_vars).h(px(90.)))
+                .child(div().h(relative(0.3)).min_h(px(70.)).flex_none().child(Editor::new(&self.gql_vars).h(relative(1.))))
                 .into_any_element(),
         };
-        v_flex().gap_2().child(modes).child(content)
+        v_flex().size_full().gap_2().child(modes).child(content)
     }
 
     // ================= response =================
@@ -2460,6 +2499,11 @@ impl Reqster {
     pub fn open_env_dialog(&mut self, target: EnvTarget, window: &mut Window, cx: &mut Cx) {
         let (name, vars) = self.env_vars(target);
         self.dlg_env = target;
+        self.dlg_env_color = match target {
+            EnvTarget::Env(id) => self.ws.environments.iter().find(|e| e.id == id).and_then(|e| e.color.clone()),
+            _ => None,
+        };
+        let with_color = matches!(target, EnvTarget::New | EnvTarget::Env(_));
         self.dlg_name.update(cx, |s, cx| s.set_value(name, window, cx));
         self.dlg_kv.update(cx, |e, cx| e.reset(&vars, window, cx));
         let title = match target {
@@ -2477,7 +2521,18 @@ impl Reqster {
                     v_flex()
                         .gap_2()
                         .when(target != EnvTarget::Globals, |d| {
-                            d.child(field_label(t!("Name"), cx)).child(div().w(px(360.)).child(Input::new(&name_in)))
+                            let name_box = div().w(px(360.)).child(Input::new(&name_in));
+                            if !with_color {
+                                return d.child(field_label(t!("Name"), cx)).child(name_box);
+                            }
+                            let picked = view.upgrade().and_then(|v| v.read(cx).dlg_env_color.clone());
+                            d.child(
+                                h_flex()
+                                    .gap_6()
+                                    .items_end()
+                                    .child(v_flex().gap_1().child(field_label(t!("Name"), cx)).child(name_box))
+                                    .child(v_flex().gap_1().child(field_label(t!("Color"), cx)).child(env_swatches(&view, picked, cx))),
+                            )
                         })
                         .child(field_label(
                             t!("Use them as {{name}}."),
@@ -2489,7 +2544,19 @@ impl Reqster {
                     let n = this.dlg_name.read(cx).value().to_string();
                     let vars = this.dlg_kv.read(cx).rows(cx);
                     let target = this.dlg_env;
+                    let color = this.dlg_env_color.clone();
                     this.save_env(target, n, vars, cx);
+                    let env = match target {
+                        EnvTarget::Env(id) => this.ws.environments.iter_mut().find(|e| e.id == id),
+                        EnvTarget::New => this.ws.environments.last_mut(),
+                        _ => None,
+                    };
+                    if let Some(e) = env {
+                        if e.color != color {
+                            e.color = color;
+                            this.persist();
+                        }
+                    }
                     true
                 }))
         });
@@ -2704,4 +2771,57 @@ impl Reqster {
                 )
         });
     }
+}
+
+/// Color choices for an environment: none, then the named colors.
+fn env_swatches(view: &WeakEntity<Reqster>, picked: Option<String>, cx: &App) -> impl IntoElement {
+    let theme = cx.theme();
+    let (fg, border, muted) = (theme.foreground, theme.border, theme.muted_foreground);
+    let mut row = h_flex().gap_1p5().h(px(32.)).items_center();
+    let none_on = picked.is_none();
+    let v = view.clone();
+    row = row.child(
+        div()
+            .id("env-color-none")
+            .size(px(22.))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .border_1()
+            .border_color(if none_on { fg } else { border })
+            .text_color(muted)
+            .cursor_pointer()
+            .child(Icon::new(Lucide::Ban).xsmall())
+            .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("No color")).build(w, cx))
+            .on_click(move |_, _, cx| {
+                let _ = v.update(cx, |this, cx| {
+                    this.dlg_env_color = None;
+                    cx.notify();
+                });
+            }),
+    );
+    for name in reqster_core::Environment::COLORS {
+        let Some(c) = palette::env_color(name) else { continue };
+        let on = picked.as_deref() == Some(name);
+        let v = view.clone();
+        row = row.child(
+            div()
+                .id(SharedString::from(format!("env-color-{name}")))
+                .size(px(22.))
+                .rounded_full()
+                .p(px(2.))
+                .border_2()
+                .border_color(if on { fg } else { gpui_kit::transparent_black() })
+                .cursor_pointer()
+                .child(div().size_full().rounded_full().bg(c))
+                .on_click(move |_, _, cx| {
+                    let _ = v.update(cx, |this, cx| {
+                        this.dlg_env_color = Some(name.to_string());
+                        cx.notify();
+                    });
+                }),
+        );
+    }
+    row
 }
