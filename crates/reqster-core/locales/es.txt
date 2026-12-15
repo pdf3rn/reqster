@@ -3476,3 +3476,18 @@ Volver a {name}
 
 Ends up as
 Queda como
+
+Copy all
+Copiar todo
+
+Copied.
+Copiado.
+
+Copy name
+Copiar nombre
+
+Name copied.
+Nombre copiado.
+
+Copy row
+Copiar fila

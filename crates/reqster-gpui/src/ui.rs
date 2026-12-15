@@ -2308,18 +2308,87 @@ const TEST_SNIPPETS: &[(&str, &str)] = &[
     (tk!("Check the body against a JSON schema"), "const tv4 = require(\"tv4\");\nconst schema = { type: \"object\", required: [\"id\"] };\npm.test(\"Body matches the schema\", function () {\n    rq.expect(tv4.validate(rq.response.json(), schema)).to.be.true;\n});"),
 ];
 
+/// Copies text and says what was copied.
+fn copy_text(text: String, note: SharedString, window: &mut Window, cx: &mut App) {
+    cx.write_to_clipboard(ClipboardItem::new_string(text));
+    window.push_notification(note, cx);
+}
+
+/// Name and value rows, as `Name: value` lines.
+pub(crate) fn kv_text(rows: &[(String, String)]) -> String {
+    rows.iter().map(|(k, v)| format!("{k}: {v}")).collect::<Vec<_>>().join("\n")
+}
+
+/// Read only list of names and values (response headers, cookies,
+/// the sent request). Each row copies its value from a button shown
+/// on hover, and its right click menu copies the name, the value,
+/// the row or the whole list.
 pub(crate) fn kv_list(id: &str, rows: Vec<(String, String)>, cx: &App) -> impl IntoElement {
     let theme = cx.theme();
-    v_flex().id(SharedString::from(id.to_string())).py_1().children(rows.into_iter().map(|(k, v)| {
-        h_flex()
-            .items_start()
-            .gap_3()
-            .py_1()
-            .border_b_1()
-            .border_color(theme.border)
-            .child(div().w(px(220.)).flex_shrink_0().font_weight(FontWeight::SEMIBOLD).child(k))
-            .child(div().flex_1().text_color(theme.muted_foreground).child(v))
-    }))
+    let all: Rc<String> = Rc::new(kv_text(&rows));
+    let head = (!rows.is_empty()).then(|| {
+        let all = all.clone();
+        h_flex().justify_end().pb_1().child(
+            crate::ui::btn(SharedString::from(format!("{id}-copy-all")))
+                .icon(IconName::Copy)
+                .label(t!("Copy all"))
+                .xsmall()
+                .ghost()
+                .on_click(move |_, w, cx| copy_text(all.to_string(), t!("Copied.").into(), w, cx)),
+        )
+    });
+    let hover = theme.list_hover;
+    let border = theme.border;
+    let muted = theme.muted_foreground;
+    v_flex()
+        .id(SharedString::from(id.to_string()))
+        .py_1()
+        .children(head)
+        .children(rows.into_iter().enumerate().map(move |(ix, (k, v))| {
+            let group = SharedString::from(format!("{id}-row-{ix}"));
+            let (k2, v2, all2) = (k.clone(), v.clone(), all.clone());
+            let v_btn = v.clone();
+            h_flex()
+                .id(group.clone())
+                .group(group.clone())
+                .items_start()
+                .gap_3()
+                .py_1()
+                .px_1()
+                .rounded_sm()
+                .border_b_1()
+                .border_color(border)
+                .hover(|d| d.bg(hover))
+                .child(div().w(px(220.)).flex_shrink_0().font_weight(FontWeight::SEMIBOLD).child(k))
+                .child(div().flex_1().min_w_0().text_color(muted).child(v))
+                .child(
+                    div().flex_none().invisible().group_hover(group.clone(), |d| d.visible()).child(
+                        crate::ui::btn(SharedString::from(format!("{group}-copy")))
+                            .icon(IconName::Copy)
+                            .xsmall()
+                            .ghost()
+                            .tooltip(t!("Copy value"))
+                            .on_click(move |_, w, cx| copy_text(v_btn.clone(), t!("Value copied.").into(), w, cx)),
+                    ),
+                )
+                .context_menu(move |menu, _, _| {
+                    let (k, v, all) = (k2.clone(), v2.clone(), all2.clone());
+                    let (k1, v1) = (k.clone(), v.clone());
+                    menu.item(PopupMenuItem::new(t!("Copy value")).icon(IconName::Copy).on_click(move |_, w, cx| {
+                        copy_text(v1.clone(), t!("Value copied.").into(), w, cx)
+                    }))
+                    .item(PopupMenuItem::new(t!("Copy name")).on_click(move |_, w, cx| {
+                        copy_text(k1.clone(), t!("Name copied.").into(), w, cx)
+                    }))
+                    .item(PopupMenuItem::new(t!("Copy row")).on_click(move |_, w, cx| {
+                        copy_text(format!("{k}: {v}"), t!("Copied.").into(), w, cx)
+                    }))
+                    .separator()
+                    .item(PopupMenuItem::new(t!("Copy all")).on_click(move |_, w, cx| {
+                        copy_text(all.to_string(), t!("Copied.").into(), w, cx)
+                    }))
+                })
+        }))
 }
 
 // ================= dialogs =================
