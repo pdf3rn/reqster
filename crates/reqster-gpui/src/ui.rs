@@ -1760,6 +1760,9 @@ impl Reqster {
         let tests_view = (self.resp_section == 1).then(|| self.render_test_results(cx));
         let tree_view = (self.resp_section == 0 && self.tree_view_active()).then(|| self.render_json_tree(cx)).flatten();
         let html_view = (self.resp_section == 0 && self.html_preview_active()).then(|| self.render_html_preview(cx));
+        let hex = self.resp_hex;
+        let binary_view = (self.resp_section == 0 && !hex && matches!(&self.tab().response, Some(RespState::Ok(r)) if r.is_binary()))
+            .then(|| self.render_binary_body(cx));
         let theme = cx.theme();
         let muted = theme.muted_foreground;
         let shell = response_shell(self.ws.settings.response_beside, cx);
@@ -1808,7 +1811,6 @@ impl Reqster {
         let binary = r.is_binary();
         let can_pretty = !binary && r.syntax() != "text";
         let pretty = self.ws.settings.pretty_response;
-        let ctype = r.content_type().to_string();
         let size = r.body.len();
         let headers = r.headers.clone();
         let cookies = r.cookies.clone();
@@ -1828,7 +1830,7 @@ impl Reqster {
         let in_tree = tree_view.is_some();
         let is_html = r.is_html();
         let in_preview = html_view.is_some();
-        let view_ix = if in_tree { 2 } else if in_preview { 3 } else if pretty { 0 } else { 1 };
+        let view_ix = if hex { 4 } else if in_tree { 2 } else if in_preview { 3 } else if pretty { 0 } else { 1 };
         // Beside there is less room, so buttons keep only their icon.
         let compact = self.ws.settings.response_beside;
         let stats = stats_row()
@@ -1855,7 +1857,17 @@ impl Reqster {
                         .on_click(cx.listener(|this, _, w, cx| this.open_response_in_browser(w, cx))),
                 )
             })
-            .when(!binary && !in_preview && self.resp_section == 0, |el| {
+            .when(binary && self.resp_section == 0, |el| {
+                el.child(
+                    crate::ui::btn("resp-open-file")
+                        .icon(Lucide::ExternalLink)
+                        .xsmall()
+                        .ghost()
+                        .tooltip(t!("Open it with the system app"))
+                        .on_click(cx.listener(|this, _, w, cx| this.open_response_file(w, cx))),
+                )
+            })
+            .when((!binary || hex) && !in_preview && self.resp_section == 0, |el| {
                 el.child(
                     crate::ui::btn("resp-find")
                         .icon(IconName::Search)
@@ -1865,14 +1877,35 @@ impl Reqster {
                         .on_click(cx.listener(|this, _, w, cx| this.open_response_search(w, cx))),
                 )
             })
-            .when(can_pretty && self.resp_section == 0, |el| {
+            .when(self.resp_section == 0, |el| {
                 el.child(
                     h_flex()
                         .gap_0p5()
                         .p_0p5()
                         .rounded_md()
                         .bg(cx.theme().muted)
-                        .child(
+                        .when(binary, |el| {
+                            el.child(
+                                crate::ui::btn("resp-file")
+                                    .icon(IconName::Eye)
+                                    .label(t!("Preview"))
+                                    .xsmall()
+                                    .ghost()
+                                    .selected(!hex)
+                                    .on_click(cx.listener(|this, _, w, cx| this.set_response_view(5, w, cx))),
+                            )
+                        })
+                        .when(!binary && !can_pretty, |el| {
+                            el.child(
+                                crate::ui::btn("resp-text")
+                                    .label(t!("Text"))
+                                    .xsmall()
+                                    .ghost()
+                                    .selected(!hex)
+                                    .on_click(cx.listener(|this, _, w, cx| this.set_response_view(5, w, cx))),
+                            )
+                        })
+                        .when(can_pretty, |el| el.child(
                             crate::ui::btn("resp-pretty")
                                 .label(t!("Pretty"))
                                 .xsmall()
@@ -1880,8 +1913,8 @@ impl Reqster {
                                 .selected(view_ix == 0)
                                 .tooltip(t!("Tidy and colored"))
                                 .on_click(cx.listener(|this, _, w, cx| this.set_response_view(0, w, cx))),
-                        )
-                        .child(
+                        ))
+                        .when(can_pretty, |el| el.child(
                             crate::ui::btn("resp-raw")
                                 .label(t!("Raw"))
                                 .xsmall()
@@ -1889,7 +1922,7 @@ impl Reqster {
                                 .selected(view_ix == 1)
                                 .tooltip(t!("The exact text the server sent"))
                                 .on_click(cx.listener(|this, _, w, cx| this.set_response_view(1, w, cx))),
-                        )
+                        ))
                         .when(is_json, |el| {
                             el.child(
                                 crate::ui::btn("resp-tree")
@@ -1912,7 +1945,16 @@ impl Reqster {
                                     .tooltip(t!("Shows the page with its format"))
                                     .on_click(cx.listener(|this, _, w, cx| this.set_response_view(3, w, cx))),
                             )
-                        }),
+                        })
+                        .child(
+                            crate::ui::btn("resp-hex")
+                                .label(t!("Hex"))
+                                .xsmall()
+                                .ghost()
+                                .selected(view_ix == 4)
+                                .tooltip(t!("The bytes as hexadecimal"))
+                                .on_click(cx.listener(|this, _, w, cx| this.set_response_view(4, w, cx))),
+                        ),
                 )
                 .child(div().w(px(8.)))
             })
@@ -1945,14 +1987,9 @@ impl Reqster {
                     .on_click(cx.listener(|this, _, w, cx| this.save_response_file(w, cx))),
             );
 
+        let fills_body = self.resp_section == 0 && (in_tree || binary_view.is_some());
         let content: AnyElement = match self.resp_section {
-            0 if binary => v_flex()
-                .p_4()
-                .gap_1()
-                .text_color(muted)
-                .child(t!("Binary response ({ctype}, {size}).", ctype = ctype, size = human_size(size)))
-                .child(t!("Use Save… to write it to a file."))
-                .into_any_element(),
+            0 if binary_view.is_some() => binary_view.unwrap_or_else(|| div().into_any_element()),
             0 if in_tree => tree_view.unwrap_or_else(|| div().into_any_element()),
             0 if in_preview => html_view.unwrap_or_else(|| div().into_any_element()),
             0 => div()
@@ -2040,7 +2077,7 @@ impl Reqster {
                     .child(itab(Lucide::Cookie, format!("Cookies ({n_cookies})")))
                     .child(itab(Lucide::FileOutput, t!("Sent request"))),
             )
-            .child(if in_tree && self.resp_section == 0 {
+            .child(if fills_body {
                 div().flex_1().min_h_0().pt_1().pb_2().child(content).into_any_element()
             } else {
                 div().id("resp-content").flex_1().min_h_0().pb_2().overflow_y_scrollbar().child(content).into_any_element()

@@ -313,6 +313,12 @@ pub struct Reqster {
     pub jt: Option<crate::json_view_ui::JsonTree>,
     /// Parsed page for the HTML preview of the current response.
     pub html_view: Option<Entity<gpui_kit::component::text::TextViewState>>,
+    /// The response body is shown as a hex dump.
+    pub resp_hex: bool,
+    /// Picture of the current response, decoded when shown.
+    pub resp_image: Option<std::sync::Arc<gpui_kit::Image>>,
+    /// Size of the box the response picture is drawn in.
+    pub resp_image_box: Option<Size<Pixels>>,
     /// Filter of the response tree.
     pub jt_filter: Entity<InputState>,
     pub jt_scroll: UniformListScrollHandle,
@@ -710,6 +716,9 @@ impl Reqster {
             side_tree_scroll: UniformListScrollHandle::new(),
             jt: None,
             html_view: None,
+            resp_hex: false,
+            resp_image: None,
+            resp_image_box: None,
             jt_filter,
             jt_scroll: UniformListScrollHandle::new(),
             tree_cache: Default::default(),
@@ -811,6 +820,25 @@ impl Reqster {
             let text = self.tab().grpc.as_ref().map(grpc_text).unwrap_or_default();
             self.resp_body.update(cx, |s, cx| {
                 s.set_highlighter("json", cx);
+                s.set_value(text, window, cx);
+            });
+            return;
+        }
+        self.resp_image = None;
+        if self.resp_hex {
+            let text = match &self.tab().response {
+                Some(RespState::Ok(r)) => {
+                    let (mut t, cut) = reqster_core::binary::hex_dump(&r.body, reqster_core::binary::HEX_LIMIT);
+                    if cut {
+                        t.push('\n');
+                        t.push_str(&t!("… (only the first {size} are shown; save it to a file to see all of it)", size = "256 KB"));
+                    }
+                    t
+                }
+                _ => String::new(),
+            };
+            self.resp_body.update(cx, |s, cx| {
+                s.set_highlighter("text", cx);
                 s.set_value(text, window, cx);
             });
             return;
@@ -1378,7 +1406,13 @@ impl Reqster {
 
     pub fn copy_response(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(RespState::Ok(r)) = &self.tab().response {
-            let text = if self.ws.settings.pretty_response { r.pretty_body() } else { r.body_text() };
+            let text = if self.resp_hex || r.is_binary() {
+                reqster_core::binary::hex_dump(&r.body, reqster_core::binary::HEX_LIMIT).0
+            } else if self.ws.settings.pretty_response {
+                r.pretty_body()
+            } else {
+                r.body_text()
+            };
             cx.write_to_clipboard(ClipboardItem::new_string(text));
             window.push_notification(t!("Response copied."), cx);
         }
@@ -1387,7 +1421,7 @@ impl Reqster {
     pub fn save_response_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(RespState::Ok(r)) = &self.tab().response else { return };
         let body = r.body.clone();
-        if let Some(path) = rfd::FileDialog::new().set_file_name("response").save_file() {
+        if let Some(path) = rfd::FileDialog::new().set_file_name(self.response_file_name()).save_file() {
             match std::fs::write(&path, body) {
                 Ok(_) => window.push_notification(t!("Saved to {path}", path = path.display()), cx),
                 Err(e) => window.push_notification(t!("Could not save: {e}", e = e), cx),

@@ -3359,3 +3359,33 @@ Ajustes de la colección…
 
 Cookies from responses are kept and sent again, outside the repository.
 Las cookies de las respuestas se guardan y se vuelven a enviar, fuera del repositorio.
+
+… (only the first {size} are shown; save it to a file to see all of it)
+… (solo se muestran los primeros {size}; guardala en un archivo para verla completa)
+
+Binary file
+Archivo binario
+
+Binary response
+Respuesta binaria
+
+Open it with the system app
+Abrirla con la app del sistema
+
+Show as hex
+Ver en hex
+
+The file could not be opened: {error}
+No se pudo abrir el archivo: {error}
+
+The picture could not be read.
+No se pudo leer la imagen.
+
+Hex
+Hex
+
+Text
+Texto
+
+The bytes as hexadecimal
+Los bytes en hexadecimal

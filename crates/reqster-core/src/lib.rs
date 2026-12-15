@@ -4,6 +4,7 @@
 pub mod cookies;
 pub mod update_check;
 pub mod json_tree;
+pub mod binary;
 pub mod bulk;
 pub mod search;
 pub mod codegen;

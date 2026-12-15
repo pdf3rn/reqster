@@ -12,7 +12,7 @@ use crate::app::*;
 impl Reqster {
     /// Is the current response shown as a page preview?
     pub fn html_preview_active(&self) -> bool {
-        self.ws.settings.html_preview && matches!(&self.tab().response, Some(RespState::Ok(r)) if r.is_html())
+        self.ws.settings.html_preview && !self.resp_hex && matches!(&self.tab().response, Some(RespState::Ok(r)) if r.is_html())
     }
 
     /// Address the response came from, used for relative links.

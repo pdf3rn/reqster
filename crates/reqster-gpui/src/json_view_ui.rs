@@ -41,6 +41,7 @@ impl Reqster {
     /// Is the current response shown as a tree?
     pub fn tree_view_active(&self) -> bool {
         self.ws.settings.json_tree
+            && !self.resp_hex
             && matches!(&self.tab().response, Some(RespState::Ok(r)) if !r.is_binary() && r.syntax() == "json")
     }
 
@@ -110,7 +111,18 @@ impl Reqster {
     /// Picks how to show the body: 0 formatted, 1 raw, 2 tree,
     /// 3 page preview. The choice
     /// is remembered for the next responses.
+    /// Views: 0 pretty, 1 raw, 2 tree, 3 page preview, 4 hex, 5 back
+    /// from hex to the view the settings keep.
     pub fn set_response_view(&mut self, view: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let hex = view == 4;
+        if self.resp_hex != hex {
+            self.resp_hex = hex;
+            self.show_response(window, cx);
+        }
+        if view >= 4 {
+            cx.notify();
+            return;
+        }
         let preview = view == 3;
         if self.ws.settings.html_preview != preview {
             self.ws.settings.html_preview = preview;
