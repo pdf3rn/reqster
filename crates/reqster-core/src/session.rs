@@ -30,6 +30,10 @@ pub struct OpenTabs {
     pub active: usize,
     #[serde(default)]
     pub tabs: Vec<OpenTab>,
+    /// Collections and folders left open in the tree. Everything else
+    /// starts closed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub expanded: Vec<Uuid>,
 }
 
 pub fn path(folder: &Path) -> PathBuf {
@@ -88,7 +92,7 @@ pub fn reconcile(saved: OpenTabs, ws: &Workspace) -> OpenTabs {
         tabs.push(tab);
     }
     let active = if tabs.is_empty() { 0 } else { active.min(tabs.len() - 1) };
-    OpenTabs { active, tabs }
+    OpenTabs { active, tabs, expanded: saved.expanded }
 }
 
 #[cfg(test)]
@@ -127,6 +131,7 @@ mod tests {
                 OpenTab { req: edited, coll: Some(cid), dirty: true },
                 OpenTab { req: loose, coll: None, dirty: true },
             ],
+            expanded: vec![],
         };
         let out = reconcile(saved, &ws);
         assert_eq!(out.tabs.len(), 3);
@@ -139,7 +144,7 @@ mod tests {
     #[test]
     fn round_trip_through_a_file() {
         let dir = std::env::temp_dir().join(format!("reqster-session-{}", Uuid::new_v4()));
-        let tabs = OpenTabs { active: 0, tabs: vec![OpenTab { req: Request::default(), coll: None, dirty: true }] };
+        let tabs = OpenTabs { active: 0, tabs: vec![OpenTab { req: Request::default(), coll: None, dirty: true }], ..Default::default() };
         save_json(&dir, &to_json(&tabs)).unwrap();
         assert_eq!(load(&dir), Some(tabs));
         std::fs::remove_dir_all(&dir).unwrap();

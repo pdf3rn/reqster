@@ -204,7 +204,7 @@ pub struct Reqster {
     pub auto_headers_open: bool,
     pub resp_section: usize,
     pub side_section: usize,
-    pub collapsed: HashSet<Uuid>,
+    pub expanded: HashSet<Uuid>,
     /// Sidebar search.
     pub side_search: Entity<InputState>,
     /// Closed tabs, to reopen them (the latest at the end).
@@ -660,7 +660,7 @@ impl Reqster {
             auto_headers_open: true,
             resp_section: 0,
             side_section: 0,
-            collapsed: HashSet::new(),
+            expanded: HashSet::new(),
             side_search,
             closed_tabs: Vec::new(),
             trash: None,
@@ -1334,7 +1334,7 @@ impl Reqster {
         let id = folder.id;
         let c = self.ws.collection_mut(cid)?;
         c.items.push(Item::Folder(folder));
-        self.collapsed.remove(&cid);
+        self.expanded.insert(cid);
         self.persist();
         cx.notify();
         Some(id)
@@ -1359,8 +1359,8 @@ impl Reqster {
         } else {
             return;
         }
-        self.collapsed.remove(&cid);
-        self.collapsed.remove(&fid);
+        self.expanded.insert(cid);
+        self.expanded.insert(fid);
         self.persist();
         self.open_request(req, Some(cid), window, cx);
     }
@@ -1583,7 +1583,7 @@ impl Reqster {
         if let Some(c) = self.ws.collection_mut(cid) {
             c.items.push(Item::Request(req.clone()));
         }
-        self.collapsed.remove(&cid);
+        self.expanded.insert(cid);
         self.persist();
         self.open_request(req, Some(cid), window, cx);
     }
@@ -1783,9 +1783,9 @@ impl Reqster {
                 t.coll = Some(to_coll);
             }
         }
-        self.collapsed.remove(&to_coll);
+        self.expanded.insert(to_coll);
         if let Some(f) = to_folder {
-            self.collapsed.remove(&f);
+            self.expanded.insert(f);
         }
         self.persist();
         let dest = match to_folder {

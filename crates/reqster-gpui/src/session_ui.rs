@@ -17,6 +17,7 @@ impl Reqster {
         let folder = self.spaces.active().folder();
         let Some(saved) = session::load(&folder) else { return };
         let saved = session::reconcile(saved, &self.ws);
+        self.expanded = saved.expanded.iter().copied().collect();
         if saved.tabs.is_empty() {
             return;
         }
@@ -41,6 +42,11 @@ impl Reqster {
                 .iter()
                 .map(|t| OpenTab { req: t.req.clone(), coll: t.coll, dirty: t.dirty })
                 .collect(),
+            expanded: {
+                let mut ids: Vec<_> = self.expanded.iter().copied().collect();
+                ids.sort();
+                ids
+            },
         };
         let json = session::to_json(&open);
         if json == self.last_tabs_json {

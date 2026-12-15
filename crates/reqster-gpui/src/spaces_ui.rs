@@ -213,10 +213,10 @@ impl Reqster {
         self.ws.settings = settings;
         self.tabs = vec![Tab::new(Request::default(), None)];
         self.active = 0;
+        self.expanded.clear();
         self.restore_open_tabs();
         self.closed_tabs.clear();
         self.trash = None;
-        self.collapsed.clear();
         self.sync = SyncUi::default();
         self.persist();
         self.load_editors(window, cx);
@@ -264,6 +264,7 @@ impl Reqster {
         self.dlg_enter = Some(accept.clone());
         let view = cx.entity().downgrade();
         window.open_dialog(cx, move |d, _, cx| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             let f = accept.clone();
             d.title(title)
                 .w(px(420.))
@@ -337,6 +338,7 @@ impl Reqster {
         let view = cx.entity().downgrade();
         let (remote, branch) = (self.dlg_name.clone(), self.dlg_name2.clone());
         window.open_dialog(cx, move |d, _, cx| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             let Some(this) = view.upgrade() else { return d };
             let (space, connected, auto, running, conflict) = {
                 let t = this.read(cx);

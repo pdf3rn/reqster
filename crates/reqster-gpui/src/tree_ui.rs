@@ -100,7 +100,7 @@ fn walk(
     depth: usize,
     q: Option<&str>,
     force_open: bool,
-    collapsed: &HashSet<Uuid>,
+    expanded: &HashSet<Uuid>,
     out: &mut Vec<TreeRow>,
 ) -> usize {
     let mut n = 0;
@@ -122,10 +122,10 @@ fn walk(
             Item::Folder(f) => {
                 // If the folder matches by name it is shown in full.
                 let q_kids = q.filter(|q| !words_match(&f.name, q));
-                let open = force_open || !collapsed.contains(&f.id);
+                let open = force_open || expanded.contains(&f.id);
                 let at = out.len();
                 let kids = if open {
-                    walk(&f.items, cid, depth + 1, q_kids, force_open, collapsed, out)
+                    walk(&f.items, cid, depth + 1, q_kids, force_open, expanded, out)
                 } else {
                     count_requests(&f.items)
                 };
@@ -152,14 +152,14 @@ fn walk(
 }
 
 /// Visible tree rows. `q` comes already normalized (it may be empty).
-pub fn tree_rows(ws: &Workspace, collapsed: &HashSet<Uuid>, q: &str) -> Vec<TreeRow> {
+pub fn tree_rows(ws: &Workspace, expanded: &HashSet<Uuid>, q: &str) -> Vec<TreeRow> {
     let searching = !q.trim().is_empty();
     let mut out = Vec::new();
     for c in &ws.collections {
         let q_items = if searching && !words_match(&c.name, q) { Some(q) } else { None };
-        let open = searching || !collapsed.contains(&c.id);
+        let open = searching || expanded.contains(&c.id);
         let at = out.len();
-        let count = if open { walk(&c.items, c.id, 1, q_items, searching, collapsed, &mut out) } else { count_requests(&c.items) };
+        let count = if open { walk(&c.items, c.id, 1, q_items, searching, expanded, &mut out) } else { count_requests(&c.items) };
         if q_items.is_some() && count == 0 {
             out.truncate(at);
             continue;
@@ -203,14 +203,14 @@ impl Reqster {
     /// filter text changed.
     pub(crate) fn cached_tree_rows(&self, q: &str) -> Rc<Vec<TreeRow>> {
         use std::hash::{Hash, Hasher};
-        let mut ids: Vec<&Uuid> = self.collapsed.iter().collect();
+        let mut ids: Vec<&Uuid> = self.expanded.iter().collect();
         ids.sort();
         let mut h = std::collections::hash_map::DefaultHasher::new();
         ids.hash(&mut h);
         let key = (h.finish(), q.to_string());
         let mut cache = self.tree_cache.borrow_mut();
         if cache.key.as_ref() != Some(&key) {
-            cache.rows = Rc::new(tree_rows(&self.ws, &self.collapsed, q));
+            cache.rows = Rc::new(tree_rows(&self.ws, &self.expanded, q));
             cache.key = Some(key);
         }
         cache.rows.clone()
@@ -223,9 +223,9 @@ impl Reqster {
         if let Some(c) = self.ws.collection(cid) {
             folders_to(&c.items, rid, &mut path);
         }
-        self.collapsed.remove(&cid);
+        self.expanded.insert(cid);
         for f in path {
-            self.collapsed.remove(&f);
+            self.expanded.insert(f);
         }
         let q = fold_text(self.side_search.read(cx).value().trim());
         let rows = self.cached_tree_rows(&q);
@@ -267,9 +267,9 @@ impl Reqster {
                 }
             }
         }
-        self.collapsed.remove(&to);
+        self.expanded.insert(to);
         if let DropPlace::Into(Some(f)) = place {
-            self.collapsed.remove(&f);
+            self.expanded.insert(f);
         }
         self.persist();
         let _ = window;
@@ -341,14 +341,14 @@ impl Reqster {
                         if ev.click_count() >= 2 {
                             // The first click of the pair already folded or
                             // unfolded it; undo that and open the settings.
-                            if !this.collapsed.remove(&cid) {
-                                this.collapsed.insert(cid);
+                            if !this.expanded.remove(&cid) {
+                                this.expanded.insert(cid);
                             }
                             this.open_collection_dialog(cid, CollSection::General, w, cx);
                             return;
                         }
-                        if !this.collapsed.remove(&cid) {
-                            this.collapsed.insert(cid);
+                        if !this.expanded.remove(&cid) {
+                            this.expanded.insert(cid);
                         }
                         cx.notify();
                     }))
@@ -428,8 +428,8 @@ impl Reqster {
                             this.open_name_dialog(NameDialog::RenameFolder(cid, fid), w, cx);
                             return;
                         }
-                        if !this.collapsed.remove(&fid) {
-                            this.collapsed.insert(fid);
+                        if !this.expanded.remove(&fid) {
+                            this.expanded.insert(fid);
                         }
                         cx.notify();
                     }))
@@ -566,16 +566,19 @@ mod tests {
     }
 
     #[::core::prelude::v1::test]
-    fn flattens_respecting_closed_folders_and_search() {
+    fn starts_closed_and_opens_what_is_expanded_or_searched() {
         let w = ws();
-        let all = tree_rows(&w, &HashSet::new(), "");
-        assert_eq!(shape(&all), ["C Shop 3", "R List users", "F Orders", "R View order", "R Cancel", "C Empty 0", "empty"]);
+        let shop = w.collections[0].id;
+        let empty = w.collections[1].id;
         let fid = w.collections[0].folders()[0].0;
-        let closed = tree_rows(&w, &HashSet::from([fid]), "");
-        assert_eq!(shape(&closed)[..3], ["C Shop 3", "R List users", "F Orders"]);
-        assert_eq!(closed.len(), 5);
-        // While searching, folders open and only matches remain.
-        assert_eq!(shape(&tree_rows(&w, &HashSet::from([fid]), "cancel")), ["C Shop 1", "F Orders", "R Cancel"]);
+        // Nothing open: only the collections show.
+        assert_eq!(shape(&tree_rows(&w, &HashSet::new(), "")), ["C Shop 3", "C Empty 0"]);
+        let all = tree_rows(&w, &HashSet::from([shop, fid, empty]), "");
+        assert_eq!(shape(&all), ["C Shop 3", "R List users", "F Orders", "R View order", "R Cancel", "C Empty 0", "empty"]);
+        let closed = tree_rows(&w, &HashSet::from([shop]), "");
+        assert_eq!(shape(&closed), ["C Shop 3", "R List users", "F Orders", "C Empty 0"]);
+        // While searching, everything opens and only matches remain.
+        assert_eq!(shape(&tree_rows(&w, &HashSet::new(), "cancel")), ["C Shop 1", "F Orders", "R Cancel"]);
         // If the folder matches, it shows in full.
         assert_eq!(shape(&tree_rows(&w, &HashSet::new(), "orders")), ["C Shop 2", "F Orders", "R View order", "R Cancel"]);
         assert!(tree_rows(&w, &HashSet::new(), "nothing").is_empty());

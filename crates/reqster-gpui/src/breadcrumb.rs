@@ -80,13 +80,13 @@ impl Reqster {
     /// view.
     pub(crate) fn reveal_node(&mut self, cid: Uuid, node: Option<Uuid>, cx: &mut Cx) {
         self.side_section = 0;
-        self.collapsed.remove(&cid);
+        self.expanded.insert(cid);
         if let (Some(id), Some(c)) = (node, self.ws.collection(cid)) {
             let mut chain: Vec<Uuid> = c.folder_chain(id).iter().map(|f| f.id).collect();
             // A folder opens too, to show what it holds.
             chain.push(id);
             for f in chain {
-                self.collapsed.remove(&f);
+                self.expanded.insert(f);
             }
         }
         let q = reqster_core::fold_text(self.side_search.read(cx).value().trim());
