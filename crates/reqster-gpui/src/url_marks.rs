@@ -299,6 +299,7 @@ impl Reqster {
         self.dlg_enter = Some(accept.clone());
         let view = cx.entity().downgrade();
         window.open_dialog(cx, move |d, _, cx| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             let theme = cx.theme();
             let (muted, mono) = (theme.muted_foreground, theme.mono_font_family.clone());
             let places = view.upgrade().map(|v| {

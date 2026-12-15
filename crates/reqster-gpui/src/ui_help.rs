@@ -77,6 +77,7 @@ pub(crate) fn confirm_danger(
     let title = SharedString::from(title);
     let description = SharedString::from(description);
     window.open_alert_dialog(cx, move |a, _, _| {
+        let a = a.entrance(crate::ui::DIALOG_ENTRANCE);
         let view = view.clone();
         let f = f.clone();
         a.confirm()
@@ -108,6 +109,7 @@ impl Reqster {
         let saved = t.coll.is_some();
         let view = cx.entity().downgrade();
         window.open_dialog(cx, move |d, _, cx| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             let muted = cx.theme().muted_foreground;
             let (v1, v2) = (view.clone(), view.clone());
             d.title(t!("Save the changes to '{name}'?", name = name))
@@ -303,6 +305,7 @@ impl Reqster {
         let coll_name = coll.and_then(|c| self.ws.collection(c)).map(|c| c.name.clone());
         let view = cx.entity().downgrade();
         window.open_dialog(cx, move |d, _, cx| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             let theme = cx.theme();
             let (muted, danger, border, mono) = (theme.muted_foreground, theme.danger, theme.border, theme.mono_font_family.clone());
             let row = |name: String, value: Option<String>, origin: String| {
@@ -399,6 +402,7 @@ impl Reqster {
 
     pub fn open_shortcuts_dialog(&mut self, window: &mut Window, cx: &mut Cx) {
         window.open_dialog(cx, move |d, _, cx| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             d.title(t!("Keyboard shortcuts")).w(px(760.)).child(shortcuts_view(cx)).footer(
                 h_flex()
                     .w_full()

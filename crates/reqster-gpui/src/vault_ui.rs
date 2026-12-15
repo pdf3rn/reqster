@@ -51,6 +51,7 @@ impl Reqster {
         let view = cx.entity().downgrade();
         let kv = self.vault_kv.clone();
         window.open_dialog(cx, move |d, _, cx| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             let (error, place) = {
                 let v = vault::global().read().unwrap_or_else(|e| e.into_inner());
                 (v.error().map(str::to_string), v.key_place())
@@ -217,6 +218,7 @@ impl Reqster {
         let print = credentials::fingerprint(&found);
         let view = cx.entity().downgrade();
         window.open_dialog(cx, move |d, _, cx| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             let theme = cx.theme();
             let (muted, border, mono, warning) = (theme.muted_foreground, theme.border, theme.mono_font_family.clone(), theme.warning);
             let count = if found.len() == 1 { t!("1 credential").to_string() } else { t!("{n} credentials", n = found.len()) };

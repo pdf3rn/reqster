@@ -103,6 +103,7 @@ impl Reqster {
         self.set_error = None;
         let view = cx.entity().downgrade();
         window.open_dialog(cx, move |d, window, cx| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             let Some(this) = view.upgrade() else { return d };
             let body = this.update(cx, |this, cx| this.render_settings(window, cx).into_any_element());
             d.w(px(800.))

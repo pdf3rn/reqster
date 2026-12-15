@@ -90,6 +90,7 @@ impl Reqster {
         filter.update(cx, |s, cx| s.set_value("", window, cx));
         let view = cx.entity().downgrade();
         window.open_dialog(cx, move |d, _, cx| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             let Some(this) = view.upgrade() else { return d };
             let v = view.clone();
             let v2 = view.clone();

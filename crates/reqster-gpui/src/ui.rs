@@ -159,6 +159,9 @@ pub(crate) fn itab_mark(icon: Lucide, label: impl Into<SharedString>, mark: Mark
     }
 }
 
+/// How dialogs appear: a short fade in place, with no slide.
+pub(crate) const DIALOG_ENTRANCE: gpui_kit::component::dialog::DialogEntrance = gpui_kit::component::dialog::DialogEntrance::Fade;
+
 /// Round mark in an environment's color.
 pub(crate) fn env_dot(color: Hsla, size: f32) -> Div {
     div().flex_none().size(px(size)).rounded_full().bg(color)
@@ -2428,6 +2431,7 @@ impl Reqster {
         let view = cx.entity().downgrade();
         let text = self.dlg_text.clone();
         window.open_dialog(cx, move |d, _, _| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             d.title(t!("Import"))
                 .w(px(680.))
                 .child(
@@ -2506,6 +2510,7 @@ impl Reqster {
         });
         self.dlg_enter = Some(accept.clone());
         window.open_dialog(cx, move |d, _, cx| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             d.title(title)
                 .w(px(420.))
                 .child(v_flex().gap_1().child(field_label(t!("Name"), cx)).child(Input::new(&name)))
@@ -2523,6 +2528,7 @@ impl Reqster {
         let view = cx.entity().downgrade();
         let code = self.code_view.clone();
         window.open_dialog(cx, move |d, _, cx| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             let Some(this) = view.upgrade() else { return d };
             let selected = this.read(cx).code_lang;
             let mut langs = v_flex()
@@ -2613,6 +2619,7 @@ impl Reqster {
         let view = cx.entity().downgrade();
         let (name_in, coll_in) = (self.dlg_name.clone(), self.dlg_name2.clone());
         window.open_dialog(cx, move |d, _, cx| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             let Some(this) = view.upgrade() else { return d };
             let this = this.read(cx);
             let selected = this.dlg_coll;
@@ -2686,6 +2693,7 @@ impl Reqster {
         let view = cx.entity().downgrade();
         let (name_in, kv) = (self.dlg_name.clone(), self.dlg_kv.clone());
         window.open_dialog(cx, move |d, _, cx| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             d.title(title)
                 .w(px(860.))
                 .child(
@@ -2751,6 +2759,7 @@ impl Reqster {
         let view = cx.entity().downgrade();
         let (rounds, data) = (self.dlg_rounds.clone(), self.dlg_data.clone());
         window.open_dialog(cx, move |d, _, cx| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             d.title(t!("Run '{name}'", name = name))
                 .w(px(520.))
                 .child(
@@ -2810,6 +2819,7 @@ impl Reqster {
     pub fn open_runner_dialog(&mut self, window: &mut Window, cx: &mut Cx) {
         let view = cx.entity().downgrade();
         window.open_dialog(cx, move |d, _, cx| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             let Some(this) = view.upgrade() else { return d };
             let this = this.read(cx);
             let Some(run) = &this.runner else { return d.title(t!("Run collection")) };

@@ -68,6 +68,7 @@ impl Reqster {
         let view = cx.entity().downgrade();
         let input = self.palette_input.clone();
         window.open_dialog(cx, move |d, _, cx| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             let Some(this) = view.upgrade() else { return d };
             let back = view.clone();
             d.w(px(640.))

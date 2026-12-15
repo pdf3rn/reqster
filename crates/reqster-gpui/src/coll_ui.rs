@@ -97,6 +97,7 @@ impl Reqster {
         self.coll_dlg = Some(CollDialog { cid, folder, section });
         let view = cx.entity().downgrade();
         window.open_dialog(cx, move |d, _, cx| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             let Some(this) = view.upgrade() else { return d };
             let body = this.update(cx, |this, cx| this.render_collection_dialog(cx).into_any_element());
             let close = view.clone();
