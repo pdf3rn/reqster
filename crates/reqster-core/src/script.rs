@@ -297,6 +297,9 @@ impl ScriptRun {
 pub struct VarSnapshot {
     pub globals: Vec<KeyValue>,
     pub collection: Vec<KeyValue>,
+    /// Variables of the request's folders, outer first. Scripts can read
+    /// them but not change them.
+    pub folders: Vec<KeyValue>,
     /// `None` if there is no active environment.
     pub environment: Option<Vec<KeyValue>>,
     pub environment_name: String,
@@ -334,6 +337,7 @@ impl VarSnapshot {
                 .and_then(|id| ws.collection(id))
                 .map(|c| c.variables.clone())
                 .unwrap_or_default(),
+            folders: Vec::new(),
             environment: env.map(|e| e.variables.clone()),
             environment_name: env.map(|e| e.name.clone()).unwrap_or_default(),
             data: Vec::new(),
@@ -341,10 +345,17 @@ impl VarSnapshot {
         }
     }
 
-    /// Scope to resolve `{{var}}`: vault, globals < collection <
+    /// Same, with the variables of the folders that hold `item`.
+    pub fn for_item(ws: &Workspace, collection: Option<uuid::Uuid>, item: uuid::Uuid) -> Self {
+        let mut s = Self::from_workspace(ws, collection);
+        s.folders = collection.and_then(|id| ws.collection(id)).map(|c| c.folder_variables(item)).unwrap_or_default();
+        s
+    }
+
+    /// Scope to resolve `{{var}}`: vault, globals < collection < folders <
     /// environment < iteration data < locals.
     pub fn scope(&self) -> VarScope {
-        let mut s = VarScope::new().with_vault().layer(&self.globals).layer(&self.collection);
+        let mut s = VarScope::new().with_vault().layer(&self.globals).layer(&self.collection).layer(&self.folders);
         if let Some(env) = &self.environment {
             s = s.layer(env);
         }

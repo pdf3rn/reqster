@@ -1,6 +1,6 @@
-//! Collection settings: one dialog with the sections on the left (general,
-//! authorization, variables, scripts and documentation). Everything is
-//! saved when the dialog closes, like the app settings.
+//! Collection and folder settings: one dialog with the sections on the left
+//! (general, authorization, variables, scripts and documentation).
+//! Everything is saved when the dialog closes, like the app settings.
 
 use crate::palette::TextScale as _;
 use gpui_kit::assets::IconName as Lucide;
@@ -24,10 +24,12 @@ use crate::ui::field_label;
 
 type Cx<'a> = Context<'a, Reqster>;
 
-/// Collection settings being edited: which collection and which section.
+/// Settings being edited: which collection, which of its folders (none for
+/// the collection itself) and which section.
 #[derive(Clone, Copy)]
 pub struct CollDialog {
     pub cid: Uuid,
+    pub folder: Option<Uuid>,
     pub section: CollSection,
 }
 
@@ -67,17 +69,32 @@ impl CollSection {
 impl Reqster {
     /// Opens the settings of a collection on the given section.
     pub fn open_collection_dialog(&mut self, cid: Uuid, section: CollSection, window: &mut Window, cx: &mut Cx) {
+        self.open_item_settings(cid, None, section, window, cx);
+    }
+
+    /// Opens the settings of a folder on the given section.
+    pub fn open_folder_dialog(&mut self, cid: Uuid, fid: Uuid, section: CollSection, window: &mut Window, cx: &mut Cx) {
+        self.open_item_settings(cid, Some(fid), section, window, cx);
+    }
+
+    fn open_item_settings(&mut self, cid: Uuid, folder: Option<Uuid>, section: CollSection, window: &mut Window, cx: &mut Cx) {
         let Some(c) = self.ws.collection(cid) else { return };
-        let (name, vars, scripts, desc) = (c.name.clone(), c.variables.clone(), c.scripts.clone(), c.description.clone());
+        let (name, vars, scripts, desc) = match folder {
+            None => (c.name.clone(), c.variables.clone(), c.scripts.clone(), c.description.clone()),
+            Some(fid) => match c.find(fid) {
+                Some(Item::Folder(f)) => (f.name.clone(), f.variables.clone(), f.scripts.clone(), f.description.clone()),
+                _ => return,
+            },
+        };
         self.dlg_name.update(cx, |s, cx| s.set_value(name, window, cx));
         self.dlg_kv.update(cx, |e, cx| e.reset(&vars, window, cx));
         self.dlg_pre.update(cx, |s, cx| s.set_value(scripts.pre_request, window, cx));
         self.dlg_test.update(cx, |s, cx| s.set_value(scripts.tests, window, cx));
         self.dlg_md.update(cx, |s, cx| s.set_value(desc, window, cx));
-        if !self.begin_auth_edit(cid, None, window, cx) {
+        if !self.begin_auth_edit(cid, folder, window, cx) {
             return;
         }
-        self.coll_dlg = Some(CollDialog { cid, section });
+        self.coll_dlg = Some(CollDialog { cid, folder, section });
         let view = cx.entity().downgrade();
         window.open_dialog(cx, move |d, _, cx| {
             let Some(this) = view.upgrade() else { return d };
@@ -104,9 +121,24 @@ impl Reqster {
         }
         let name = self.dlg_name.read(cx).value().to_string();
         let vars = self.dlg_kv.read(cx).rows(cx);
-        self.save_env(EnvTarget::CollectionVars(cid), name, vars, cx);
-        self.save_scripts(cid, None, cx);
-        self.save_collection_description(cid, cx);
+        match dlg.folder {
+            None => {
+                self.save_env(EnvTarget::CollectionVars(cid), name, vars, cx);
+                self.save_collection_description(cid, cx);
+            }
+            Some(fid) => {
+                let desc = self.dlg_md.read(cx).value().to_string();
+                if let Some(f) = self.ws.collection_mut(cid).and_then(|c| c.folder_mut(fid)) {
+                    if !name.trim().is_empty() {
+                        f.name = name.trim().to_string();
+                    }
+                    f.variables = vars;
+                    f.description = desc;
+                }
+                self.persist();
+            }
+        }
+        self.save_scripts(cid, dlg.folder, cx);
         self.apply_auth_target();
         self.end_auth_edit(window, cx);
         cx.notify();
@@ -115,7 +147,13 @@ impl Reqster {
     fn render_collection_dialog(&mut self, cx: &mut Cx) -> impl IntoElement {
         let Some(dlg) = self.coll_dlg else { return div().into_any_element() };
         let Some(c) = self.ws.collection(dlg.cid) else { return div().into_any_element() };
-        let coll_name = c.name.clone();
+        let (kind, coll_name) = match dlg.folder {
+            None => (t!("Collection"), c.name.clone()),
+            Some(fid) => match c.find(fid) {
+                Some(it) => (t!("Folder"), it.name().to_string()),
+                None => return div().into_any_element(),
+            },
+        };
         let theme = cx.theme();
         let (active, hover, fg, muted, radius) = (theme.list_active, theme.list_hover, theme.foreground, theme.muted_foreground, theme.radius_lg);
         let mut nav = v_flex()
@@ -131,7 +169,7 @@ impl Reqster {
                 v_flex()
                     .px_2()
                     .pb_3()
-                    .child(div().text_meta().text_color(muted).child(t!("Collection")))
+                    .child(div().text_meta().text_color(muted).child(kind))
                     .child(div().text_title().font_weight(FontWeight::SEMIBOLD).truncate().child(coll_name)),
             );
         for (ix, sec) in CollSection::ALL.into_iter().enumerate() {
@@ -161,7 +199,10 @@ impl Reqster {
         // the rest scroll.
         let fills = matches!(dlg.section, CollSection::Scripts | CollSection::Docs);
         let content = match dlg.section {
-            CollSection::General => self.coll_general(dlg.cid, cx).into_any_element(),
+            CollSection::General => match dlg.folder {
+                None => self.coll_general(dlg.cid, cx).into_any_element(),
+                Some(fid) => self.folder_general(dlg.cid, fid, cx).into_any_element(),
+            },
             CollSection::Auth => v_flex()
                 .gap_3()
                 .child(div().text_meta().text_color(muted).child(t!("For requests set to 'Inherit from parent'.")))
@@ -169,11 +210,18 @@ impl Reqster {
                 .into_any_element(),
             CollSection::Variables => v_flex()
                 .gap_2()
-                .child(div().text_meta().text_color(muted).child(t!("Use them as {{name}}.")))
+                .child(div().text_meta().text_color(muted).child(match dlg.folder {
+                    None => t!("Use them as {{name}}. The folders and the environment can override them."),
+                    Some(_) => t!("Use them as {{name}} in this folder. They override the collection's; the environment overrides them."),
+                }))
+                .child(self.vars_tools(&cx.entity().downgrade(), crate::vars_ui::VarsFor::Collection(dlg.cid)))
                 .child(self.dlg_kv.clone())
                 .into_any_element(),
             CollSection::Scripts => self.coll_scripts(cx).into_any_element(),
-            CollSection::Docs => self.coll_docs(dlg.cid, cx).into_any_element(),
+            CollSection::Docs => match dlg.folder {
+                None => self.coll_docs(dlg.cid, cx).into_any_element(),
+                Some(_) => self.folder_docs(cx).into_any_element(),
+            },
         };
         let body = if fills {
             div().flex_1().min_h_0().px_6().pb_6().flex().flex_col().child(content).into_any_element()
@@ -241,6 +289,53 @@ impl Reqster {
                     count(requests, t!("1 request"), t!("{n} requests", n = requests)),
                     count(n_folders, t!("1 folder"), t!("{n} folders", n = n_folders)),
                 )),
+            )
+    }
+
+    fn folder_general(&mut self, cid: Uuid, fid: Uuid, cx: &mut Cx) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        let (mut requests, mut folders) = (0usize, 0usize);
+        fn count(items: &[Item], r: &mut usize, f: &mut usize) {
+            for it in items {
+                match it {
+                    Item::Request(_) => *r += 1,
+                    Item::Folder(x) => {
+                        *f += 1;
+                        count(&x.items, r, f);
+                    }
+                }
+            }
+        }
+        if let Some(Item::Folder(f)) = self.ws.collection(cid).and_then(|c| c.find(fid)) {
+            count(&f.items, &mut requests, &mut folders);
+        }
+        let n = |n: usize, one: &'static str, many: String| if n == 1 { one.to_string() } else { many };
+        v_flex()
+            .gap_4()
+            .child(v_flex().gap_1().child(field_label(t!("Name"), cx)).child(div().w(px(360.)).child(Input::new(&self.dlg_name))))
+            .child(div().text_meta().text_color(muted).child(format!(
+                "{}, {}.",
+                n(requests, t!("1 request"), t!("{n} requests", n = requests)),
+                n(folders, t!("1 folder"), t!("{n} folders", n = folders)),
+            )))
+    }
+
+    fn folder_docs(&mut self, cx: &mut Cx) -> impl IntoElement {
+        let border = cx.theme().border;
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .gap_2()
+            .child(field_label(t!("Folder description (Markdown)"), cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h(px(80.))
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(border)
+                    .overflow_hidden()
+                    .child(Editor::new(&self.dlg_md).h(relative(1.))),
             )
     }
 

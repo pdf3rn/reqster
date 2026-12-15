@@ -768,6 +768,7 @@ async fn run(cli: Cli) -> Result<bool> {
                 snap.locals.clear();
                 for (name, req) in &requests {
                     let auth = c.effective_auth(req.id);
+                    snap.folders = c.folder_variables(req.id);
                     match req.kind {
                         RequestKind::WebSocket => {
                             println!("- {:<7} {:<40} {}", "WS", name, t!("skipped (WebSocket)"));

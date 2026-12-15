@@ -142,6 +142,7 @@ fn item(v: &Value) -> Option<Item> {
             items: items(v.get("item")),
             auth: auth(v.get("auth")).unwrap_or(Auth::Inherit),
             scripts: scripts(v.get("event")),
+            variables: kv_list(v.get("variable")),
         }));
     }
     let r = v.get("request")?;
@@ -527,6 +528,9 @@ fn item_json(it: &Item) -> Value {
             }
             if let Some(e) = events_json(&f.scripts) {
                 o["event"] = e;
+            }
+            if !f.variables.is_empty() {
+                o["variable"] = kv_json(&f.variables);
             }
             o
         }

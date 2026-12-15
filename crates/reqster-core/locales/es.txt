@@ -3398,3 +3398,72 @@ No hay ningún archivo en esa ruta.
 
 Use the clip to attach a file, or type @ and its path
 Usá el clip para adjuntar un archivo, o escribí @ y su ruta
+
+Folder
+Carpeta
+
+Folder description (Markdown)
+Descripción de la carpeta (Markdown)
+
+Use them as {{name}} in this folder. They override the collection's; the environment overrides them.
+Usalas como {{name}} en esta carpeta. Pisan las de la colección; las del entorno pisan a estas.
+
+Use them as {{name}}. The folders and the environment can override them.
+Usalas como {{name}}. Las carpetas y el entorno pueden pisarlas.
+
+Folder settings…
+Ajustes de la carpeta…
+
+Could not save it: {place} no longer exists.
+No se pudo guardar: {place} ya no existe.
+
+Read and save in
+Leer y guardar en
+
+Save in
+Guardar en
+
+empty
+vacía
+
+in use
+en uso
+
+Folder '{name}'
+Carpeta '{name}'
+
+folder
+carpeta
+
+1 variable added. Fill in its value.
+Se agregó 1 variable. Completá su valor.
+
+1 variable copied.
+Se copió 1 variable.
+
+Add missing ones
+Agregar las que faltan
+
+Adds the variables of another environment that this list does not have.
+Agrega las variables de otro entorno que esta lista no tiene.
+
+Adds, empty, the variables the requests use that have no value.
+Agrega vacías las variables que usan las peticiones y no tienen valor.
+
+Copy from…
+Copiar de…
+
+Every variable the requests use already has a value or is in this list.
+Todas las variables que usan las peticiones ya tienen valor o están en esta lista.
+
+This list already has all of them.
+Esta lista ya las tiene todas.
+
+{n} copied; {k} were already here and kept their value.
+Se copiaron {n}; {k} ya estaban y conservaron su valor.
+
+{n} variables added. Fill in their values.
+Se agregaron {n} variables. Completá sus valores.
+
+{n} variables copied.
+Se copiaron {n} variables.

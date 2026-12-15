@@ -441,7 +441,7 @@ impl Reqster {
                             .outline()
                             .on_click(act(&view2, move |this, w, cx| match fid {
                                 None => this.open_collection_dialog(cid, crate::coll_ui::CollSection::Auth, w, cx),
-                                Some(_) => this.open_auth_dialog(cid, fid, w, cx),
+                                Some(f) => this.open_folder_dialog(cid, f, crate::coll_ui::CollSection::Auth, w, cx),
                             })),
                     );
                 }
@@ -677,77 +677,6 @@ impl Reqster {
             }
         }
         Some((c.name.clone(), (cid, None)))
-    }
-
-    /// Dialog for the authorization of a collection (`folder` None) or one
-    /// of its folders. Requests set to "Inherit from parent" use it.
-    pub fn open_auth_dialog(&mut self, cid: uuid::Uuid, folder: Option<uuid::Uuid>, window: &mut Window, cx: &mut Cx) {
-        let Some(c) = self.ws.collection(cid) else { return };
-        let (name, auth) = match folder {
-            None => (c.name.clone(), c.auth.clone()),
-            Some(fid) => match c.find(fid) {
-                Some(reqster_core::Item::Folder(f)) => (f.name.clone(), f.auth.clone()),
-                _ => return,
-            },
-        };
-        // A collection does not inherit: if it was left that way, treat it as no auth.
-        let auth = if folder.is_none() && matches!(auth, Auth::Inherit) { Auth::None } else { auth };
-        self.auth_target = Some(AuthTarget { cid, folder, auth });
-        self.load_auth_editors(window, cx);
-        let view = cx.entity().downgrade();
-        let hint = if folder.is_none() {
-            t!("For requests set to 'Inherit from parent'.")
-        } else {
-            t!("For requests set to 'Inherit from parent'.")
-        };
-        let title = if folder.is_none() {
-            t!("Authorization of the collection '{name}'", name = name)
-        } else {
-            t!("Authorization of the folder '{name}'", name = name)
-        };
-        window.open_dialog(cx, move |d, _, cx| {
-            let Some(this) = view.upgrade() else { return d };
-            let back = view.clone();
-            let done = view.clone();
-            let cancel = view.clone();
-            d.title(title.clone())
-                .w(px(700.))
-                .on_close(move |_, w, cx| {
-                    let _ = back.update(cx, |this, cx| this.end_auth_edit(w, cx));
-                })
-                .child(
-                    v_flex()
-                        .id("auth-dlg")
-                        .gap_3()
-                        .max_h(px(560.))
-                        .overflow_y_scroll()
-                        .child(div().text_meta().text_color(cx.theme().muted_foreground).child(hint))
-                        .child(this.update(cx, |this, cx| this.render_auth_panel(cx).into_any_element())),
-                )
-                .footer(
-                    h_flex()
-                        .gap_2()
-                        .justify_end()
-                        .w_full()
-                        .child(crate::ui::btn("dlg-cancel").label(t!("Cancel")).on_click(move |_, w, cx| {
-                            let _ = cancel.update(cx, |this, cx| this.end_auth_edit(w, cx));
-                            w.close_dialog(cx);
-                        }))
-                        .child(crate::ui::btn("dlg-ok").label(t!("Save")).primary().on_click(move |_, w, cx| {
-                            let _ = done.update(cx, |this, cx| {
-                                this.save_auth_target(w, cx);
-                                this.end_auth_edit(w, cx);
-                            });
-                            w.close_dialog(cx);
-                        })),
-                )
-        });
-    }
-
-    fn save_auth_target(&mut self, window: &mut Window, cx: &mut Cx) {
-        if let Some(label) = self.apply_auth_target() {
-            window.push_notification(t!("Authorization saved: {label}.", label = label), cx);
-        }
     }
 
     /// Writes the authorization being edited to its collection or folder.

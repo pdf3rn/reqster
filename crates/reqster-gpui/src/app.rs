@@ -294,6 +294,10 @@ pub struct Reqster {
     pub fill_subs: Vec<Subscription>,
     /// Card of the URL variable under the mouse.
     pub url_pop: Option<crate::url_marks::UrlPop>,
+    /// Where the hovered variable's card reads and saves its value.
+    pub url_pop_place: Option<reqster_core::vars::VarPlace>,
+    /// Where the missing-values dialog saves the variables.
+    pub fill_place: Option<reqster_core::vars::VarPlace>,
     pub url_pop_input: Entity<InputState>,
 
     pub runner: Option<Runner>,
@@ -706,6 +710,8 @@ impl Reqster {
             fill_inputs: Vec::new(),
             fill_subs: Vec::new(),
             url_pop: None,
+            url_pop_place: None,
+            fill_place: None,
             url_pop_input,
             runner: None,
             spaces,
@@ -1094,8 +1100,16 @@ impl Reqster {
         cx.notify();
     }
 
+    /// Variables for a request of `coll`. When it is the active tab's
+    /// collection, the variables of that request's folders count too.
     pub fn scope(&self, coll: Option<Uuid>) -> VarScope {
-        VarScope::for_request(&self.ws, coll)
+        VarScope::for_item(&self.ws, coll, self.tab_item(coll))
+    }
+
+    /// The active tab's request id, when it belongs to `coll`.
+    pub fn tab_item(&self, coll: Option<Uuid>) -> Option<Uuid> {
+        let t = self.tab();
+        (coll.is_some() && coll == t.coll).then_some(t.req.id)
     }
 
     // ---------- sending ----------
@@ -1150,7 +1164,7 @@ impl Reqster {
         };
         let auth = self.effective_auth(&req, coll);
         let parents = self.parent_scripts(&req, coll);
-        let mut vars = script::VarSnapshot::from_workspace(&self.ws, coll);
+        let mut vars = script::VarSnapshot::for_item(&self.ws, coll, req.id);
         let client = self.client_for(coll);
         let (tx, rx) = tokio::sync::oneshot::channel();
         let req2 = req.clone();
@@ -2049,10 +2063,10 @@ impl Reqster {
         cx: &mut Context<Self>,
     ) {
         let Some(c) = self.ws.collection(cid) else { return };
-        let jobs: Vec<(String, Request, Auth, Vec<(String, reqster_core::Scripts)>)> = c
+        let jobs: Vec<(String, Request, Auth, Vec<(String, reqster_core::Scripts)>, Vec<KeyValue>)> = c
             .requests()
             .into_iter()
-            .map(|(name, r)| (name, r.clone(), c.effective_auth(r.id), c.parent_scripts(r.id)))
+            .map(|(name, r)| (name, r.clone(), c.effective_auth(r.id), c.parent_scripts(r.id), c.folder_variables(r.id)))
             .collect();
         let rounds = if data.is_empty() { rounds.max(1) } else { data.len() };
         self.runner = Some(Runner {
@@ -2070,7 +2084,8 @@ impl Reqster {
             for i in 0..rounds {
                 vars.data = data.get(i).cloned().unwrap_or_default();
                 vars.locals.clear();
-                for (name, req, auth, parents) in &jobs {
+                for (name, req, auth, parents, folders) in &jobs {
+                    vars.folders = folders.clone();
                     let method = req.method;
                     let kind = req.kind;
                     let base = RunRow {

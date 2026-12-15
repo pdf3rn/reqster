@@ -31,7 +31,7 @@ const URL_MAX: usize = 8;
 fn kind_for(origin: VarOrigin) -> CompletionItemKind {
     match origin {
         VarOrigin::Environment => CompletionItemKind::VARIABLE,
-        VarOrigin::Collection => CompletionItemKind::FIELD,
+        VarOrigin::Folder | VarOrigin::Collection => CompletionItemKind::FIELD,
         VarOrigin::Global => CompletionItemKind::CONSTANT,
         VarOrigin::Vault => CompletionItemKind::KEYWORD,
         VarOrigin::Dynamic => CompletionItemKind::FUNCTION,
@@ -119,7 +119,7 @@ pub struct UrlVarMatch {
 impl Reqster {
     /// Recomputes the list the providers and the URL bar read.
     pub fn refresh_var_list(&self) {
-        let list = vars::suggestions(&self.ws, self.tab().coll);
+        let list = vars::suggestions(&self.ws, self.tab().coll, self.tab_item(self.tab().coll));
         *self.var_list.borrow_mut() = list;
     }
 

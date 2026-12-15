@@ -13,8 +13,8 @@ use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, WindowExt as
 use gpui_kit::*;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::component::button::ButtonVariants as _;
-use reqster_core::model::KeyValue;
 use reqster_core::t;
+use reqster_core::vars::{self, VarPlace};
 use reqster_core::urlparts::{UrlTokenKind, url_tokens};
 
 use crate::app::{EnterAction, Reqster};
@@ -124,59 +124,40 @@ impl Reqster {
         out
     }
 
-    /// Where a `{{variable}}` filled in from the dialog is saved: the scope
-    /// where it already exists empty, otherwise the active environment, the
-    /// request's collection or the globals, in that order.
-    fn fill_target_label(&self) -> String {
-        if let Some(env) = self.ws.active_env() {
-            return t!("the environment '{name}'", name = env.name);
-        }
-        if let Some(c) = self.tab().coll.and_then(|id| self.ws.collection(id)) {
-            return t!("the collection '{name}'", name = c.name);
-        }
-        t!("the globals").to_string()
+    /// Places the active request can read variables from, the one that
+    /// wins first.
+    pub(crate) fn var_places(&self) -> Vec<VarPlace> {
+        let coll = self.tab().coll;
+        vars::places(&self.ws, coll, self.tab_item(coll))
     }
 
-    /// Saves a variable's value. Says why if it could not.
-    fn save_var_value(&mut self, name: &str, value: &str) -> Option<String> {
+    /// Where a new value goes unless another place is picked: the active
+    /// environment, otherwise the request's collection, otherwise the
+    /// globals.
+    fn default_place(&self) -> VarPlace {
+        let places = self.var_places();
+        places
+            .iter()
+            .copied()
+            .find(|p| matches!(p, VarPlace::Environment(_)))
+            .or_else(|| places.iter().copied().find(|p| matches!(p, VarPlace::Collection(_))))
+            .unwrap_or(VarPlace::Globals)
+    }
+
+    /// The place the missing-values dialog saves to.
+    fn fill_target(&self) -> VarPlace {
+        self.fill_place.filter(|p| self.var_places().contains(p)).unwrap_or_else(|| self.default_place())
+    }
+
+    /// Saves a variable's value in `place` (vault secrets go to the vault).
+    /// Says why if it could not.
+    fn save_var_value(&mut self, name: &str, value: &str, place: VarPlace) -> Option<String> {
         if let Some(secret) = name.strip_prefix(reqster_core::vault::PREFIX) {
             let res = reqster_core::vault::global().write().map_err(|e| e.to_string()).and_then(|mut v| v.set(secret, value));
             return res.err().map(|e| t!("Could not save it in the vault: {e}", e = e));
         }
-        let coll = self.tab().coll;
-        let set_existing = |kvs: &mut Vec<KeyValue>| -> bool {
-            match kvs.iter_mut().rev().find(|k| k.enabled && k.key == name) {
-                Some(k) => {
-                    k.value = value.to_string();
-                    true
-                }
-                None => false,
-            }
-        };
-        let env_id = self.ws.active_environment;
-        if let Some(env) = env_id.and_then(|id| self.ws.environments.iter_mut().find(|e| e.id == id)) {
-            if set_existing(&mut env.variables) {
-                return None;
-            }
-        }
-        if let Some(c) = coll.and_then(|id| self.ws.collection_mut(id)) {
-            if set_existing(&mut c.variables) {
-                return None;
-            }
-        }
-        if set_existing(&mut self.ws.globals) {
-            return None;
-        }
-        let new = KeyValue::new(name, value);
-        if let Some(env) = env_id.and_then(|id| self.ws.environments.iter_mut().find(|e| e.id == id)) {
-            env.variables.retain(|k| !k.key.is_empty());
-            env.variables.push(new);
-        } else if let Some(c) = coll.and_then(|id| self.ws.collection_mut(id)) {
-            c.variables.retain(|k| !k.key.is_empty());
-            c.variables.push(new);
-        } else {
-            self.ws.globals.retain(|k| !k.key.is_empty());
-            self.ws.globals.push(new);
+        if !place.set(&mut self.ws, name, value) {
+            return Some(t!("Could not save it: {place} no longer exists.", place = place.label(&self.ws)));
         }
         None
     }
@@ -193,10 +174,11 @@ impl Reqster {
         }
         let mut vars_changed = false;
         let mut paths_changed = false;
+        let place = self.fill_target();
         for (m, value) in filled {
             match m.kind {
                 UrlTokenKind::Variable => {
-                    if let Some(e) = self.save_var_value(&m.name, &value) {
+                    if let Some(e) = self.save_var_value(&m.name, &value, place) {
                         window.push_notification(e, cx);
                     }
                     vars_changed = true;
@@ -262,10 +244,8 @@ impl Reqster {
         let has_vars = missing.iter().any(|m| m.kind == UrlTokenKind::Variable && !m.name.starts_with(reqster_core::vault::PREFIX));
         let has_vault = missing.iter().any(|m| m.name.starts_with(reqster_core::vault::PREFIX));
         let has_paths = missing.iter().any(|m| m.kind == UrlTokenKind::PathVariable);
+        self.fill_place = Some(self.default_place());
         let mut notes: Vec<String> = Vec::new();
-        if has_vars {
-            notes.push(t!("Variables are saved in {target}.", target = self.fill_target_label()));
-        }
         if has_paths {
             notes.push(t!("Path variables are saved in this request.").to_string());
         }
@@ -297,6 +277,11 @@ impl Reqster {
         window.open_dialog(cx, move |d, _, cx| {
             let theme = cx.theme();
             let (muted, mono) = (theme.muted_foreground, theme.mono_font_family.clone());
+            let places = view.upgrade().map(|v| {
+                let this = v.read(cx);
+                let target = this.fill_target();
+                this.var_places().into_iter().map(|p| (p, p.label(&this.ws), p == target)).collect::<Vec<_>>()
+            });
             let mut list = v_flex().gap_2();
             for (label, input) in &rows {
                 list = list.child(
@@ -353,8 +338,25 @@ impl Reqster {
                 .child(
                     v_flex()
                         .gap_3()
-                        .child(div().text_body().text_color(muted).child(note.clone()))
-                        .child(div().id("fill-vars").max_h(px(360.)).overflow_y_scroll().child(list)),
+                        .when(!note.is_empty(), |d| d.child(div().text_body().text_color(muted).child(note.clone())))
+                        .child(div().id("fill-vars").max_h(px(360.)).overflow_y_scroll().child(list))
+                        .when(has_vars, |d| {
+                            d.when_some(places.clone(), |d, places| {
+                                let mut chips = h_flex().gap_1().flex_wrap().child(div().text_meta().text_color(muted).mr_1().child(t!("Save in")));
+                                for (ix, (p, label, on)) in places.into_iter().enumerate() {
+                                    let v = view.clone();
+                                    let b = crate::ui::btn(("fill-place", ix)).label(label).xsmall();
+                                    let b = if on { b.primary() } else { b.outline() };
+                                    chips = chips.child(b.on_click(move |_, _, cx| {
+                                        let _ = v.update(cx, |this, cx| {
+                                            this.fill_place = Some(p);
+                                            cx.notify();
+                                        });
+                                    }));
+                                }
+                                d.child(chips)
+                            })
+                        }),
                 )
                 .footer(footer_el)
         });
@@ -421,20 +423,11 @@ impl Reqster {
                 None => VarSource::Missing,
             };
         }
-        let coll = self.tab().coll;
-        let find = |kvs: &[KeyValue]| kvs.iter().rev().find(|k| k.enabled && k.key == name).map(|k| (k.value.clone(), k.secret));
-        if let Some(env) = self.ws.active_env() {
-            if let Some((value, secret)) = find(&env.variables) {
-                return VarSource::Defined { value, secret, origin: t!("Environment '{name}'", name = env.name) };
+        let places = self.var_places();
+        if let Some(place) = vars::used_place(&self.ws, &places, name) {
+            if let Some(k) = place.entry(&self.ws, name) {
+                return VarSource::Defined { value: k.value.clone(), secret: k.secret, origin: place.label(&self.ws) };
             }
-        }
-        if let Some(c) = coll.and_then(|id| self.ws.collection(id)) {
-            if let Some((value, secret)) = find(&c.variables) {
-                return VarSource::Defined { value, secret, origin: t!("Collection '{name}'", name = c.name) };
-            }
-        }
-        if let Some((value, secret)) = find(&self.ws.globals) {
-            return VarSource::Defined { value, secret, origin: t!("Globals").to_string() };
         }
         if let Some((_, desc)) = reqster_core::vars::DYNAMIC_VARS.iter().find(|(n, _)| *n == name) {
             return VarSource::Dynamic(reqster_core::i18n::tr(desc).to_string());
@@ -491,6 +484,8 @@ impl Reqster {
     }
 
     fn open_url_pop(&mut self, pop: UrlPop, window: &mut Window, cx: &mut Context<Self>) {
+        let places = self.var_places();
+        self.url_pop_place = Some(vars::used_place(&self.ws, &places, &pop.name).unwrap_or_else(|| self.default_place()));
         let (value, secret) = match pop.kind {
             UrlTokenKind::Variable => match self.var_source(&pop.name) {
                 VarSource::Defined { value, secret, .. } => (value, secret),
@@ -506,6 +501,20 @@ impl Reqster {
             s.set_value(value, window, cx);
         });
         self.url_pop = Some(pop);
+        cx.notify();
+    }
+
+    /// Shows in the card the value `place` has for the variable, so it can
+    /// be read or changed there.
+    fn pick_url_pop_place(&mut self, place: VarPlace, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pop) = self.url_pop.clone() else { return };
+        let (value, secret) = place.entry(&self.ws, &pop.name).map(|k| (k.value.clone(), k.secret)).unwrap_or_default();
+        self.url_pop_place = Some(place);
+        self.url_pop_input.update(cx, |s, cx| {
+            s.set_masked(secret, window, cx);
+            s.set_value(value, window, cx);
+            s.focus(window, cx);
+        });
         cx.notify();
     }
 
@@ -527,7 +536,8 @@ impl Reqster {
                 if matches!(self.var_source(&pop.name), VarSource::Dynamic(_)) {
                     return;
                 }
-                if let Some(e) = self.save_var_value(&pop.name, &value) {
+                let place = self.url_pop_place.unwrap_or_else(|| self.default_place());
+                if let Some(e) = self.save_var_value(&pop.name, &value, place) {
                     window.push_notification(e, cx);
                 }
                 self.persist();
@@ -560,7 +570,7 @@ impl Reqster {
             UrlTokenKind::Variable => match self.var_source(&pop.name) {
                 VarSource::Defined { value, origin, .. } => {
                     let c = if value.is_empty() { palette::red() } else { palette::amber() };
-                    (format!("{{{{{}}}}}", pop.name), origin, t!("Enter saves it there.").to_string(), true, c)
+                    (format!("{{{{{}}}}}", pop.name), origin, String::new(), true, c)
                 }
                 VarSource::Dynamic(desc) => (
                     format!("{{{{{}}}}}", pop.name),
@@ -576,13 +586,7 @@ impl Reqster {
                     true,
                     palette::red(),
                 ),
-                VarSource::Missing => (
-                    format!("{{{{{}}}}}", pop.name),
-                    t!("Not defined").to_string(),
-                    t!("Enter saves it in {target}.", target = self.fill_target_label()),
-                    true,
-                    palette::red(),
-                ),
+                VarSource::Missing => (format!("{{{{{}}}}}", pop.name), t!("Not defined").to_string(), String::new(), true, palette::red()),
             },
             UrlTokenKind::PathVariable => {
                 let has = self.path_var_has_value(&pop.name);
@@ -595,10 +599,59 @@ impl Reqster {
                 )
             }
         };
+        // Plain variables: every place it can live in, with its value there.
+        let is_plain = pop.kind == UrlTokenKind::Variable
+            && !pop.name.starts_with(reqster_core::vault::PREFIX)
+            && !matches!(self.var_source(&pop.name), VarSource::Dynamic(_));
+        let places_el = is_plain.then(|| {
+            let all = self.var_places();
+            let used = vars::used_place(&self.ws, &all, &pop.name).filter(|p| p.entry(&self.ws, &pop.name).is_some_and(|k| !k.value.is_empty()));
+            let picked = self.url_pop_place;
+            let (hover, active, fg) = (theme.list_hover, theme.list_active, theme.foreground);
+            let mut col = v_flex().gap(px(1.)).child(div().text_meta().text_color(muted).pb_1().child(t!("Read and save in")));
+            for (ix, p) in all.into_iter().enumerate() {
+                let entry = p.entry(&self.ws, &pop.name);
+                let shown = match entry {
+                    Some(k) if k.secret && !k.value.is_empty() => "\u{2022}".repeat(8),
+                    Some(k) if k.value.is_empty() => t!("empty").to_string(),
+                    Some(k) => k.value.clone(),
+                    None => "\u{2014}".to_string(),
+                };
+                let on = picked == Some(p);
+                col = col.child(
+                    h_flex()
+                        .id(("pop-place", ix))
+                        .h(px(24.))
+                        .px_2()
+                        .gap_2()
+                        .rounded(px(5.))
+                        .cursor_pointer()
+                        .when(on, |d| d.bg(active))
+                        .when(!on, |d| d.hover(move |d| d.bg(hover)))
+                        .child(div().flex_none().max_w(px(170.)).truncate().text_meta().text_color(fg).child(p.label(&self.ws)))
+                        .when(used == Some(p), |d| {
+                            d.child(div().flex_none().text_meta().text_color(palette::green()).child(t!("in use")))
+                        })
+                        .child(div().flex_1())
+                        .child(
+                            div()
+                                .min_w_0()
+                                .max_w(px(150.))
+                                .truncate()
+                                .text_meta()
+                                .font_family(mono.clone())
+                                .text_color(if entry.is_some_and(|k| !k.value.is_empty()) { fg } else { muted })
+                                .child(shown),
+                        )
+                        .on_click(cx.listener(move |this, _, w, cx| this.pick_url_pop_place(p, w, cx))),
+                );
+            }
+            col
+        });
         let card = v_flex()
             .id("url-pop")
             .occlude()
-            .w(px(320.))
+            .w(px(380.))
             .p_3()
             .gap_2()
             .rounded(px(8.))
@@ -634,7 +687,8 @@ impl Reqster {
                         ),
                 )
             })
-            .child(div().text_meta().text_color(muted).child(note));
+            .when_some(places_el, |d, el| d.child(el))
+            .when(!note.is_empty(), |d| d.child(div().text_meta().text_color(muted).child(note)));
         let _ = window;
         let at = point(bounds.origin.x - px(6.), bounds.origin.y + bounds.size.height + px(8.));
         Some(deferred(anchored().position(at).snap_to_window_with_margin(px(8.)).child(card)).with_priority(2).into_any_element())

@@ -1,5 +1,6 @@
 //! Replaces `{{name}}` variables with this priority order:
-//! environment > collection > globals. Also dynamic variables like
+//! environment > folders (inner first) > collection > globals. An empty
+//! value does not hide the value of a lower level. Also dynamic variables like
 //! `{{$guid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}` and `{{$randomInt}}`.
 
 use std::collections::HashMap;
@@ -20,6 +21,9 @@ impl VarScope {
     /// added from lowest to highest priority.
     pub fn layer(mut self, kvs: &[KeyValue]) -> Self {
         for kv in kvs.iter().filter(|k| k.enabled && !k.key.is_empty()) {
+            if kv.value.is_empty() && self.vars.contains_key(&kv.key) {
+                continue;
+            }
             self.vars.insert(kv.key.clone(), kv.value.clone());
         }
         self
@@ -50,9 +54,20 @@ impl VarScope {
 
     /// Scope for a request: vault, globals < collection < active environment.
     pub fn for_request(ws: &Workspace, collection: Option<uuid::Uuid>) -> Self {
+        Self::for_item(ws, collection, None)
+    }
+
+    /// Scope for a saved request: vault, globals < collection < its folders
+    /// (outer first) < active environment.
+    pub fn for_item(ws: &Workspace, collection: Option<uuid::Uuid>, item: Option<uuid::Uuid>) -> Self {
         let mut s = VarScope::new().with_vault().layer(&ws.globals);
         if let Some(c) = collection.and_then(|id| ws.collection(id)) {
             s = s.layer(&c.variables);
+            if let Some(item) = item {
+                for f in c.folder_chain(item) {
+                    s = s.layer(&f.variables);
+                }
+            }
         }
         if let Some(env) = ws.active_env() {
             s = s.layer(&env.variables);
@@ -161,6 +176,7 @@ pub fn names_in(input: &str) -> Vec<String> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VarOrigin {
     Environment,
+    Folder,
     Collection,
     Global,
     Vault,
@@ -171,6 +187,7 @@ impl VarOrigin {
     pub fn label(self) -> &'static str {
         match self {
             VarOrigin::Environment => crate::t!("environment"),
+            VarOrigin::Folder => crate::t!("folder"),
             VarOrigin::Collection => crate::t!("collection"),
             VarOrigin::Global => crate::t!("global"),
             VarOrigin::Vault => crate::t!("vault"),
@@ -200,7 +217,7 @@ pub const DYNAMIC_VARS: &[(&str, &str)] = &[
 
 /// Every variable a request can use, the one that wins first when a name
 /// is defined in several places. Sorted by name, dynamic ones last.
-pub fn suggestions(ws: &Workspace, collection: Option<uuid::Uuid>) -> Vec<VarSuggestion> {
+pub fn suggestions(ws: &Workspace, collection: Option<uuid::Uuid>, item: Option<uuid::Uuid>) -> Vec<VarSuggestion> {
     let mut out: Vec<VarSuggestion> = Vec::new();
     let mut push = |kvs: &[KeyValue], origin: VarOrigin| {
         for kv in kvs.iter().filter(|k| k.enabled && !k.key.is_empty()) {
@@ -219,6 +236,11 @@ pub fn suggestions(ws: &Workspace, collection: Option<uuid::Uuid>) -> Vec<VarSug
         push(&env.variables, VarOrigin::Environment);
     }
     if let Some(c) = collection.and_then(|id| ws.collection(id)) {
+        if let Some(item) = item {
+            for f in c.folder_chain(item).into_iter().rev() {
+                push(&f.variables, VarOrigin::Folder);
+            }
+        }
         push(&c.variables, VarOrigin::Collection);
     }
     push(&ws.globals, VarOrigin::Global);
@@ -273,6 +295,141 @@ pub fn filter_suggestions<'a>(all: &'a [VarSuggestion], partial: &str) -> Vec<&'
     first
 }
 
+/// A list of variables a value can be read from or saved in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VarPlace {
+    Environment(uuid::Uuid),
+    Folder(uuid::Uuid, uuid::Uuid),
+    Collection(uuid::Uuid),
+    Globals,
+}
+
+impl VarPlace {
+    pub fn list<'a>(&self, ws: &'a Workspace) -> Option<&'a Vec<KeyValue>> {
+        match *self {
+            VarPlace::Environment(id) => ws.environments.iter().find(|e| e.id == id).map(|e| &e.variables),
+            VarPlace::Folder(cid, fid) => match ws.collection(cid)?.find(fid)? {
+                crate::model::Item::Folder(f) => Some(&f.variables),
+                _ => None,
+            },
+            VarPlace::Collection(cid) => ws.collection(cid).map(|c| &c.variables),
+            VarPlace::Globals => Some(&ws.globals),
+        }
+    }
+
+    pub fn list_mut<'a>(&self, ws: &'a mut Workspace) -> Option<&'a mut Vec<KeyValue>> {
+        match *self {
+            VarPlace::Environment(id) => ws.environments.iter_mut().find(|e| e.id == id).map(|e| &mut e.variables),
+            VarPlace::Folder(cid, fid) => ws.collection_mut(cid)?.folder_mut(fid).map(|f| &mut f.variables),
+            VarPlace::Collection(cid) => ws.collection_mut(cid).map(|c| &mut c.variables),
+            VarPlace::Globals => Some(&mut ws.globals),
+        }
+    }
+
+    /// Name to show, like "Environment 'Dev'".
+    pub fn label(&self, ws: &Workspace) -> String {
+        match *self {
+            VarPlace::Environment(id) => {
+                let n = ws.environments.iter().find(|e| e.id == id).map(|e| e.name.as_str()).unwrap_or("");
+                crate::t!("Environment '{name}'", name = n)
+            }
+            VarPlace::Folder(cid, fid) => {
+                let n = ws.collection(cid).and_then(|c| c.find(fid)).map(|i| i.name().to_string()).unwrap_or_default();
+                crate::t!("Folder '{name}'", name = n)
+            }
+            VarPlace::Collection(cid) => {
+                let n = ws.collection(cid).map(|c| c.name.as_str()).unwrap_or("");
+                crate::t!("Collection '{name}'", name = n)
+            }
+            VarPlace::Globals => crate::t!("Globals").to_string(),
+        }
+    }
+
+    /// The enabled entry for `name` in this place, if any.
+    pub fn entry<'a>(&self, ws: &'a Workspace, name: &str) -> Option<&'a KeyValue> {
+        self.list(ws)?.iter().rev().find(|k| k.enabled && k.key == name)
+    }
+
+    /// Writes `value` to `name` here: the existing entry if there is one,
+    /// otherwise a new one at the end.
+    pub fn set(&self, ws: &mut Workspace, name: &str, value: &str) -> bool {
+        let Some(list) = self.list_mut(ws) else { return false };
+        match list.iter_mut().rev().find(|k| k.key == name) {
+            Some(k) => {
+                k.value = value.to_string();
+                k.enabled = true;
+            }
+            None => {
+                list.retain(|k| !k.is_blank());
+                list.push(KeyValue::new(name, value));
+            }
+        }
+        true
+    }
+}
+
+/// Places a request can read variables from, from the one that wins to the
+/// one that loses: active environment, its folders (inner first), its
+/// collection and the globals.
+pub fn places(ws: &Workspace, collection: Option<uuid::Uuid>, item: Option<uuid::Uuid>) -> Vec<VarPlace> {
+    let mut out = Vec::new();
+    if let Some(env) = ws.active_env() {
+        out.push(VarPlace::Environment(env.id));
+    }
+    if let Some(c) = collection.and_then(|id| ws.collection(id)) {
+        if let Some(item) = item {
+            for f in c.folder_chain(item).into_iter().rev() {
+                out.push(VarPlace::Folder(c.id, f.id));
+            }
+        }
+        out.push(VarPlace::Collection(c.id));
+    }
+    out.push(VarPlace::Globals);
+    out
+}
+
+/// The place whose value is used for `name`: the first one with a value,
+/// or else the first one where it is written empty.
+pub fn used_place(ws: &Workspace, places: &[VarPlace], name: &str) -> Option<VarPlace> {
+    let with = |empty_ok: bool| {
+        places.iter().copied().find(|p| p.entry(ws, name).is_some_and(|k| empty_ok || !k.value.is_empty()))
+    };
+    with(false).or_else(|| with(true))
+}
+
+/// Whether a name is one a person fills in (not dynamic, not a vault secret).
+fn fillable(name: &str) -> bool {
+    !name.starts_with('$') && !name.starts_with(crate::vault::PREFIX)
+}
+
+/// `{{names}}` the requests of the collections use that have no value in
+/// their collection, their folders or the globals. With `only`, looks at
+/// that collection alone. Sorted, without repeats.
+pub fn used_without_value(ws: &Workspace, only: Option<uuid::Uuid>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for c in ws.collections.iter().filter(|c| only.is_none_or(|id| id == c.id)) {
+        let mut texts: Vec<(Option<uuid::Uuid>, String)> = Vec::new();
+        texts.push((None, serde_json::to_string(&c.auth).unwrap_or_default()));
+        for (_, r) in c.requests() {
+            texts.push((Some(r.id), serde_json::to_string(r).unwrap_or_default()));
+        }
+        for (item, text) in texts {
+            let scope = VarScope::new().layer(&ws.globals).layer(&c.variables);
+            let scope = match item {
+                Some(id) => c.folder_chain(id).into_iter().fold(scope, |s, f| s.layer(&f.variables)),
+                None => scope,
+            };
+            for name in names_in(&text) {
+                if fillable(&name) && !scope.has_value(&name) && !out.contains(&name) {
+                    out.push(name);
+                }
+            }
+        }
+    }
+    out.sort_by_key(|n| n.to_lowercase());
+    out
+}
+
 fn dynamic(name: &str) -> Option<String> {
     let now = chrono::Utc::now();
     Some(match name {
@@ -303,7 +460,7 @@ mod tests {
         let mut ws = Workspace::default();
         ws.globals.push(KeyValue { enabled: true, key: "host".into(), value: "g".into(), description: String::new(), secret: false });
         ws.globals.push(KeyValue { enabled: true, key: "token".into(), value: "abc".into(), description: String::new(), secret: true });
-        let all = suggestions(&ws, None);
+        let all = suggestions(&ws, None, None);
         let host = all.iter().find(|s| s.name == "host").unwrap();
         assert_eq!(host.origin, VarOrigin::Global);
         let tok = all.iter().find(|s| s.name == "token").unwrap();
@@ -311,6 +468,56 @@ mod tests {
         let f = filter_suggestions(&all, "TO");
         assert_eq!(f[0].name, "token");
         assert!(all.iter().any(|s| s.name == "$guid"));
+    }
+
+    #[test]
+    fn empty_values_do_not_hide_lower_levels() {
+        let s = VarScope::new()
+            .layer(&[KeyValue::new("host", "global.io")])
+            .layer(&[KeyValue::new("host", "")]);
+        assert_eq!(s.resolve("{{host}}"), "global.io");
+        let s = VarScope::new().layer(&[KeyValue::new("host", "")]);
+        assert!(!s.has_value("host"));
+    }
+
+    #[test]
+    fn folders_sit_between_collection_and_environment() {
+        use crate::model::{Collection, Environment, Folder, Item, Request};
+        let mut ws = Workspace::default();
+        let mut c = Collection::new("C");
+        c.variables.push(KeyValue::new("host", "coll.io"));
+        c.variables.push(KeyValue::new("v", "1"));
+        let mut outer = Folder::new("Outer");
+        outer.variables.push(KeyValue::new("host", "outer.io"));
+        let mut inner = Folder::new("Inner");
+        inner.variables.push(KeyValue::new("v", "2"));
+        let req = Request { url: "{{host}}/{{v}}/{{token}}/{{$guid}}".into(), ..Default::default() };
+        let rid = req.id;
+        inner.items.push(Item::Request(req));
+        let (oid, iid) = (outer.id, inner.id);
+        outer.items.push(Item::Folder(inner));
+        c.items.push(Item::Folder(outer));
+        let cid = c.id;
+        ws.collections.push(c);
+        let s = VarScope::for_item(&ws, Some(cid), Some(rid));
+        assert_eq!(s.resolve("{{host}}/{{v}}"), "outer.io/2");
+        assert_eq!(used_without_value(&ws, None), vec!["token".to_string()]);
+
+        let mut env = Environment::new("Dev");
+        env.variables.push(KeyValue::new("host", "env.io"));
+        ws.active_environment = Some(env.id);
+        let eid = env.id;
+        ws.environments.push(env);
+        let ps = places(&ws, Some(cid), Some(rid));
+        assert_eq!(
+            ps,
+            vec![VarPlace::Environment(eid), VarPlace::Folder(cid, iid), VarPlace::Folder(cid, oid), VarPlace::Collection(cid), VarPlace::Globals]
+        );
+        assert_eq!(used_place(&ws, &ps, "host"), Some(VarPlace::Environment(eid)));
+        assert_eq!(used_place(&ws, &ps, "v"), Some(VarPlace::Folder(cid, iid)));
+        assert!(VarPlace::Folder(cid, oid).set(&mut ws, "token", "abc"));
+        assert_eq!(VarScope::for_item(&ws, Some(cid), Some(rid)).resolve("{{token}}"), "abc");
+        assert!(used_without_value(&ws, None).is_empty());
     }
 
     #[test]

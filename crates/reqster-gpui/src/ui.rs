@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use reqster_core::i18n::tr;
 use reqster_core::{
-    BodyMode, Item, Method, RawLang, Request, RequestKind, fold_text, t, tk,
+    BodyMode, Method, RawLang, Request, RequestKind, fold_text, t, tk,
 };
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, WindowExt as _,
@@ -2591,10 +2591,20 @@ impl Reqster {
                                     .child(v_flex().gap_1().child(field_label(t!("Color"), cx)).child(env_swatches(&view, picked, cx))),
                             )
                         })
-                        .child(field_label(
-                            t!("Use them as {{name}}."),
-                            cx,
-                        ))
+                        .child(
+                            h_flex()
+                                .justify_between()
+                                .items_end()
+                                .child(field_label(t!("Use them as {{name}}."), cx))
+                                .when_some(view.upgrade(), |d, v| {
+                                    let for_ = match target {
+                                        EnvTarget::Env(id) => crate::vars_ui::VarsFor::Env(Some(id)),
+                                        EnvTarget::CollectionVars(id) => crate::vars_ui::VarsFor::Collection(id),
+                                        _ => crate::vars_ui::VarsFor::Env(None),
+                                    };
+                                    d.child(v.read(cx).vars_tools(&view, for_))
+                                }),
+                        )
                         .child(div().id("env-kv").max_h(px(420.)).overflow_y_scrollbar().pr_3().child(kv.clone())),
                 )
                 .footer(footer(&view, t!("Save"), |this, _, cx| {
@@ -2680,62 +2690,6 @@ impl Reqster {
         crate::file_dialog::open(dialog, window, cx, |this, path, window, cx| {
             let p = path.display().to_string();
             this.dlg_data.update(cx, |s, cx| s.set_value(p, window, cx));
-        });
-    }
-
-    /// Scripts that run before and after each request in the collection,
-    /// or in one of its folders.
-    pub fn open_scripts_dialog(&mut self, cid: Uuid, folder: Option<Uuid>, window: &mut Window, cx: &mut Cx) {
-        let Some(c) = self.ws.collection(cid) else { return };
-        let (name, sc, hint) = match folder {
-            None => (
-                c.name.clone(),
-                c.scripts.clone(),
-                t!("They run before the scripts of each request."),
-            ),
-            Some(fid) => match c.find(fid) {
-                Some(Item::Folder(f)) => (
-                    f.name.clone(),
-                    f.scripts.clone(),
-                    t!("They run before the scripts of each request."),
-                ),
-                _ => return,
-            },
-        };
-        self.dlg_pre.update(cx, |s, cx| s.set_value(sc.pre_request, window, cx));
-        self.dlg_test.update(cx, |s, cx| s.set_value(sc.tests, window, cx));
-        let view = cx.entity().downgrade();
-        let (pre, test) = (self.dlg_pre.clone(), self.dlg_test.clone());
-        window.open_dialog(cx, move |d, _, cx| {
-            let box_ = |e: &Entity<gpui_kit::component::input::EditorState>, cx: &App| {
-                div()
-                    .h(px(170.))
-                    .rounded(px(6.))
-                    .border_1()
-                    .border_color(cx.theme().border)
-                    .overflow_hidden()
-                    .child(Editor::new(e).h(relative(1.)))
-            };
-            d.title(t!("Scripts for '{name}'", name = name))
-                .w(px(720.))
-                .child(
-                    v_flex()
-                        .gap_2()
-                        .child(
-                            div()
-                                .text_meta()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(hint),
-                        )
-                        .child(field_label(t!("Before sending"), cx))
-                        .child(box_(&pre, cx))
-                        .child(field_label(t!("Tests"), cx))
-                        .child(box_(&test, cx)),
-                )
-                .footer(footer(&view, t!("Save"), move |this, _, cx| {
-                    this.save_scripts(cid, folder, cx);
-                    true
-                }))
         });
     }
 

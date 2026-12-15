@@ -916,6 +916,10 @@ pub struct Folder {
     pub auth: Auth,
     #[serde(default, skip_serializing_if = "Scripts::is_empty")]
     pub scripts: Scripts,
+    /// Variables for the requests inside the folder. They win over the
+    /// collection's and lose to the environment's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variables: Vec<KeyValue>,
 }
 
 impl Folder {
@@ -927,6 +931,7 @@ impl Folder {
             items: Vec::new(),
             auth: Auth::Inherit,
             scripts: Scripts::default(),
+            variables: Vec::new(),
         }
     }
 }
@@ -1146,6 +1151,44 @@ impl Collection {
             None
         }
         walk(&self.items, None, id)
+    }
+
+    /// Folders that hold an item, from the outside in.
+    pub fn folder_chain(&self, item_id: Uuid) -> Vec<&Folder> {
+        fn walk<'a>(items: &'a [Item], id: Uuid, chain: &mut Vec<&'a Folder>) -> bool {
+            for it in items {
+                if it.id() == id {
+                    return true;
+                }
+                if let Item::Folder(f) = it {
+                    chain.push(f);
+                    if walk(&f.items, id, chain) {
+                        return true;
+                    }
+                    chain.pop();
+                }
+            }
+            false
+        }
+        let mut chain = Vec::new();
+        if !walk(&self.items, item_id, &mut chain) {
+            chain.clear();
+        }
+        chain
+    }
+
+    /// Variables of the folders that hold an item, from the outside in, so
+    /// the inner folder wins when they are layered in this order.
+    pub fn folder_variables(&self, item_id: Uuid) -> Vec<KeyValue> {
+        self.folder_chain(item_id).into_iter().flat_map(|f| f.variables.iter().cloned()).collect()
+    }
+
+    /// A folder by id, to change it.
+    pub fn folder_mut(&mut self, folder_id: Uuid) -> Option<&mut Folder> {
+        match self.find_mut(folder_id) {
+            Some(Item::Folder(f)) => Some(f),
+            _ => None,
+        }
     }
 
     /// Authentication an item inherits from its folders and the collection

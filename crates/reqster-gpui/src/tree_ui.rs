@@ -435,8 +435,7 @@ impl Reqster {
                     .context_menu(move |menu, w, cx| {
                         let menu = menu
                             .item(PopupMenuItem::new(t!("New request")).icon(IconName::Plus).on_click(act(&v, move |this, w, cx| this.add_request_to_folder(cid, fid, w, cx))))
-                            .item(PopupMenuItem::new(t!("Folder authorization…")).icon(Lucide::KeyRound).on_click(act(&v, move |this, w, cx| this.open_auth_dialog(cid, Some(fid), w, cx))))
-                            .item(PopupMenuItem::new(t!("Folder scripts…")).icon(Lucide::CodeXml).on_click(act(&v, move |this, w, cx| this.open_scripts_dialog(cid, Some(fid), w, cx))))
+                            .item(PopupMenuItem::new(t!("Folder settings…")).icon(Lucide::Settings2).on_click(act(&v, move |this, w, cx| this.open_folder_dialog(cid, fid, CollSection::General, w, cx))))
                             .separator()
                             .item(PopupMenuItem::new(t!("Rename…")).icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::RenameFolder(cid, fid), w, cx))));
                         let v2 = v.clone();
