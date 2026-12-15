@@ -3467,3 +3467,12 @@ Se agregaron {n} variables. Completá sus valores.
 
 {n} variables copied.
 Se copiaron {n} variables.
+
+Show in the tree
+Mostrar en el árbol
+
+Examples ({n})
+Ejemplos ({n})
+
+Rename or delete…
+Renombrar o borrar…

@@ -6,6 +6,7 @@
 mod app;
 mod file_dialog;
 mod vars_ui;
+mod breadcrumb;
 mod cookies_ui;
 mod tree_ui;
 mod auth_ui;
@@ -46,7 +47,7 @@ gpui_kit::assets::icon_assets!(ExtraIcons, [
     BookmarkPlus, Server, ServerOff, WandSparkles, Lock, LockOpen, Eraser, Radio, Keyboard, FolderInput, Terminal, ExternalLink, RotateCcw,
     Layers, GitBranch, Cloud, CloudOff, CloudCheck, RefreshCw, Unlink, CornerDownLeft, BookOpenText, Inbox, FileKey, FileText,
     ChevronsUpDown, ChevronsDownUp, PanelRight, PanelBottom, Route, Timer, ListTree, TextSearch, Languages, LockKeyhole, ShieldAlert, CircleSlash,
-    ShieldCheck, Database, Copy, Binary, FileArchive, FileMusic, FilePlay, FileSpreadsheet, Paperclip, FolderOpen, ListPlus
+    ShieldCheck, Database, Copy, Binary, FileArchive, FileMusic, FilePlay, FileSpreadsheet, Paperclip, FolderOpen, ListPlus, Bookmark
 ]);
 
 /// Basic icons plus the ones Reqster adds.

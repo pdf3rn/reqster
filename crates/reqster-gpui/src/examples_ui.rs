@@ -9,7 +9,8 @@ use reqster_core::{t, Item, ResponseData};
 use uuid::Uuid;
 
 use crate::app::{Reqster, RespState};
-use crate::ui::{empty_state, human_size, status_pill, NameDialog};
+use crate::ui::{act, empty_state, human_size, status_pill, NameDialog};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 
 type Cx<'a> = Context<'a, Reqster>;
 
@@ -86,6 +87,46 @@ impl Reqster {
         self.store_examples();
         window.push_notification(t!("Example '{name}' deleted.", name = ex.name), cx);
         cx.notify();
+    }
+
+    /// A menu with the request's examples, for the bar above the response.
+    /// Nothing when the request has none.
+    pub(crate) fn examples_button(&self, compact: bool, cx: &mut Cx) -> Option<AnyElement> {
+        let examples: Vec<(Uuid, String, u16)> = self.tab().req.examples.iter().map(|e| (e.id, e.name.clone(), e.status)).collect();
+        if examples.is_empty() {
+            return None;
+        }
+        let viewing = self.tab().example_view.clone();
+        let n = examples.len();
+        let view = cx.entity().downgrade();
+        Some(
+            crate::ui::btn("resp-examples")
+                .icon(Lucide::Bookmark)
+                .label(if compact { n.to_string() } else { t!("Examples ({n})", n = n) })
+                .xsmall()
+                .ghost()
+                .dropdown_caret(true)
+                .dropdown_menu(move |mut menu, _, _| {
+                    for (id, name, status) in &examples {
+                        let id = *id;
+                        menu = menu.item(
+                            // Names saved from a response already start with the status.
+                            PopupMenuItem::new(if name.starts_with(&status.to_string()) { name.clone() } else { format!("{status} · {name}") })
+                                .checked(viewing.as_deref() == Some(name.as_str()))
+                                .on_click(act(&view, move |this, w, cx| this.view_example(id, w, cx))),
+                        );
+                    }
+                    menu.separator().item(
+                        PopupMenuItem::new(t!("Rename or delete…"))
+                            .icon(Lucide::Pencil)
+                            .on_click(act(&view, |this, _, cx| {
+                                this.req_section = 5;
+                                cx.notify();
+                            })),
+                    )
+                })
+                .into_any_element(),
+        )
     }
 
     /// Docs tab of the request: the description and the response examples.

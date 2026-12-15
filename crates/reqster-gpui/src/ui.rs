@@ -1166,6 +1166,7 @@ impl Reqster {
             }))
             .when_some(url_pop, |d, p| d.child(p));
         let missing = self.render_missing_vars(cx);
+        let crumbs = self.render_breadcrumb(cx);
         let view = cx.entity().downgrade();
         let t = self.tab();
         let method = t.req.method;
@@ -1355,6 +1356,7 @@ impl Reqster {
             .pt_2p5()
             .pb_1()
             .gap_1()
+            .when_some(crumbs, |d, c| d.child(div().mt(px(-4.)).child(c)))
             .child(
                 h_flex()
                     .gap_2()
@@ -1785,6 +1787,7 @@ impl Reqster {
             .then(|| self.render_binary_body(cx));
         let theme = cx.theme();
         let muted = theme.muted_foreground;
+        let examples_btn = self.examples_button(self.ws.settings.response_beside, cx);
         let shell = response_shell(self.ws.settings.response_beside, cx);
         let t = self.tab();
         if t.sending {
@@ -1795,13 +1798,10 @@ impl Reqster {
         }
         let r = match &t.response {
             None => {
-                return shell.child(empty_state(
-                    IconName::Globe,
-                    t!("No response yet"),
-                    "",
-                    Some("Ctrl+Enter"),
-                    cx,
-                ));
+                return shell.child(
+                    empty_state(IconName::Globe, t!("No response yet"), "", Some("Ctrl+Enter"), cx)
+                        .when_some(examples_btn, |d, b| d.child(div().pt_2().child(b))),
+                );
             }
             Some(RespState::Cancelled) => {
                 return shell.child(empty_state(
@@ -1978,6 +1978,7 @@ impl Reqster {
                 )
                 .child(div().w(px(8.)))
             })
+            .when_some(examples_btn, |el, b| el.child(b))
             .when(is_http && !binary && t.example_view.is_none(), |el| {
                 el.child(
                     crate::ui::btn("save-example")
