@@ -887,6 +887,50 @@ impl Reqster {
         });
     }
 
+    /// Hints of the text boxes made when the app starts, set again in the
+    /// current language. Everything else reads its text on each frame.
+    pub fn refresh_placeholders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let inputs: [(&Entity<InputState>, String); 9] = [
+            (&self.url, crate::ui::url_placeholder(self.tab().req.kind).to_string()),
+            (&self.binary, t!("Path of the file to send").into()),
+            (&self.rt_client, t!("Random when empty").into()),
+            (&self.dlg_data, t!("CSV or JSON file (optional)").into()),
+            (&self.side_search, t!("Search requests").into()),
+            (&self.jt_filter, t!("Filter by key or value").into()),
+            (&self.palette_input, t!("Search requests by name, URL or collection").into()),
+            (&self.dlg_name, t!("Name").into()),
+            (&self.url_pop_input, t!("Enter a value").into()),
+        ];
+        for (e, ph) in inputs {
+            e.update(cx, |s, cx| s.set_placeholder(ph, window, cx));
+        }
+        let areas: [(&Entity<TextareaState>, &str); 3] = [
+            (&self.grpc_protos, t!("/path/to/service.proto (one per line)")),
+            (&self.grpc_imports, t!("Folders for imports (one per line, optional)")),
+            (&self.dlg_text, t!("Paste a collection, an environment, an OpenAPI spec or a cURL command")),
+        ];
+        for (e, ph) in areas {
+            e.update(cx, |s, cx| s.set_placeholder(ph, window, cx));
+        }
+        for (id, e) in &self.auth_inputs {
+            let ph = crate::auth_ui::placeholder(id);
+            e.update(cx, |s, cx| s.set_placeholder(ph, window, cx));
+        }
+        let tables: [(&Entity<KvEditor>, &str, &str); 7] = [
+            (&self.params, t!("Key"), t!("Value")),
+            (&self.path_vars, t!("Variable"), t!("Value")),
+            (&self.headers, t!("Header"), t!("Value")),
+            (&self.form, t!("Field"), t!("Value (@path for a file)")),
+            (&self.rt_topics, t!("Topic"), t!("QoS (0, 1 or 2)")),
+            (&self.dlg_kv, t!("Variable"), t!("Value")),
+            (&self.vault_kv, t!("Name"), t!("Value")),
+        ];
+        for (e, k, v) in tables {
+            e.update(cx, |s, cx| s.set_labels(k, v, window, cx));
+        }
+        cx.notify();
+    }
+
     // ---------- tabs ----------
 
     pub fn select_tab(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {

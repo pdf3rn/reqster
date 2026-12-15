@@ -138,6 +138,22 @@ impl KvEditor {
         this
     }
 
+    /// Sets the column names and the empty-cell hints again, after the app
+    /// language changes.
+    pub fn set_labels(&mut self, key_ph: &str, value_ph: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.key_ph = SharedString::from(key_ph.to_string());
+        self.value_ph = SharedString::from(value_ph.to_string());
+        for r in &self.rows {
+            let (k, v) = (self.key_ph.clone(), self.value_ph.clone());
+            r.key.update(cx, |s, cx| s.set_placeholder(k, window, cx));
+            r.value.update(cx, |s, cx| s.set_placeholder(v, window, cx));
+        }
+        if let Some(search) = &self.search {
+            search.update(cx, |s, cx| s.set_placeholder(t!("Search by name or value"), window, cx));
+        }
+        cx.notify();
+    }
+
     fn push_row(&mut self, kv: Option<&KeyValue>, window: &mut Window, cx: &mut Context<Self>) {
         let (k, v, enabled, description, secret) = match kv {
             Some(kv) => (kv.key.clone(), kv.value.clone(), kv.enabled, kv.description.clone(), kv.secret),

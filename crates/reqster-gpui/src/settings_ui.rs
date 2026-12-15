@@ -217,13 +217,14 @@ impl Reqster {
         cx.notify();
     }
 
-    fn set_language(&mut self, code: &str, cx: &mut Cx) {
+    fn set_language(&mut self, code: &str, window: &mut Window, cx: &mut Cx) {
         if self.spaces.language == code {
             return;
         }
         self.spaces.language = code.to_string();
         let _ = reqster_core::spaces::save_index(&self.spaces);
         reqster_core::i18n::set_language(reqster_core::i18n::resolve(code));
+        self.refresh_placeholders(window, cx);
         self.lang_changed = true;
         cx.notify();
     }
@@ -319,7 +320,7 @@ impl Reqster {
                     menu = menu.item(
                         PopupMenuItem::new(lang_label(code))
                             .checked(lang == code)
-                            .on_click(crate::ui::act(&view, move |this, _, cx| this.set_language(code, cx))),
+                            .on_click(crate::ui::act(&view, move |this, w, cx| this.set_language(code, w, cx))),
                     );
                 }
                 menu

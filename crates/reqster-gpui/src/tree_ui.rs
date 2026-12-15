@@ -339,7 +339,12 @@ impl Reqster {
                     .on_drop(cx.listener(move |this, d: &DragTreeItem, w, cx| this.drop_tree_item(d, cid, w, cx)))
                     .on_click(cx.listener(move |this, ev: &ClickEvent, w, cx| {
                         if ev.click_count() >= 2 {
-                            this.open_name_dialog(NameDialog::Rename(cid), w, cx);
+                            // The first click of the pair already folded or
+                            // unfolded it; undo that and open the settings.
+                            if !this.collapsed.remove(&cid) {
+                                this.collapsed.insert(cid);
+                            }
+                            this.open_collection_dialog(cid, CollSection::General, w, cx);
                             return;
                         }
                         if !this.collapsed.remove(&cid) {

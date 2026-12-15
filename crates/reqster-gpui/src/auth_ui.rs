@@ -56,7 +56,7 @@ fn auth_index(a: &Auth) -> usize {
     }
 }
 
-fn placeholder(id: &str) -> &'static str {
+pub(crate) fn placeholder(id: &str) -> &'static str {
     match id {
         "token" => "Token",
         "username" => t!("Username"),
