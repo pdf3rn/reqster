@@ -127,6 +127,38 @@ pub(crate) fn itab(icon: Lucide, label: impl Into<SharedString>) -> Tab {
         .prefix(div().pl(px(8.)).flex().items_center().child(Icon::new(icon).xsmall()))
 }
 
+/// What a request tab holds, shown next to its name: nothing, a dot when
+/// it has something set, or how many rows are on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mark {
+    Empty,
+    Set,
+    Count(usize),
+}
+
+/// Tab with an icon and a mark that says whether it holds something.
+pub(crate) fn itab_mark(icon: Lucide, label: impl Into<SharedString>, mark: Mark) -> Tab {
+    let tab = itab(icon, label);
+    let accent = palette::accent();
+    match mark {
+        Mark::Empty | Mark::Count(0) => tab,
+        Mark::Set => tab.suffix(
+            div().ml(px(-1.)).pr(px(8.)).flex().items_center().child(div().size(px(6.)).rounded_full().bg(accent)),
+        ),
+        Mark::Count(n) => tab.suffix(
+            div()
+                .ml(px(1.))
+                .pr(px(8.))
+                .flex()
+                .items_center()
+                .text_meta()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(accent)
+                .child(n.to_string()),
+        ),
+    }
+}
+
 /// Turns an action on the view into a click handler that works in
 /// menus and dialogs (where there is no `cx.listener`).
 pub(crate) fn act(
@@ -1315,9 +1347,8 @@ impl Reqster {
                         d.child(
                             crate::ui::btn("code")
                                 .icon(Lucide::CodeXml)
-                                .label(t!("Code"))
                                 .outline()
-                                .h(px(34.))
+                                .size(px(34.))
                                 .tooltip(t!("Generate code for your language (Ctrl+Shift+C)"))
                                 .on_click(cx.listener(|this, _, w, cx| this.open_code_dialog(w, cx))),
                         )
@@ -1325,9 +1356,8 @@ impl Reqster {
                     .child(
                         crate::ui::btn("save")
                             .icon(Lucide::Save)
-                            .label(t!("Save"))
                             .outline()
-                            .h(px(34.))
+                            .size(px(34.))
                             .tooltip(if in_coll { t!("Save (Ctrl+S)") } else { t!("Save to a collection") })
                             .on_click(cx.listener(|this, _, w, cx| {
                                 if !this.save_in_place(w, cx) {
@@ -1365,12 +1395,13 @@ impl Reqster {
 
     fn render_http_editor(&mut self, _: &mut Window, cx: &mut Cx) -> impl IntoElement {
         let req = &self.tab().req;
-        let n_params = req.params.len() + req.path_vars.len();
+        let on = |rows: &[reqster_core::model::KeyValue]| rows.iter().filter(|k| k.enabled && !k.key.trim().is_empty()).count();
+        let n_params = on(&req.params) + req.path_vars.iter().filter(|k| !k.key.trim().is_empty()).count();
         let has_path_vars = !req.path_vars.is_empty();
-        let n_headers = req.headers.len();
-        let count = |label: &str, n: usize| if n > 0 { format!("{label} ({n})") } else { label.to_string() };
-        let body_label = if req.body.mode == BodyMode::None { t!("Body").to_string() } else { t!("Body · {mode}", mode = req.body.mode.label()) };
-        let n_scripts = [&req.scripts.pre_request, &req.scripts.tests].iter().filter(|s| !s.trim().is_empty()).count();
+        let n_headers = on(&req.headers);
+        let auth_mark = if matches!(req.auth, reqster_core::model::Auth::Inherit | reqster_core::model::Auth::None) { Mark::Empty } else { Mark::Set };
+        let body_mark = if req.body.has_content() { Mark::Set } else { Mark::Empty };
+        let scripts_mark = if [&req.scripts.pre_request, &req.scripts.tests].iter().any(|s| !s.trim().is_empty()) { Mark::Set } else { Mark::Empty };
         let n_examples = req.examples.len();
         let with_examples = req.kind == RequestKind::Http;
         if !with_examples && self.req_section > 4 {
@@ -1389,7 +1420,7 @@ impl Reqster {
             }
             0 => self.params.clone().into_any_element(),
             1 => self.render_request_auth(cx),
-            2 => self.headers.clone().into_any_element(),
+            2 => v_flex().gap_3().child(self.headers.clone()).child(self.render_auto_headers(cx)).into_any_element(),
             3 => self.render_body(cx).into_any_element(),
             4 => self.render_scripts(cx).into_any_element(),
             _ => self.render_docs_tab(cx),
@@ -1418,14 +1449,124 @@ impl Reqster {
                         this.req_section = *ix;
                         cx.notify();
                     }))
-                    .child(itab(Lucide::SlidersHorizontal, count("Params", n_params)))
-                    .child(itab(Lucide::KeyRound, t!("Authorization")))
-                    .child(itab(Lucide::List, count(t!("Headers"), n_headers)))
-                    .child(itab(Lucide::Braces, body_label))
-                    .child(itab(Lucide::CodeXml, count("Scripts", n_scripts)))
-                    .when(with_examples, |b| b.child(itab(Lucide::BookOpenText, count("Docs", n_examples)))),
+                    .child(itab_mark(Lucide::SlidersHorizontal, "Params", Mark::Count(n_params)))
+                    .child(itab_mark(Lucide::KeyRound, t!("Authorization"), auth_mark))
+                    .child(itab_mark(Lucide::List, t!("Headers"), Mark::Count(n_headers)))
+                    .child(itab_mark(Lucide::Braces, t!("Body"), body_mark))
+                    .child(itab_mark(Lucide::CodeXml, "Scripts", scripts_mark))
+                    .when(with_examples, |b| b.child(itab_mark(Lucide::BookOpenText, "Docs", Mark::Count(n_examples)))),
             )
             .child(body)
+    }
+
+    /// Headers Reqster adds by itself, under the user's ones: the
+    /// `Content-Type` follows the body type and can be turned off; the
+    /// others are fixed, and a header with the same name replaces them.
+    fn render_auto_headers(&mut self, cx: &mut Cx) -> impl IntoElement {
+        let list = reqster_core::auto_headers::auto_headers(&self.tab().req);
+        let open = self.auto_headers_open;
+        let theme = cx.theme();
+        let muted = theme.muted_foreground;
+        let fg = theme.foreground;
+        let border = theme.border;
+        let toggle = h_flex()
+            .id("auto-headers-toggle")
+            .gap_1()
+            .px_1()
+            .items_center()
+            .cursor_pointer()
+            .text_meta()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(muted)
+            .hover(move |d| d.text_color(fg))
+            .child(Icon::new(if open { IconName::ChevronDown } else { IconName::ChevronRight }).xsmall())
+            .child(t!("Automatic headers"))
+            .child(div().text_color(muted.opacity(0.8)).child(list.len().to_string()))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.auto_headers_open = !this.auto_headers_open;
+                cx.notify();
+            }));
+        let mut root = v_flex().gap_1().w_full().child(toggle);
+        if !open {
+            return root;
+        }
+        for (ix, h) in list.into_iter().enumerate() {
+            let sent = h.sent();
+            let name = h.name;
+            let cell = |text: SharedString| {
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h(px(26.))
+                    .px_2()
+                    .flex()
+                    .items_center()
+                    .rounded(px(5.))
+                    .border_1()
+                    .border_color(border.opacity(0.6))
+                    .text_body()
+                    .text_color(if sent { muted } else { muted.opacity(0.55) })
+                    .when(!sent, |d| d.line_through())
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .child(text)
+            };
+            let lead = if h.can_turn_off {
+                Checkbox::new(SharedString::from(format!("auto-h-{ix}")))
+                    .cursor_pointer()
+                    .checked(h.on)
+                    .tooltip(if h.on { t!("Turn off to not send it") } else { t!("Turn on to send it") })
+                    .on_click(cx.listener(move |this, checked: &bool, _, cx| {
+                        let t = this.tab_mut();
+                        t.req.set_auto_header(name, *checked);
+                        t.dirty = true;
+                        cx.notify();
+                    }))
+                    .into_any_element()
+            } else {
+                div()
+                    .id(SharedString::from(format!("auto-lock-{ix}")))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_color(muted.opacity(0.7))
+                    .child(Icon::new(Lucide::Lock).xsmall())
+                    .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Always sent. Add a header with the same name to replace it.")).build(w, cx))
+                    .into_any_element()
+            };
+            let note = if h.replaced {
+                Some(t!("Replaced by your header"))
+            } else if !h.on {
+                Some(t!("Not sent"))
+            } else {
+                None
+            };
+            root = root.child(
+                h_flex()
+                    .gap_2()
+                    .w_full()
+                    .child(div().w(px(16.)).flex().justify_center().child(lead))
+                    .child(cell(name.into()))
+                    .child(cell(h.value.into()))
+                    .child(
+                        div()
+                            .w(px(24.))
+                            .when_some(note, |d, note| {
+                                d.child(
+                                    div()
+                                        .id(SharedString::from(format!("auto-note-{ix}")))
+                                        .flex()
+                                        .justify_center()
+                                        .text_color(muted.opacity(0.7))
+                                        .child(Icon::new(Lucide::Info).xsmall())
+                                        .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(note).build(w, cx)),
+                                )
+                            }),
+                    ),
+            );
+        }
+        root
     }
 
     /// Request scripts: the pre-request one and the tests one, in JavaScript.

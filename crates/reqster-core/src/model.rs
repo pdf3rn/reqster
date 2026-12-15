@@ -463,6 +463,18 @@ pub struct Body {
 }
 
 impl Body {
+    /// The body has something to send in its current type.
+    pub fn has_content(&self) -> bool {
+        match self.mode {
+            BodyMode::None => false,
+            BodyMode::Raw => !self.raw.trim().is_empty(),
+            BodyMode::UrlEncoded => self.urlencoded.iter().any(|k| k.enabled && !k.key.trim().is_empty()),
+            BodyMode::FormData => self.form_data.iter().any(|f| f.enabled && !f.key.trim().is_empty()),
+            BodyMode::Binary => !self.binary_path.trim().is_empty(),
+            BodyMode::GraphQl => !self.graphql_query.trim().is_empty(),
+        }
+    }
+
     /// The raw text as it is sent: a JSON body loses its comments.
     pub fn raw_to_send(&self) -> std::borrow::Cow<'_, str> {
         if self.raw_lang == RawLang::Json {
@@ -626,6 +638,10 @@ pub struct Request {
     /// Responses saved as examples.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub examples: Vec<Example>,
+    /// Automatic headers the user turned off, by name (see
+    /// [`crate::auto_headers`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub auto_headers_off: Vec<String>,
 }
 
 /// Response saved as an example of a request.
@@ -771,11 +787,25 @@ impl Default for Request {
             grpc: GrpcConfig::default(),
             scripts: Scripts::default(),
             examples: Vec::new(),
+            auto_headers_off: Vec::new(),
         }
     }
 }
 
 impl Request {
+    /// The automatic header `name` is sent (the user did not turn it off).
+    pub fn auto_header_on(&self, name: &str) -> bool {
+        !self.auto_headers_off.iter().any(|h| h.eq_ignore_ascii_case(name))
+    }
+
+    /// Turns an automatic header on or off.
+    pub fn set_auto_header(&mut self, name: &str, on: bool) {
+        self.auto_headers_off.retain(|h| !h.eq_ignore_ascii_case(name));
+        if !on {
+            self.auto_headers_off.push(name.to_string());
+        }
+    }
+
     pub fn new(method: Method, url: impl Into<String>) -> Self {
         let mut r = Request {
             method,

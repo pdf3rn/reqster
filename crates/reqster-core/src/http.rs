@@ -642,8 +642,9 @@ fn prepare(req: &Request, auth: Option<&Auth>, scope: &VarScope) -> Result<Prepa
         Auth::Digest { .. } | Auth::AwsSigV4 { .. } => {}
     }
 
+    let auto_ct = req.auto_header_on("Content-Type");
     let set_ct = |headers: &mut HeaderMap, ct: &str| {
-        if !headers.contains_key(CONTENT_TYPE) {
+        if auto_ct && !headers.contains_key(CONTENT_TYPE) {
             headers.insert(CONTENT_TYPE, HeaderValue::from_str(ct).expect("valid content-type"));
         }
     };
@@ -875,5 +876,24 @@ mod tests {
         let r = client.send(&req, Some(&auth), &scope).await.unwrap();
         assert!(r.body_text().starts_with("AWS4-HMAC-SHA256 Credential=AK/"), "{}", r.body_text());
         assert!(r.body_text().contains("/us-east-2/execute-api/aws4_request, SignedHeaders=host;x-amz-date"));
+    }
+
+    #[tokio::test]
+    async fn content_type_follows_body_and_can_be_turned_off() {
+        let base = test_server().await;
+        let client = HttpClient::new(&Settings::default()).unwrap();
+        let scope = VarScope::new();
+        let ct = |r: &ResponseData| r.sent.headers.iter().find(|(k, _)| k == "content-type").map(|(_, v)| v.clone());
+
+        let mut req = Request { url: format!("{base}/api"), ..Default::default() };
+        req.body.mode = crate::model::BodyMode::Raw;
+        req.body.raw_lang = crate::model::RawLang::Xml;
+        req.body.raw = "<a/>".into();
+        let r = client.send(&req, None, &scope).await.unwrap();
+        assert_eq!(ct(&r).as_deref(), Some("application/xml"));
+
+        req.set_auto_header("Content-Type", false);
+        let r = client.send(&req, None, &scope).await.unwrap();
+        assert_eq!(ct(&r), None);
     }
 }

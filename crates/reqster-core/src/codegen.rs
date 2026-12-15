@@ -196,11 +196,12 @@ fn flatten(req: &Request, auth: &Auth, scope: &VarScope) -> Flat {
         }
         _ => {}
     }
+    let auto_ct = req.auto_header_on("Content-Type");
     let b = &req.body;
     let body = match b.mode {
         BodyMode::None => Payload::None,
         BodyMode::Raw => {
-            if !has(&headers, "content-type") {
+            if auto_ct && !has(&headers, "content-type") {
                 headers.push(("Content-Type".into(), b.raw_lang.content_type().into()));
             }
             Payload::Text(scope.resolve(&b.raw_to_send()))
@@ -208,7 +209,7 @@ fn flatten(req: &Request, auth: &Auth, scope: &VarScope) -> Flat {
         BodyMode::GraphQl => {
             let vars: serde_json::Value =
                 serde_json::from_str(&scope.resolve(&b.graphql_variables)).unwrap_or(serde_json::json!({}));
-            if !has(&headers, "content-type") {
+            if auto_ct && !has(&headers, "content-type") {
                 headers.push(("Content-Type".into(), "application/json".into()));
             }
             Payload::Text(serde_json::json!({"query": scope.resolve(&b.graphql_query), "variables": vars}).to_string())

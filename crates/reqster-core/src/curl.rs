@@ -52,7 +52,8 @@ pub fn to_curl(req: &Request, auth: &Auth, scope: &VarScope) -> String {
         }
         _ => {}
     }
-    let has_ct = req.headers.iter().any(|h| h.enabled && h.key.eq_ignore_ascii_case("content-type"));
+    let has_ct = !req.auto_header_on("Content-Type")
+        || req.headers.iter().any(|h| h.enabled && h.key.eq_ignore_ascii_case("content-type"));
     let b = &req.body;
     match b.mode {
         BodyMode::None => {}

@@ -200,6 +200,8 @@ pub struct Reqster {
     pub dark: bool,
 
     pub req_section: usize,
+    /// The automatic headers list under the headers is open.
+    pub auto_headers_open: bool,
     pub resp_section: usize,
     pub side_section: usize,
     pub collapsed: HashSet<Uuid>,
@@ -630,6 +632,7 @@ impl Reqster {
             active: 0,
             dark: true,
             req_section: 0,
+            auto_headers_open: true,
             resp_section: 0,
             side_section: 0,
             collapsed: HashSet::new(),

@@ -3317,3 +3317,24 @@ Normal
 
 Large
 Grande
+
+<calculated when sent>
+<se calcula al enviar>
+
+Automatic headers
+Encabezados automáticos
+
+Turn off to not send it
+Desactivalo para no enviarlo
+
+Turn on to send it
+Activalo para enviarlo
+
+Always sent. Add a header with the same name to replace it.
+Se envía siempre. Agregá un encabezado con el mismo nombre para reemplazarlo.
+
+Replaced by your header
+Lo reemplaza tu encabezado
+
+Not sent
+No se envía
