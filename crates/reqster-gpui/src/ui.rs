@@ -176,6 +176,14 @@ pub(crate) fn act(
     }
 }
 
+/// Menu entry whose name takes the color of its method or request kind.
+fn colored_item(label: &str, color: Hsla) -> PopupMenuItem {
+    let text = SharedString::from(label.to_string());
+    let shown = text.clone();
+    PopupMenuItem::element(move |_, _| div().font_weight(FontWeight::MEDIUM).text_color(color).child(shown.clone()))
+        .accessibility_label(text)
+}
+
 pub fn method_color(m: Method) -> Hsla {
     match m {
         Method::Get => palette::green(),
@@ -1232,34 +1240,34 @@ impl Reqster {
                 .dropdown_menu(move |mut menu, _, _| {
                     for m in Method::ALL {
                         menu = menu.item(
-                            PopupMenuItem::new(m.as_str())
+                            colored_item(m.as_str(), method_color(m))
                                 .checked(kind == RequestKind::Http && m == method)
                                 .on_click(act(&v, move |this, w, cx| this.set_method(m, w, cx))),
                         );
                     }
                     menu.separator()
                         .item(
-                            PopupMenuItem::new("WebSocket")
+                            colored_item("WebSocket", palette::cyan())
                                 .checked(kind == RequestKind::WebSocket)
                                 .on_click(act(&v, |this, w, cx| this.set_kind(RequestKind::WebSocket, w, cx))),
                         )
                         .item(
-                            PopupMenuItem::new(t!("Server-sent events (SSE)"))
+                            colored_item(t!("Server-sent events (SSE)"), palette::teal())
                                 .checked(kind == RequestKind::Sse)
                                 .on_click(act(&v, |this, w, cx| this.set_kind(RequestKind::Sse, w, cx))),
                         )
                         .item(
-                            PopupMenuItem::new("gRPC")
+                            colored_item("gRPC", palette::violet())
                                 .checked(kind == RequestKind::Grpc)
                                 .on_click(act(&v, |this, w, cx| this.set_kind(RequestKind::Grpc, w, cx))),
                         )
                         .item(
-                            PopupMenuItem::new("Socket.IO")
+                            colored_item("Socket.IO", palette::pink())
                                 .checked(kind == RequestKind::SocketIo)
                                 .on_click(act(&v, |this, w, cx| this.set_kind(RequestKind::SocketIo, w, cx))),
                         )
                         .item(
-                            PopupMenuItem::new("MQTT")
+                            colored_item("MQTT", palette::purple())
                                 .checked(kind == RequestKind::Mqtt)
                                 .on_click(act(&v, |this, w, cx| this.set_kind(RequestKind::Mqtt, w, cx))),
                         )
