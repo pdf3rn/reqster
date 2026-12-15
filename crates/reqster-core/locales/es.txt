@@ -3470,3 +3470,9 @@ Ejemplos ({n})
 
 Rename or delete…
 Renombrar o borrar…
+
+Back to {name}
+Volver a {name}
+
+Ends up as
+Queda como

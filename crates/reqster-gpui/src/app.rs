@@ -296,6 +296,9 @@ pub struct Reqster {
     pub url_pop: Option<crate::url_marks::UrlPop>,
     /// Where the hovered variable's card reads and saves its value.
     pub url_pop_place: Option<reqster_core::vars::VarPlace>,
+    /// Variable inside the hovered one that the card is showing instead,
+    /// when its value is made of other variables.
+    pub url_pop_edit: Option<String>,
     /// Where the missing-values dialog saves the variables.
     pub fill_place: Option<reqster_core::vars::VarPlace>,
     pub url_pop_input: Entity<InputState>,
@@ -448,6 +451,10 @@ impl Reqster {
         let vault_kv = cx.new(|cx| KvEditor::new("vaultkv", t!("Name"), t!("Value"), window, cx).for_vault(window, cx));
 
         let url_pop_input = input(window, cx, t!("Enter a value"));
+        for e in [&params, &path_vars, &headers, &form, &dlg_kv] {
+            let vars = var_list.clone();
+            e.update(cx, |k, _| k.set_vars(vars));
+        }
         let mut subs = Vec::new();
         subs.push(cx.subscribe_in(&url_pop_input, window, |this, _, ev: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
@@ -713,6 +720,7 @@ impl Reqster {
             fill_subs: Vec::new(),
             url_pop: None,
             url_pop_place: None,
+            url_pop_edit: None,
             fill_place: None,
             url_pop_input,
             runner: None,

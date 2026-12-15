@@ -40,7 +40,7 @@ fn kind_for(origin: VarOrigin) -> CompletionItemKind {
 
 /// Length of the `}}` (or the single `}` an editor closed on its own) right
 /// after the cursor, so picking a name doesn't leave extra braces.
-fn closing_len(text: &str, cursor: usize) -> usize {
+pub(crate) fn closing_len(text: &str, cursor: usize) -> usize {
     let after = text.get(cursor..).unwrap_or("");
     if after.starts_with("}}") {
         2

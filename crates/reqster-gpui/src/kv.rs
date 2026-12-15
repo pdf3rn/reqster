@@ -26,7 +26,10 @@ struct HintMatch {
     row: usize,
     /// The value cell (true) or the name cell (false).
     value: bool,
-    items: Vec<&'static str>,
+    items: Vec<String>,
+    /// For a `{{` being typed in a value: the text to replace with the
+    /// picked variable.
+    var_at: Option<std::ops::Range<usize>>,
 }
 
 pub enum KvEvent {
@@ -62,6 +65,8 @@ pub struct KvEditor {
     hint_sel: usize,
     /// Cell whose list was closed with Escape, until it is edited again.
     hint_closed: Option<(usize, bool)>,
+    /// Variables offered after `{{` in a value cell.
+    vars: Option<crate::var_complete::SharedVars>,
     /// Bulk edit text, while it is open.
     bulk: Option<Entity<TextareaState>>,
     /// What was there when bulk edit opened, so a variable keeps being
@@ -93,6 +98,7 @@ impl KvEditor {
             files: false,
             hint_sel: 0,
             hint_closed: None,
+            vars: None,
             bulk: None,
             bulk_base: Vec::new(),
             _subs: Vec::new(),
@@ -314,8 +320,17 @@ impl KvEditor {
         cx.notify();
     }
 
+    /// Offers the variables after `{{` in the value cells.
+    pub fn set_vars(&mut self, vars: crate::var_complete::SharedVars) {
+        self.vars = Some(vars);
+    }
+
+    fn suggests(&self) -> bool {
+        self.hints || self.vars.is_some()
+    }
+
     fn hint_match(&self, window: &Window, cx: &App) -> Option<HintMatch> {
-        if !self.hints || self.bulk.is_some() {
+        if !self.suggests() || self.bulk.is_some() {
             return None;
         }
         let (row, value) = self.rows.iter().enumerate().find_map(|(ix, r)| {
@@ -331,6 +346,26 @@ impl KvEditor {
             return None;
         }
         let r = &self.rows[row];
+        if value {
+            if let Some(vars) = &self.vars {
+                let st = r.value.read(cx);
+                let text = st.value().to_string();
+                let cursor = st.cursor();
+                if let Some((start, partial)) = reqster_core::vars::open_var_at(&text, cursor) {
+                    let all = vars.borrow();
+                    let items: Vec<String> = reqster_core::vars::filter_suggestions(&all, partial)
+                        .into_iter()
+                        .take(HINTS_MAX)
+                        .map(|v| v.name.clone())
+                        .collect();
+                    let end = cursor + crate::var_complete::closing_len(&text, cursor);
+                    return (!items.is_empty()).then_some(HintMatch { row, value, items, var_at: Some(start..end) });
+                }
+            }
+        }
+        if !self.hints {
+            return None;
+        }
         let items = if value {
             header_hints::values(&r.key.read(cx).value(), &r.value.read(cx).value(), HINTS_MAX)
         } else {
@@ -343,7 +378,8 @@ impl KvEditor {
                 .collect();
             header_hints::names(&r.key.read(cx).value(), &used, HINTS_MAX)
         };
-        (!items.is_empty()).then_some(HintMatch { row, value, items })
+        let items: Vec<String> = items.into_iter().map(str::to_string).collect();
+        (!items.is_empty()).then_some(HintMatch { row, value, items, var_at: None })
     }
 
     /// Puts the suggestion in its cell. After a name, the cursor moves to
@@ -352,8 +388,19 @@ impl KvEditor {
         let Some(m) = self.hint_match(window, cx) else {
             return;
         };
-        let text = m.items[ix.min(m.items.len() - 1)].to_string();
+        let picked = m.items[ix.min(m.items.len() - 1)].clone();
         let row = &self.rows[m.row];
+        if let Some(range) = m.var_at {
+            let cell = row.value.clone();
+            cell.update(cx, |st, cx| {
+                st.set_selected_range(range, cx);
+                st.replace(format!("{{{{{picked}}}}}"), window, cx);
+            });
+            self.hint_sel = 0;
+            cx.notify();
+            return;
+        }
+        let text = picked;
         let (cell, value_cell) = (if m.value { row.value.clone() } else { row.key.clone() }, row.value.clone());
         cell.update(cx, |st, cx| {
             let len = st.value().len();
@@ -443,7 +490,13 @@ impl KvEditor {
             .shadow_lg();
         for (i, item) in m.items.iter().enumerate() {
             let on = i == sel;
-            let label = if item.ends_with(' ') { format!("{}\u{2026}", item.trim_end()) } else { item.to_string() };
+            let label = if m.var_at.is_some() {
+                format!("{{{{{item}}}}}")
+            } else if item.ends_with(' ') {
+                format!("{}\u{2026}", item.trim_end())
+            } else {
+                item.to_string()
+            };
             list = list.child(
                 div()
                     .id(("hint", i))
@@ -596,11 +649,11 @@ impl Render for KvEditor {
                         })
                         .child({
                             let cell = div().flex_1().child(Input::new(&row.key).small().disabled(fixed));
-                            if self.hints { Self::hint_keys(cell, cx) } else { cell }
+                            if self.suggests() { Self::hint_keys(cell, cx) } else { cell }
                         })
                         .child({
                             let cell = div().flex_1().child(Input::new(&row.value).small().when(secret, |i| i.mask_toggle()));
-                            if self.hints { Self::hint_keys(cell, cx) } else { cell }
+                            if self.suggests() { Self::hint_keys(cell, cx) } else { cell }
                         })
                         .when(self.files, |d| {
                             d.child(

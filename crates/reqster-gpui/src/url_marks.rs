@@ -38,6 +38,16 @@ impl MissingVar {
     }
 }
 
+/// Variables without a value inside the value of `name`, at any depth:
+/// `{{base_url}}` set to `{{api_host}}/v1` with no `api_host` gives `api_host`.
+fn nested_missing(scope: &reqster_core::vars::VarScope, name: &str) -> Vec<String> {
+    scope
+        .unresolved(&format!("{{{{{name}}}}}"))
+        .into_iter()
+        .filter(|n| n != name && !n.starts_with('$'))
+        .collect()
+}
+
 impl Reqster {
     fn path_var_has_value(&self, name: &str) -> bool {
         self.tab().req.path_vars.iter().any(|v| v.enabled && v.key == name && !v.value.trim().is_empty())
@@ -89,11 +99,19 @@ impl Reqster {
             };
             if !has {
                 push(MissingVar { kind: tok.kind, name: tok.name });
+            } else if tok.kind == UrlTokenKind::Variable {
+                for inner in nested_missing(&scope, &tok.name) {
+                    push(MissingVar { kind: UrlTokenKind::Variable, name: inner });
+                }
             }
         }
         for name in self.tab().req.variable_names() {
             if !scope.has_value(&name) {
                 push(MissingVar { kind: UrlTokenKind::Variable, name });
+            } else {
+                for inner in nested_missing(&scope, &name) {
+                    push(MissingVar { kind: UrlTokenKind::Variable, name: inner });
+                }
             }
         }
         out
@@ -109,9 +127,15 @@ impl Reqster {
         let auth = self.effective_auth_for(req, coll);
         for (_, text) in auth.text_fields() {
             for name in reqster_core::vars::names_in(text) {
-                let m = MissingVar { kind: UrlTokenKind::Variable, name };
-                if !m.name.starts_with('$') && !scope.has_value(&m.name) && !out.contains(&m) {
-                    out.push(m);
+                let mut names = vec![name.clone()];
+                if scope.has_value(&name) {
+                    names = nested_missing(&scope, &name);
+                }
+                for name in names {
+                    let m = MissingVar { kind: UrlTokenKind::Variable, name };
+                    if !m.name.starts_with('$') && !scope.has_value(&m.name) && !out.contains(&m) {
+                        out.push(m);
+                    }
                 }
             }
         }
@@ -483,11 +507,33 @@ impl Reqster {
         }
     }
 
+    /// Name of the variable the card reads and saves: the hovered one, or
+    /// one inside its value that was picked in the card.
+    fn url_pop_name(&self) -> Option<String> {
+        let pop = self.url_pop.as_ref()?;
+        Some(self.url_pop_edit.clone().unwrap_or_else(|| pop.name.clone()))
+    }
+
     fn open_url_pop(&mut self, pop: UrlPop, window: &mut Window, cx: &mut Context<Self>) {
+        self.url_pop_edit = None;
+        self.url_pop = Some(pop);
+        self.load_url_pop(window, cx);
+    }
+
+    /// Shows in the card a variable used inside the hovered one, or the
+    /// hovered one again with `None`.
+    fn follow_url_pop(&mut self, inner: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.url_pop_edit = inner;
+        self.load_url_pop(window, cx);
+    }
+
+    fn load_url_pop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pop) = self.url_pop.clone() else { return };
+        let name = self.url_pop_name().unwrap_or_default();
         let places = self.var_places();
-        self.url_pop_place = Some(vars::used_place(&self.ws, &places, &pop.name).unwrap_or_else(|| self.default_place()));
+        self.url_pop_place = Some(vars::used_place(&self.ws, &places, &name).unwrap_or_else(|| self.default_place()));
         let (value, secret) = match pop.kind {
-            UrlTokenKind::Variable => match self.var_source(&pop.name) {
+            UrlTokenKind::Variable => match self.var_source(&name) {
                 VarSource::Defined { value, secret, .. } => (value, secret),
                 _ => (String::new(), false),
             },
@@ -500,15 +546,14 @@ impl Reqster {
             s.set_masked(secret, window, cx);
             s.set_value(value, window, cx);
         });
-        self.url_pop = Some(pop);
         cx.notify();
     }
 
     /// Shows in the card the value `place` has for the variable, so it can
     /// be read or changed there.
     fn pick_url_pop_place(&mut self, place: VarPlace, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(pop) = self.url_pop.clone() else { return };
-        let (value, secret) = place.entry(&self.ws, &pop.name).map(|k| (k.value.clone(), k.secret)).unwrap_or_default();
+        let Some(name) = self.url_pop_name() else { return };
+        let (value, secret) = place.entry(&self.ws, &name).map(|k| (k.value.clone(), k.secret)).unwrap_or_default();
         self.url_pop_place = Some(place);
         self.url_pop_input.update(cx, |s, cx| {
             s.set_masked(secret, window, cx);
@@ -533,11 +578,12 @@ impl Reqster {
         let value = self.url_pop_input.read(cx).value().to_string();
         match pop.kind {
             UrlTokenKind::Variable => {
-                if matches!(self.var_source(&pop.name), VarSource::Dynamic(_)) {
+                let name = self.url_pop_name().unwrap_or_else(|| pop.name.clone());
+                if matches!(self.var_source(&name), VarSource::Dynamic(_)) {
                     return;
                 }
                 let place = self.url_pop_place.unwrap_or_else(|| self.default_place());
-                if let Some(e) = self.save_var_value(&pop.name, &value, place) {
+                if let Some(e) = self.save_var_value(&name, &value, place) {
                     window.push_notification(e, cx);
                 }
                 self.persist();
@@ -556,6 +602,70 @@ impl Reqster {
         self.close_url_pop(window, cx);
     }
 
+    /// When the variable's value is made of other variables: the value it
+    /// ends up with, and each variable inside it, to open and fill here.
+    fn url_pop_chain(&self, name: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let VarSource::Defined { value, secret, .. } = self.var_source(name) else { return None };
+        let mut inner: Vec<String> = Vec::new();
+        for tok in url_tokens(&value) {
+            if tok.kind == UrlTokenKind::Variable && !inner.contains(&tok.name) {
+                inner.push(tok.name);
+            }
+        }
+        if inner.is_empty() {
+            return None;
+        }
+        let theme = cx.theme();
+        let (muted, fg, hover, mono) = (theme.muted_foreground, theme.foreground, theme.list_hover, theme.mono_font_family.clone());
+        let resolved = self.scope(self.tab().coll).resolve(&value);
+        let final_text = if secret { "\u{2022}".repeat(8) } else { resolved.clone() };
+        let complete = !resolved.contains("{{");
+        let mut col = v_flex()
+            .gap(px(1.))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .pb_1()
+                    .child(div().flex_none().text_meta().text_color(muted).child(t!("Ends up as")))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_meta()
+                            .font_family(mono.clone())
+                            .text_color(if complete { fg } else { palette::red() })
+                            .child(final_text),
+                    ),
+            );
+        for (ix, n) in inner.into_iter().enumerate() {
+            let (shown, color, has) = match self.var_source(&n) {
+                VarSource::Defined { value, secret, .. } if !value.is_empty() => {
+                    (if secret { "\u{2022}".repeat(8) } else { value }, palette::amber(), true)
+                }
+                VarSource::Defined { .. } => (t!("empty").to_string(), palette::red(), false),
+                VarSource::Dynamic(_) => (t!("Dynamic variable").to_string(), palette::amber(), true),
+                VarSource::Missing => (t!("Not defined").to_string(), palette::red(), false),
+            };
+            let target = n.clone();
+            col = col.child(
+                h_flex()
+                    .id(("pop-inner", ix))
+                    .h(px(24.))
+                    .px_2()
+                    .gap_2()
+                    .rounded(px(5.))
+                    .cursor_pointer()
+                    .hover(move |d| d.bg(hover))
+                    .child(div().flex_none().max_w(px(170.)).truncate().text_meta().font_family(mono.clone()).text_color(color).child(format!("{{{{{n}}}}}")))
+                    .child(div().flex_1())
+                    .child(div().min_w_0().max_w(px(150.)).truncate().text_meta().text_color(if has { fg } else { muted }).child(shown))
+                    .child(gpui_kit::component::Icon::new(gpui_kit::assets::IconName::ChevronRight).xsmall().text_color(muted))
+                    .on_click(cx.listener(move |this, _, w, cx| this.follow_url_pop(Some(target.clone()), w, cx))),
+            );
+        }
+        Some(col.into_any_element())
+    }
+
     /// The card under the hovered variable, if any.
     pub fn render_url_pop(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let pop = self.url_pop.as_ref()?;
@@ -564,29 +674,33 @@ impl Reqster {
             return None;
         }
         let bounds = self.url.read(cx).range_to_bounds(&pop.range)?;
+        let chain_name = self.url_pop_name().unwrap_or_else(|| pop.name.clone());
+        let chain_el = if pop.kind == UrlTokenKind::Variable { self.url_pop_chain(&chain_name, cx) } else { None };
         let theme = cx.theme();
         let (muted, mono, border) = (theme.muted_foreground, theme.mono_font_family.clone(), theme.border);
+        let name = self.url_pop_name().unwrap_or_else(|| pop.name.clone());
+        let following = name != pop.name;
         let (title, origin, note, editable, color) = match pop.kind {
-            UrlTokenKind::Variable => match self.var_source(&pop.name) {
+            UrlTokenKind::Variable => match self.var_source(&name) {
                 VarSource::Defined { value, origin, .. } => {
                     let c = if value.is_empty() { palette::red() } else { palette::amber() };
-                    (format!("{{{{{}}}}}", pop.name), origin, String::new(), true, c)
+                    (format!("{{{{{}}}}}", name), origin, String::new(), true, c)
                 }
                 VarSource::Dynamic(desc) => (
-                    format!("{{{{{}}}}}", pop.name),
+                    format!("{{{{{}}}}}", name),
                     t!("Dynamic variable").to_string(),
                     t!("{what}. It changes on each send.", what = desc),
                     false,
                     palette::amber(),
                 ),
-                VarSource::Missing if pop.name.starts_with(reqster_core::vault::PREFIX) => (
-                    format!("{{{{{}}}}}", pop.name),
+                VarSource::Missing if name.starts_with(reqster_core::vault::PREFIX) => (
+                    format!("{{{{{}}}}}", name),
                     t!("Not in the vault").to_string(),
                     t!("Enter saves it in the vault, only on this computer.").to_string(),
                     true,
                     palette::red(),
                 ),
-                VarSource::Missing => (format!("{{{{{}}}}}", pop.name), t!("Not defined").to_string(), String::new(), true, palette::red()),
+                VarSource::Missing => (format!("{{{{{}}}}}", name), t!("Not defined").to_string(), String::new(), true, palette::red()),
             },
             UrlTokenKind::PathVariable => {
                 let has = self.path_var_has_value(&pop.name);
@@ -601,16 +715,16 @@ impl Reqster {
         };
         // Plain variables: every place it can live in, with its value there.
         let is_plain = pop.kind == UrlTokenKind::Variable
-            && !pop.name.starts_with(reqster_core::vault::PREFIX)
-            && !matches!(self.var_source(&pop.name), VarSource::Dynamic(_));
+            && !name.starts_with(reqster_core::vault::PREFIX)
+            && !matches!(self.var_source(&name), VarSource::Dynamic(_));
         let places_el = is_plain.then(|| {
             let all = self.var_places();
-            let used = vars::used_place(&self.ws, &all, &pop.name).filter(|p| p.entry(&self.ws, &pop.name).is_some_and(|k| !k.value.is_empty()));
+            let used = vars::used_place(&self.ws, &all, &name).filter(|p| p.entry(&self.ws, &name).is_some_and(|k| !k.value.is_empty()));
             let picked = self.url_pop_place;
             let (hover, active, fg) = (theme.list_hover, theme.list_active, theme.foreground);
             let mut col = v_flex().gap(px(1.)).child(div().text_meta().text_color(muted).pb_1().child(t!("Read and save in")));
             for (ix, p) in all.into_iter().enumerate() {
-                let entry = p.entry(&self.ws, &pop.name);
+                let entry = p.entry(&self.ws, &name);
                 let shown = match entry {
                     Some(k) if k.secret && !k.value.is_empty() => "\u{2022}".repeat(8),
                     Some(k) if k.value.is_empty() => t!("empty").to_string(),
@@ -648,6 +762,19 @@ impl Reqster {
             }
             col
         });
+        let back_el = following.then(|| {
+            let back = format!("{{{{{}}}}}", pop.name);
+            h_flex()
+                .id("url-pop-back")
+                .gap_1()
+                .text_meta()
+                .text_color(muted)
+                .cursor_pointer()
+                .hover(|d| d.text_color(cx.theme().foreground))
+                .child(gpui_kit::component::Icon::new(gpui_kit::assets::IconName::ArrowLeft).xsmall())
+                .child(t!("Back to {name}", name = back))
+                .on_click(cx.listener(|this, _, w, cx| this.follow_url_pop(None, w, cx)))
+        });
         let card = v_flex()
             .id("url-pop")
             .occlude()
@@ -666,10 +793,11 @@ impl Reqster {
             }))
             .on_mouse_down_out(cx.listener(|this, _, w, cx| this.close_url_pop(w, cx)))
             .on_action(cx.listener(|this, _: &gpui_kit::component::input::Escape, w, cx| this.close_url_pop(w, cx)))
+            .when_some(back_el, |d, el| d.child(el))
             .child(
                 h_flex()
                     .gap_2()
-                    .child(div().text_body().font_family(mono).text_color(color).truncate().child(title))
+                    .child(div().text_body().font_family(mono.clone()).text_color(color).truncate().child(title))
                     .child(div().flex_1())
                     .child(div().flex_none().text_meta().text_color(muted).child(origin)),
             )
@@ -687,6 +815,7 @@ impl Reqster {
                         ),
                 )
             })
+            .when_some(chain_el, |d, el| d.child(el))
             .when_some(places_el, |d, el| d.child(el))
             .when(!note.is_empty(), |d| d.child(div().text_meta().text_color(muted).child(note)));
         let _ = window;
