@@ -1402,17 +1402,11 @@ Guardar…
 Close without saving
 Cerrar sin guardar
 
-1 tab has unsaved changes
-1 pestaña tiene cambios sin guardar
+1 tab with unsaved changes stayed open.
+Quedó abierta 1 pestaña con cambios sin guardar.
 
-{n} tabs have unsaved changes
-{n} pestañas tienen cambios sin guardar
-
-If you close them now, those changes are lost. With Ctrl+Shift+T you can reopen them while the app stays open.
-Si las cerrás ahora, se pierden esos cambios. Con Ctrl+Shift+T podés volver a abrirlas mientras la app siga abierta.
-
-Close anyway
-Cerrar igual
+{n} tabs with unsaved changes stayed open.
+Quedaron abiertas {n} pestañas con cambios sin guardar.
 
 The collection is empty.
 La colección está vacía.

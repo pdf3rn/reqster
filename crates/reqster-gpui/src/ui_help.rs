@@ -162,25 +162,34 @@ impl Reqster {
     }
 
     /// Closes several tabs; if any has changes, asks once.
+    /// Closes several tabs at once (Close others, to the right, all). Tabs
+    /// with unsaved changes stay open and a notice says how many, so the
+    /// clean ones close without a question.
     pub fn ask_close_tabs(&mut self, close: impl Fn(usize) -> bool, window: &mut Window, cx: &mut Cx) {
-        let uids: Vec<Uuid> = self.tabs.iter().enumerate().filter(|(i, _)| close(*i)).map(|(_, t)| t.uid).collect();
-        if uids.is_empty() {
-            return;
+        let mut uids = Vec::new();
+        let mut kept = 0;
+        for (i, t) in self.tabs.iter().enumerate() {
+            if !close(i) {
+                continue;
+            }
+            if Reqster::tab_needs_save(t) {
+                kept += 1;
+            } else {
+                uids.push(t.uid);
+            }
         }
-        let dirty = self.tabs.iter().filter(|t| uids.contains(&t.uid) && Reqster::tab_needs_save(t)).count();
-        if dirty == 0 {
+        if !uids.is_empty() {
             self.close_tabs(&uids, window, cx);
-            return;
         }
-        confirm_danger(
-            cx.entity().downgrade(),
-            window,
-            cx,
-            if dirty == 1 { t!("1 tab has unsaved changes").to_string() } else { t!("{n} tabs have unsaved changes", n = dirty) },
-            t!("If you close them now, those changes are lost. With Ctrl+Shift+T you can reopen them while the app stays open.").into(),
-            t!("Close anyway"),
-            move |this, w, cx| this.close_tabs(&uids, w, cx),
-        );
+        if kept > 0 {
+            let msg = if kept == 1 {
+                t!("1 tab with unsaved changes stayed open.").to_string()
+            } else {
+                t!("{n} tabs with unsaved changes stayed open.", n = kept)
+            };
+            window.push_notification(msg, cx);
+        }
+        cx.notify();
     }
 
     // ---------- delete with confirmation ----------
