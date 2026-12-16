@@ -150,7 +150,6 @@ impl Reqster {
                             crate::ui::btn("close-discard")
                                 .label(t!("Close without saving"))
                                 .danger()
-                                .ghost()
                                 .on_click(move |_, w, cx| {
                                     let _ = v1.update(cx, |this, cx| {
                                         if let Some(ix) = this.tabs.iter().position(|t| t.uid == uid) {

@@ -483,7 +483,7 @@ impl Reqster {
                             btn("set-clear-hist")
                                 .label(t!("Clear history"))
                                 .small()
-                                .ghost()
+                                .custom(crate::ui::danger_ghost(cx))
                                 .on_click(cx.listener(|this, _, _, cx| this.clear_history(cx))),
                         )
                         .child(num_box(&self.set_in.history)),

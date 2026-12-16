@@ -221,7 +221,7 @@ impl Reqster {
                         crate::ui::btn(SharedString::from(format!("ex-del-{id}")))
                             .icon(Lucide::Trash)
                             .xsmall()
-                            .ghost()
+                            .custom(crate::ui::danger_ghost(cx))
                             .tooltip(t!("Delete"))
                             .on_click(cx.listener(move |this, _, w, cx| {
                                 cx.stop_propagation();

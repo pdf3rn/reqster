@@ -106,7 +106,7 @@ impl Reqster {
                             crate::ui::btn("cookies-clear")
                                 .label(t!("Delete all"))
                                 .icon(Lucide::Trash)
-                                .ghost()
+                                .custom(crate::ui::danger_ghost(cx))
                                 .disabled(!has_any)
                                 .on_click(act(&v, |_this, w, cx| {
                                     let v = cx.entity().downgrade();
@@ -331,7 +331,7 @@ impl Reqster {
                         crate::ui::btn(SharedString::from(format!("ck-site-del-{site}")))
                             .label(t!("Delete site"))
                             .xsmall()
-                            .ghost()
+                            .custom(crate::ui::danger_ghost(cx))
                             .on_click(act(&view, move |this, _, cx| {
                                 reqster_core::cookies::global().remove_site(&site_id);
                                 let _ = this;
@@ -382,7 +382,7 @@ impl Reqster {
                             crate::ui::btn(SharedString::from(format!("ck-del-{key}")))
                                 .icon(Lucide::Trash)
                                 .xsmall()
-                                .ghost()
+                                .custom(crate::ui::danger_ghost(cx))
                                 .tooltip(t!("Delete"))
                                 .on_click(act(&view, move |_this, _, cx| {
                                     reqster_core::cookies::global().remove(&cd);

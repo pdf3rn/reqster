@@ -550,7 +550,7 @@ impl Reqster {
                 crate::ui::btn(SharedString::from(format!("{group}-undo")))
                     .icon(Lucide::Undo2)
                     .xsmall()
-                    .ghost()
+                    .custom(crate::ui::danger_ghost(cx))
                     .tooltip(t!("Discard this change"))
                     .on_click(cx.listener(move |this, _, w, cx| this.ask_discard(c.clone(), w, cx))),
             )

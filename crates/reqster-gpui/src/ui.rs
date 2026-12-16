@@ -119,6 +119,19 @@ pub(crate) fn btn(id: impl Into<ElementId>) -> Button {
     Button::new(id).cursor_pointer()
 }
 
+/// Flat button with red text, for actions that delete or throw away
+/// something sitting among ordinary ghost buttons.
+pub(crate) fn danger_ghost(cx: &App) -> gpui_kit::component::button::ButtonCustomVariant {
+    let red = cx.theme().danger;
+    gpui_kit::component::button::ButtonCustomVariant::new(cx)
+        .color(cx.theme().transparent)
+        .foreground(red)
+        .hover_foreground(red)
+        .hover(red.opacity(0.12))
+        .active(red.opacity(0.2))
+        .shadow(false)
+}
+
 /// Tab with an icon to the left of the text.
 pub(crate) fn itab(icon: Lucide, label: impl Into<SharedString>) -> Tab {
     Tab::new()
@@ -961,7 +974,7 @@ impl Reqster {
                     .icon(Lucide::Trash)
                     .label(t!("Clear history"))
                     .xsmall()
-                    .ghost()
+                    .custom(danger_ghost(cx))
                     .on_click(cx.listener(|this, _, _, cx| this.clear_history(cx))),
             ),
         );

@@ -216,7 +216,7 @@ impl Reqster {
                         crate::ui::btn(SharedString::from(format!("cert-del-{ix}")))
                             .icon(Lucide::Trash)
                             .xsmall()
-                            .ghost()
+                            .custom(crate::ui::danger_ghost(cx))
                             .tooltip(t!("Remove"))
                             .on_click(act(&view, move |this, w, cx| this.remove_cert(ix, w, cx))),
                     ),
