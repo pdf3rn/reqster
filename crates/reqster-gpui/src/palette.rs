@@ -137,7 +137,7 @@ pub fn set_mode(dark: bool, window: Option<&mut Window>, cx: &mut App) {
             c.overlay = gpui_kit::hsla(0., 0., 0., 0.55);
         } else {
             c.background = h(0xffffff);
-            c.foreground = h(0x17181c);
+            c.foreground = h(0x2e3440);
             c.border = h(0xedeef1);
             c.input = h(0xe3e4e8);
             c.sidebar = h(0xf3f4f6);
@@ -153,7 +153,7 @@ pub fn set_mode(dark: bool, window: Option<&mut Window>, cx: &mut App) {
             c.list_active_border = h(0xe2e4ea);
             c.popover = h(0xffffff);
             c.muted = h(0xf1f2f5);
-            c.muted_foreground = h(0x5e616b);
+            c.muted_foreground = h(0x646b7b);
             c.secondary = h(0xeef0f3);
             c.secondary_hover = h(0xe4e6ea);
             c.secondary_active = h(0xd9dbe1);
