@@ -2312,7 +2312,7 @@ const TEST_SNIPPETS: &[(&str, &str)] = &[
 ];
 
 /// Copies text and says what was copied.
-fn copy_text(text: String, note: SharedString, window: &mut Window, cx: &mut App) {
+pub(crate) fn copy_text(text: String, note: SharedString, window: &mut Window, cx: &mut App) {
     cx.write_to_clipboard(ClipboardItem::new_string(text));
     window.push_notification(note, cx);
 }

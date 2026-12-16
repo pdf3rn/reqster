@@ -11,6 +11,7 @@
 //! commit on top of the last synced state (the "base") and then replayed on
 //! top of whatever is in the repo, like `git pull --rebase` would do.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -187,7 +188,34 @@ fn io(e: std::io::Error) -> SyncError {
 }
 
 /// Writes the content to the repo folder, replacing what was there.
+/// Writes `v` to `path`, unless the file that was there says the same thing in
+/// another layout (written by hand, or by an older version): rewriting it
+/// would make a commit that changes nothing.
+fn put<T>(path: &Path, old: &mut HashMap<PathBuf, Vec<u8>>, v: &T) -> R<()>
+where
+    T: serde::Serialize + serde::de::DeserializeOwned + PartialEq,
+{
+    let bytes = match old.remove(path) {
+        Some(prev) if serde_json::from_slice::<T>(&prev).is_ok_and(|p| p == *v) => prev,
+        _ => pretty(v)?,
+    };
+    std::fs::write(path, bytes).map_err(io)
+}
+
 fn write_files(dir: &Path, c: &Content) -> R<()> {
+    let mut old: HashMap<PathBuf, Vec<u8>> = HashMap::new();
+    for sub in [COLLECTIONS_DIR, ENVIRONMENTS_DIR] {
+        if let Ok(rd) = std::fs::read_dir(dir.join(sub)) {
+            for p in rd.filter_map(|e| e.ok().map(|e| e.path())) {
+                if let Ok(b) = std::fs::read(&p) {
+                    old.insert(p, b);
+                }
+            }
+        }
+    }
+    if let Ok(b) = std::fs::read(dir.join(GLOBALS_FILE)) {
+        old.insert(dir.join(GLOBALS_FILE), b);
+    }
     for sub in [COLLECTIONS_DIR, ENVIRONMENTS_DIR, LEGACY_COLLECTIONS_DIR, LEGACY_ENVIRONMENTS_DIR] {
         let p = dir.join(sub);
         if p.exists() {
@@ -210,16 +238,16 @@ fn write_files(dir: &Path, c: &Content) -> R<()> {
         let mut col = col.clone();
         blank_secrets(&mut col.variables);
         crate::credentials::blank_oauth_tokens(&mut col);
-        std::fs::write(dir.join(COLLECTIONS_DIR).join(format!("{}.json", col.id)), pretty(&col)?).map_err(io)?;
+        put(&dir.join(COLLECTIONS_DIR).join(format!("{}.json", col.id)), &mut old, &col)?;
     }
     for env in &c.environments {
         let mut env = env.clone();
         blank_secrets(&mut env.variables);
-        std::fs::write(dir.join(ENVIRONMENTS_DIR).join(format!("{}.json", env.id)), pretty(&env)?).map_err(io)?;
+        put(&dir.join(ENVIRONMENTS_DIR).join(format!("{}.json", env.id)), &mut old, &env)?;
     }
     let mut globals = c.globals.clone();
     blank_secrets(&mut globals);
-    std::fs::write(dir.join(GLOBALS_FILE), pretty(&globals)?).map_err(io)?;
+    put(&dir.join(GLOBALS_FILE), &mut old, &globals)?;
     Ok(())
 }
 
@@ -443,7 +471,9 @@ fn rebase(dir: &Path, id: &[String], onto: &str, prefer: Prefer) -> R<()> {
 
 /// Syncs the workspace with the repo. `local` is the workspace's current
 /// content; `cfg.base`, the last synced commit.
-pub fn sync(dir: &Path, cfg: &GitSync, local: &Content, prefer: Prefer, space_name: &str) -> R<Outcome> {
+/// `message` is the commit message for local changes; when empty it is
+/// made from `cfg.message` and what changed (see `repo_changes`).
+pub fn sync(dir: &Path, cfg: &GitSync, local: &Content, prefer: Prefer, space_name: &str, message: &str) -> R<Outcome> {
     let remote = cfg.remote.trim();
     if remote.is_empty() {
         return Err(SyncError::Other(t!("The repo address is missing.").into()));
@@ -458,7 +488,6 @@ pub fn sync(dir: &Path, cfg: &GitSync, local: &Content, prefer: Prefer, space_na
         Some(b) => rev(dir, b)?,
         None => None,
     };
-    let msg = format!("Reqster: changes in \"{space_name}\"");
 
     if prefer == Prefer::Remote {
         let Some(up) = &upstream else {
@@ -482,6 +511,15 @@ pub fn sync(dir: &Path, cfg: &GitSync, local: &Content, prefer: Prefer, space_na
         (None, None) => checkout(dir, None)?,
     }
     let to_write = first_merge.as_ref().unwrap_or(local);
+    // The message tells what changed from what is checked out now, unless
+    // one was written.
+    let msg = if message.trim().is_empty() {
+        let before = read_files(dir, local).unwrap_or_default();
+        let changes = crate::repo_changes::diff(&before, to_write);
+        crate::repo_changes::message(&cfg.message, &changes, space_name, chrono::Local::now())
+    } else {
+        message.trim().to_string()
+    };
     write_files(dir, to_write)?;
     let committed = commit_all(dir, &id, &msg)?;
 
@@ -518,6 +556,119 @@ pub fn sync(dir: &Path, cfg: &GitSync, local: &Content, prefer: Prefer, space_na
     Ok(Outcome { head, content, uploaded: pushed && (committed || first_merge.is_some()), pulled })
 }
 
+// ---------------------------------------------------------------- status
+
+/// One commit of the branch's history.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Commit {
+    pub hash: String,
+    pub subject: String,
+    pub author: String,
+    /// Seconds since 1970.
+    pub time: i64,
+}
+
+/// What the repo panel shows: the content of the last sync, the content
+/// of the branch in the repo, its history and the other branches.
+#[derive(Clone, Debug, Default)]
+pub struct RepoStatus {
+    /// Content of the last synced commit; `None` before the first sync.
+    pub base: Option<Content>,
+    /// Content at the tip of the branch in the repo; `None` if the branch
+    /// does not exist there yet.
+    pub upstream: Option<Content>,
+    /// Commits in the repo that are not in this space yet.
+    pub incoming: usize,
+    /// Latest commits of the branch, newest first.
+    pub log: Vec<Commit>,
+    /// Branches in the repo.
+    pub branches: Vec<String>,
+    /// The repo could not be reached: the rest comes from the local copy.
+    pub offline: Option<String>,
+}
+
+/// Reads the content of a commit without touching the working tree.
+fn content_at(dir: &Path, at: &str, local: &Content) -> R<Content> {
+    let tmp = std::env::temp_dir().join(format!("reqster-peek-{}", Uuid::new_v4().simple()));
+    let res = (|| {
+        let list = ok(dir, &["ls-tree", "-r", "--name-only", at])?;
+        for f in list.lines().filter(|f| f.ends_with(".json")) {
+            let text = ok(dir, &["show", &format!("{at}:{f}")])?;
+            let path = tmp.join(f);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(io)?;
+            }
+            std::fs::write(&path, text).map_err(io)?;
+        }
+        std::fs::create_dir_all(&tmp).map_err(io)?;
+        read_files(&tmp, local)
+    })();
+    let _ = std::fs::remove_dir_all(&tmp);
+    res
+}
+
+/// Looks at the repo without changing anything: fetches, and reads the
+/// last synced content, the branch's content, its history and branches.
+pub fn status(dir: &Path, cfg: &GitSync, local: &Content) -> R<RepoStatus> {
+    let remote = cfg.remote.trim();
+    if remote.is_empty() {
+        return Err(SyncError::Other(t!("The repo address is missing.").into()));
+    }
+    let branch = if cfg.branch.trim().is_empty() { "main" } else { cfg.branch.trim() };
+    ensure_repo(dir, remote)?;
+    let mut out = RepoStatus::default();
+    if let (false, err) = run(dir, &["fetch", "-q", "--prune", "origin"])? {
+        out.offline = Some(explain(&err));
+    }
+    let base = match &cfg.base {
+        Some(b) => rev(dir, b)?,
+        None => None,
+    };
+    let upstream = rev(dir, &format!("refs/remotes/origin/{branch}"))?;
+    if let Some(b) = &base {
+        out.base = Some(content_at(dir, b, local)?);
+    }
+    if let Some(up) = &upstream {
+        out.upstream = Some(if base.as_deref() == Some(up.as_str()) {
+            out.base.clone().unwrap_or_default()
+        } else {
+            content_at(dir, up, local)?
+        });
+        out.incoming = match &base {
+            Some(b) => ok(dir, &["rev-list", "--count", &format!("{b}..{up}")])?.trim().parse().unwrap_or(0),
+            None => ok(dir, &["rev-list", "--count", up])?.trim().parse().unwrap_or(0),
+        };
+    }
+    let tip = upstream.clone().or(base.clone());
+    if let Some(tip) = &tip {
+        let text = ok(dir, &["log", "-n", "30", "--format=%H%x1f%s%x1f%an%x1f%at", tip])?;
+        out.log = text
+            .lines()
+            .filter_map(|l| {
+                let mut p = l.split('\u{1f}');
+                Some(Commit {
+                    hash: p.next()?.to_string(),
+                    subject: p.next()?.to_string(),
+                    author: p.next()?.to_string(),
+                    time: p.next()?.trim().parse().unwrap_or(0),
+                })
+            })
+            .collect();
+    }
+    let refs = ok(dir, &["for-each-ref", "--format=%(refname:short)", "refs/remotes/origin"])?;
+    out.branches = refs
+        .lines()
+        .filter_map(|r| r.strip_prefix("origin/"))
+        .filter(|r| *r != "HEAD" && !r.is_empty())
+        .map(String::from)
+        .collect();
+    if !out.branches.iter().any(|b| b == branch) {
+        out.branches.push(branch.to_string());
+    }
+    out.branches.sort();
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -551,6 +702,31 @@ mod tests {
     }
 
     #[test]
+    fn status_shows_what_came_in_and_the_history() {
+        if !git_available() {
+            return;
+        }
+        let remote = bare();
+        let (a_dir, b_dir) = (tmp("sa"), tmp("sb"));
+        let mut a = Content::default();
+        a.collections.push(collection_with("Users", "http://x/users"));
+        let ra = sync(&a_dir, &cfg(&remote, None), &a, Prefer::Merge, "Team", "Add users").unwrap();
+        let rb = sync(&b_dir, &cfg(&remote, None), &Content::default(), Prefer::Merge, "Team", "").unwrap();
+        let mut b = rb.content.clone();
+        b.collections[0].name = "Users v2".into();
+        sync(&b_dir, &cfg(&remote, Some(rb.head.clone())), &b, Prefer::Merge, "Team", "  ").unwrap();
+
+        let st = status(&a_dir, &cfg(&remote, Some(ra.head.clone())), &ra.content).unwrap();
+        assert!(st.offline.is_none());
+        assert_eq!(st.incoming, 1);
+        assert_eq!(st.base.as_ref().unwrap().collections[0].name, "Users");
+        assert_eq!(st.upstream.as_ref().unwrap().collections[0].name, "Users v2");
+        let subjects: Vec<&str> = st.log.iter().map(|c| c.subject.as_str()).collect();
+        assert_eq!(subjects, ["Update Users v2 collection", "Add users"]);
+        assert_eq!(st.branches, ["main"]);
+    }
+
+    #[test]
     fn two_machines_share_changes_without_losing_any() {
         if !git_available() {
             return;
@@ -564,7 +740,7 @@ mod tests {
         let mut env = Environment::new("Prod");
         env.variables.push(KeyValue { secret: true, ..KeyValue::new("token", "s3cret") });
         a.environments.push(env);
-        let ra = sync(&a_dir, &cfg(&remote, None), &a, Prefer::Merge, "Team").unwrap();
+        let ra = sync(&a_dir, &cfg(&remote, None), &a, Prefer::Merge, "Team", "").unwrap();
         assert!(ra.uploaded);
         let a_base = ra.head.clone();
         // The secret is not pushed.
@@ -576,7 +752,7 @@ mod tests {
         // B had something of its own and connects: the union stays.
         let mut b = Content::default();
         b.collections.push(collection_with("Payments", "http://x/pay"));
-        let rb = sync(&b_dir, &cfg(&remote, None), &b, Prefer::Merge, "Team").unwrap();
+        let rb = sync(&b_dir, &cfg(&remote, None), &b, Prefer::Merge, "Team", "").unwrap();
         assert_eq!(rb.content.collections.len(), 2);
         assert!(rb.pulled);
         let mut b = rb.content.clone();
@@ -586,9 +762,9 @@ mod tests {
         let mut a2 = ra.content.clone();
         a2.collections[0].name = "Users v2".into();
         b.collections.iter_mut().find(|c| c.name == "Payments").unwrap().name = "Payments v2".into();
-        let rb2 = sync(&b_dir, &cfg(&remote, Some(b_base)), &b, Prefer::Merge, "Team").unwrap();
+        let rb2 = sync(&b_dir, &cfg(&remote, Some(b_base)), &b, Prefer::Merge, "Team", "").unwrap();
         assert!(rb2.uploaded);
-        let ra2 = sync(&a_dir, &cfg(&remote, Some(a_base)), &a2, Prefer::Merge, "Team").unwrap();
+        let ra2 = sync(&a_dir, &cfg(&remote, Some(a_base)), &a2, Prefer::Merge, "Team", "").unwrap();
         let names: Vec<&str> = ra2.content.collections.iter().map(|c| c.name.as_str()).collect();
         assert!(names.contains(&"Users v2"), "{names:?}");
         assert!(names.contains(&"Payments v2"), "{names:?}");
@@ -597,21 +773,21 @@ mod tests {
 
         // Both change the same collection: conflict.
         let a_base = ra2.head.clone();
-        let rb3 = sync(&b_dir, &cfg(&remote, Some(rb2.head.clone())), &rb2.content, Prefer::Merge, "Team").unwrap();
+        let rb3 = sync(&b_dir, &cfg(&remote, Some(rb2.head.clone())), &rb2.content, Prefer::Merge, "Team", "").unwrap();
         let mut b3 = rb3.content.clone();
         b3.collections.iter_mut().find(|c| c.name == "Users v2").unwrap().name = "Users B".into();
-        sync(&b_dir, &cfg(&remote, Some(rb3.head.clone())), &b3, Prefer::Merge, "Team").unwrap();
+        sync(&b_dir, &cfg(&remote, Some(rb3.head.clone())), &b3, Prefer::Merge, "Team", "").unwrap();
         let mut a3 = ra2.content.clone();
         a3.collections[0].name = "Users A".into();
-        match sync(&a_dir, &cfg(&remote, Some(a_base.clone())), &a3, Prefer::Merge, "Team") {
+        match sync(&a_dir, &cfg(&remote, Some(a_base.clone())), &a3, Prefer::Merge, "Team", "") {
             Err(SyncError::Conflict(m)) => assert!(m.contains("Users"), "{m}"),
             other => panic!("expected a conflict: {other:?}"),
         }
         // Keep the local version.
-        let mine = sync(&a_dir, &cfg(&remote, Some(a_base.clone())), &a3, Prefer::Local, "Team").unwrap();
+        let mine = sync(&a_dir, &cfg(&remote, Some(a_base.clone())), &a3, Prefer::Local, "Team", "").unwrap();
         assert_eq!(mine.content.collections[0].name, "Users A");
         // And on the other side, taking the repo's version discards the local one.
-        let theirs = sync(&b_dir, &cfg(&remote, None), &b3, Prefer::Remote, "Team").unwrap();
+        let theirs = sync(&b_dir, &cfg(&remote, None), &b3, Prefer::Remote, "Team", "").unwrap();
         assert!(theirs.content.collections.iter().any(|c| c.name == "Users A"));
 
         for d in [remote, a_dir, b_dir] {
@@ -642,6 +818,24 @@ mod tests {
     }
 
     #[test]
+    fn leaves_files_that_say_the_same_in_another_layout() {
+        let dir = tmp("layout");
+        let mut c = Content::default();
+        c.collections.push(collection_with("One", "http://x"));
+        write_files(&dir, &c).unwrap();
+        let path = dir.join(COLLECTIONS_DIR).join(format!("{}.json", c.collections[0].id));
+        // Someone saved it compact, with no newline at the end.
+        let compact = serde_json::to_vec(&c.collections[0]).unwrap();
+        std::fs::write(&path, &compact).unwrap();
+        write_files(&dir, &c).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), compact);
+        // A real change writes it again.
+        c.collections[0].name = "Two".into();
+        write_files(&dir, &c).unwrap();
+        assert_ne!(std::fs::read(&path).unwrap(), compact);
+    }
+
+    #[test]
     fn nothing_to_push_when_unchanged() {
         if !git_available() {
             return;
@@ -650,8 +844,8 @@ mod tests {
         let dir = tmp("idle");
         let mut c = Content::default();
         c.collections.push(collection_with("One", "http://x"));
-        let r1 = sync(&dir, &cfg(&remote, None), &c, Prefer::Merge, "E").unwrap();
-        let r2 = sync(&dir, &cfg(&remote, Some(r1.head.clone())), &r1.content, Prefer::Merge, "E").unwrap();
+        let r1 = sync(&dir, &cfg(&remote, None), &c, Prefer::Merge, "E", "").unwrap();
+        let r2 = sync(&dir, &cfg(&remote, Some(r1.head.clone())), &r1.content, Prefer::Merge, "E", "").unwrap();
         assert!(!r2.uploaded);
         assert!(!r2.pulled);
         assert_eq!(r1.head, r2.head);

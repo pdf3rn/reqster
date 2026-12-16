@@ -15,6 +15,7 @@ mod certs_ui;
 mod docs_ui;
 mod examples_ui;
 mod spaces_ui;
+mod repo_ui;
 mod graphql_ui;
 mod kv;
 mod palette;
@@ -48,7 +49,8 @@ gpui_kit::assets::icon_assets!(ExtraIcons, [
     BookmarkPlus, Server, ServerOff, WandSparkles, Lock, LockOpen, Eraser, Radio, Keyboard, FolderInput, Terminal, ExternalLink, RotateCcw,
     Layers, GitBranch, Cloud, CloudOff, CloudCheck, RefreshCw, Unlink, CornerDownLeft, BookOpenText, Inbox, FileKey, FileText,
     ChevronsUpDown, ChevronsDownUp, PanelRight, PanelBottom, Route, Timer, ListTree, TextSearch, Languages, LockKeyhole, ShieldAlert, CircleSlash,
-    ShieldCheck, Database, Copy, Binary, FileArchive, FileMusic, FilePlay, FileSpreadsheet, Paperclip, FolderOpen, ListPlus, Bookmark
+    ShieldCheck, Database, Copy, Binary, FileArchive, FileMusic, FilePlay, FileSpreadsheet, Paperclip, FolderOpen, ListPlus, Bookmark,
+    FolderGit2, GitBranchPlus, CloudUpload, CloudDownload
 ]);
 
 /// Basic icons plus the ones Reqster adds.

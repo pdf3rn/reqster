@@ -309,6 +309,10 @@ pub struct Reqster {
     /// When the last change was saved (to wait before syncing).
     pub changed_at: std::cell::Cell<std::time::Instant>,
     pub sync: crate::spaces_ui::SyncUi,
+    /// Commit message in the repo panel.
+    pub repo_msg: Entity<TextareaState>,
+    /// Commit message template in the Git dialog.
+    pub repo_template: Entity<InputState>,
     /// Quick search (Ctrl+K).
     pub palette_input: Entity<InputState>,
     pub palette_sel: usize,
@@ -442,6 +446,8 @@ impl Reqster {
         let palette_input = input(window, cx, t!("Search requests by name, URL or collection"));
         let dlg_name = input(window, cx, t!("Name"));
         let dlg_name2 = input(window, cx, "");
+        let repo_template = input(window, cx, "{changes}");
+        let repo_msg = cx.new(|cx| TextareaState::new(window, cx).rows(2).placeholder(t!("Commit message")));
         let dlg_text = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .rows(12)
@@ -727,6 +733,8 @@ impl Reqster {
             spaces,
             changed_at: std::cell::Cell::new(std::time::Instant::now()),
             sync: Default::default(),
+            repo_msg,
+            repo_template,
             palette_input,
             palette_sel: 0,
             palette_scroll: ScrollHandle::new(),
@@ -912,10 +920,11 @@ impl Reqster {
         for (e, ph) in inputs {
             e.update(cx, |s, cx| s.set_placeholder(ph, window, cx));
         }
-        let areas: [(&Entity<TextareaState>, &str); 3] = [
+        let areas: [(&Entity<TextareaState>, &str); 4] = [
             (&self.grpc_protos, t!("/path/to/service.proto (one per line)")),
             (&self.grpc_imports, t!("Folders for imports (one per line, optional)")),
             (&self.dlg_text, t!("Paste a collection, an environment, an OpenAPI spec or a cURL command")),
+            (&self.repo_msg, t!("Commit message")),
         ];
         for (e, ph) in areas {
             e.update(cx, |s, cx| s.set_placeholder(ph, window, cx));

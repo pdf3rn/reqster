@@ -26,6 +26,10 @@ pub struct GitSync {
     pub base: Option<String>,
     pub last_sync: Option<DateTime<Local>>,
     pub last_error: Option<String>,
+    /// Template for commit messages: `{changes}`, `{count}`, `{space}` and
+    /// `{date}` are filled in. Empty means just the list of changes.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub message: String,
 }
 
 impl Default for GitSync {
@@ -37,6 +41,7 @@ impl Default for GitSync {
             base: None,
             last_sync: None,
             last_error: None,
+            message: String::new(),
         }
     }
 }

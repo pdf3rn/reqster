@@ -3491,3 +3491,177 @@ Nombre copiado.
 
 Copy row
 Copiar fila
+
+1 change to upload
+1 cambio para subir
+
+1 commit to pull
+1 commit para traer
+
+Automatic headers turned off
+Encabezados automáticos apagados
+
+Branches in the repo
+Ramas del repo
+
+Change discarded.
+Cambio descartado.
+
+Changes
+Cambios
+
+Check the repo
+Revisar el repo
+
+Checking the repo…
+Revisando el repo…
+
+Commit message
+Mensaje del commit
+
+Copy the full hash
+Copiar el hash completo
+
+Could not reach the repo, so this is what it had last time. {err}
+No se pudo llegar al repo, así que esto es lo que tenía la última vez. {err}
+
+Create
+Crear
+
+Deleted
+Borrado
+
+Description or order changed
+Cambió la descripción o el orden
+
+Discard
+Descartar
+
+Discard the changes to '{name}'?
+¿Descartar los cambios en '{name}'?
+
+Discard this change
+Descartar este cambio
+
+Docs
+Docs
+
+Edited
+Editado
+
+Empty: {message}
+Vacío: {message}
+
+Examples
+Ejemplos
+
+From the repo: 1 commit
+Del repo: 1 commit
+
+From the repo: {n} commits
+Del repo: {n} commits
+
+Hash copied.
+Hash copiado.
+
+It comes back as it is in the repo.
+Vuelve tal como está en el repo.
+
+It goes back to how it is in the repo.
+Vuelve a como está en el repo.
+
+It is deleted, since it is not in the repo.
+Se borra, porque no está en el repo.
+
+It starts from what you have now, and this space syncs with it from then on.
+Arranca con lo que tenés ahora, y desde ahí este espacio se sincroniza con ella.
+
+Location
+Ubicación
+
+New
+Nuevo
+
+New branch
+Rama nueva
+
+New branch…
+Rama nueva…
+
+Not synced yet. Click to open the repo.
+Todavía no se sincronizó. Hacé clic para abrir el repo.
+
+Nothing to upload. What you change in this space shows up here.
+Nada para subir. Lo que cambies en este espacio aparece acá.
+
+Order
+Orden
+
+Pull 1 commit
+Traer 1 commit
+
+Pull {n} commits
+Traer {n} commits
+
+Repo settings
+Ajustes del repo
+
+Repo…
+Repo…
+
+Requests and folders were reordered.
+Se cambió el orden de peticiones y carpetas.
+
+Sync now
+Sincronizar ahora
+
+Synced at {time}. Click to open the repo.{auto}
+Sincronizado a las {time}. Hacé clic para abrir el repo.{auto}
+
+The branch has no commits yet.
+La rama todavía no tiene commits.
+
+The folder and the new requests in it are deleted.
+Se borran la carpeta y las peticiones nuevas que tiene.
+
+Up to date.
+Al día.
+
+Up to date. Last sync at {time}.
+Al día. Última sincronización a las {time}.
+
+Upload 1 change
+Subir 1 cambio
+
+Upload and pull
+Subir y traer
+
+Upload or discard your changes before switching branches.
+Subí o descartá tus cambios antes de cambiar de rama.
+
+Upload {n} changes
+Subir {n} cambios
+
+Used when you leave the message empty. {changes} is the list of changes; you can also use {count}, {space} and {date}.
+Se usa cuando dejás el mensaje vacío. {changes} es la lista de cambios; también podés usar {count}, {space} y {date}.
+
+not pulled yet
+sin traer
+
+off
+apagado
+
+you are here
+estás acá
+
+{n} changes to upload
+{n} cambios para subir
+
+{n} commits to pull
+{n} commits para traer
+
+{n} d ago
+hace {n} d
+
+URL
+URL

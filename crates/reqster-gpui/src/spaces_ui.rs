@@ -51,6 +51,19 @@ pub struct SyncUi {
     pub allowed: Option<u64>,
     /// How many credentials are holding the sync back.
     pub held: usize,
+    /// The repo panel is open.
+    pub panel: bool,
+    /// What the panel last read from the repo.
+    pub status: Option<gitsync::RepoStatus>,
+    /// The panel is reading the repo (a sync waits for it).
+    pub peeking: bool,
+    pub peek_error: Option<String>,
+    /// Changes opened in the panel: (from the repo, id).
+    pub rows: std::collections::HashSet<(bool, Uuid)>,
+    /// The panel shows the history instead of the changes.
+    pub history: bool,
+    /// Message written for the next upload.
+    pub next_message: Option<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -73,7 +86,7 @@ impl Reqster {
 
     fn sync_tick(&mut self, window: &mut Window, cx: &mut Cx) {
         let Some(git) = self.spaces.active().git.clone() else { return };
-        if !git.auto || git.remote.trim().is_empty() || self.sync.running || self.sync.conflict {
+        if !git.auto || git.remote.trim().is_empty() || self.sync.running || self.sync.peeking || self.sync.conflict {
             return;
         }
         let since_try = self.sync.last_try.map(|t| t.elapsed());
@@ -99,7 +112,7 @@ impl Reqster {
             }
             return;
         };
-        if self.sync.running {
+        if self.sync.running || self.sync.peeking {
             self.sync.again = true;
             return;
         }
@@ -112,9 +125,13 @@ impl Reqster {
         let snapshot = base.clone();
         let dir = space.repo_dir();
         let name = space.name.clone();
+        let message = self.sync.next_message.take().unwrap_or_default();
+        if !message.is_empty() {
+            self.repo_msg.update(cx, |s, cx| s.set_value("", window, cx));
+        }
         let (tx, rx) = tokio::sync::oneshot::channel();
         self.rt.spawn_blocking(move || {
-            let _ = tx.send(gitsync::sync(&dir, &cfg, &snapshot, prefer, &name));
+            let _ = tx.send(gitsync::sync(&dir, &cfg, &snapshot, prefer, &name, &message));
         });
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
@@ -153,6 +170,13 @@ impl Reqster {
                             let _ = store::save(&self.ws_path, &self.ws);
                         }
                     }
+                    // The panel shows the new state right away; reading the
+                    // repo again fills in the history.
+                    if let Some(st) = self.sync.status.as_mut() {
+                        st.base = Some(r.content.clone());
+                        st.upstream = Some(r.content.clone());
+                        st.incoming = 0;
+                    }
                     self.sync.synced = Some(r.content);
                     self.sync.conflict = false;
                     if let Some(g) = self.spaces.get_mut(space).and_then(|e| e.git.as_mut()) {
@@ -185,6 +209,8 @@ impl Reqster {
         }
         if std::mem::take(&mut self.sync.again) && !self.sync.conflict {
             self.sync_now(Prefer::Merge, false, window, cx);
+        } else if self.sync.panel && self.spaces.active == space {
+            self.peek_repo(window, cx);
         }
         cx.notify();
     }
@@ -217,6 +243,9 @@ impl Reqster {
         self.restore_open_tabs();
         self.closed_tabs.clear();
         self.trash = None;
+        if self.sync.panel {
+            window.close_sheet(cx);
+        }
         self.sync = SyncUi::default();
         self.persist();
         self.load_editors(window, cx);
@@ -333,10 +362,11 @@ impl Reqster {
             s.focus(window, cx);
         });
         self.dlg_name2.update(cx, |s, cx| s.set_value(g.branch.clone(), window, cx));
+        self.repo_template.update(cx, |s, cx| s.set_value(g.message.clone(), window, cx));
         self.dlg_flag_a = g.auto;
         self.dlg_enter = None;
         let view = cx.entity().downgrade();
-        let (remote, branch) = (self.dlg_name.clone(), self.dlg_name2.clone());
+        let (remote, branch, template) = (self.dlg_name.clone(), self.dlg_name2.clone(), self.repo_template.clone());
         window.open_dialog(cx, move |d, _, cx| {
             let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             let Some(this) = view.upgrade() else { return d };
@@ -361,6 +391,14 @@ impl Reqster {
                 .child(Input::new(&remote))
                 .child(field_label(t!("Branch"), cx))
                 .child(Input::new(&branch))
+                .child(field_label(t!("Commit message"), cx))
+                .child(Input::new(&template))
+                .child(
+                    div()
+                        .text_meta()
+                        .text_color(muted)
+                        .child(t!("Used when you leave the message empty. {changes} is the list of changes; you can also use {count}, {space} and {date}.")),
+                )
                 .child(
                     Checkbox::new("git-auto")
                         .cursor_pointer()
@@ -477,6 +515,7 @@ impl Reqster {
             return false;
         }
         let auto = self.dlg_flag_a;
+        let template = self.repo_template.read(cx).value().trim().to_string();
         let id = self.spaces.active;
         if let Some(e) = self.spaces.get_mut(id) {
             let mut g = e.git.clone().unwrap_or_default();
@@ -486,6 +525,7 @@ impl Reqster {
                 self.sync = SyncUi::default();
             }
             g.auto = auto;
+            g.message = if template == "{changes}" { String::new() } else { template };
             e.git = Some(g);
         }
         let _ = spaces::save_index(&self.spaces);
@@ -519,6 +559,7 @@ impl Reqster {
         let active_id = active.id;
         let personal = active.is_personal();
         let git = active.git.clone();
+        let synced_active = git.as_ref().is_some_and(|g| !g.remote.trim().is_empty());
 
         let mut row = h_flex().gap_0p5().child(
             crate::ui::btn("top-space")
@@ -552,9 +593,9 @@ impl Reqster {
                                 .on_click(act(&view, move |this, w, cx| this.open_space_dialog(SpaceDialog::Rename(active_id), w, cx))),
                         )
                         .item(
-                            PopupMenuItem::new(t!("Sync with Git…"))
+                            PopupMenuItem::new(if synced_active { t!("Repo…") } else { t!("Sync with Git…") })
                                 .icon(Lucide::GitBranch)
-                                .on_click(act(&view, |this, w, cx| this.open_git_dialog(w, cx))),
+                                .on_click(act(&view, |this, w, cx| this.open_repo_panel(w, cx))),
                         )
                         .separator()
                         .item(
@@ -580,9 +621,9 @@ impl Reqster {
                 (Lucide::CloudOff, t!("Could not sync: {err}", err = err))
             } else if let Some(at) = g.last_sync {
                 let auto = if g.auto { String::new() } else { format!(" {}", t!("Automatic sync is off.")) };
-                (Lucide::CloudCheck, t!("Synced at {time}. Click to sync now.{auto}", time = at.format("%H:%M"), auto = auto))
+                (Lucide::CloudCheck, t!("Synced at {time}. Click to open the repo.{auto}", time = at.format("%H:%M"), auto = auto))
             } else {
-                (Lucide::Cloud, t!("Not synced yet. Click to sync now.").into())
+                (Lucide::Cloud, t!("Not synced yet. Click to open the repo.").into())
             };
             let failed = !self.sync.running && (self.sync.conflict || g.last_error.is_some());
             let danger = cx.theme().danger;
@@ -598,10 +639,8 @@ impl Reqster {
                     .on_click(cx.listener(move |this, _, w, cx| {
                         if held {
                             this.open_credentials_dialog(w, cx);
-                        } else if failed {
-                            this.open_git_dialog(w, cx);
                         } else {
-                            this.sync_now(Prefer::Merge, true, w, cx);
+                            this.open_repo_panel(w, cx);
                         }
                     })),
             );
