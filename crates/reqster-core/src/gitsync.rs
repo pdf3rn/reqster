@@ -2,17 +2,17 @@
 //! with a Git repository, using the installed `git` (and its credentials:
 //! SSH or the system credential manager).
 //!
-//! In the repo each collection and each environment is its own JSON file, so
-//! two people changing different collections never conflict. Values of
-//! secret variables are not pushed: they stay empty in the repo and each
-//! machine keeps its own.
+//! In the repo each request, folder and environment is its own YAML file
+//! (see `repo_files`), so two people changing different requests never
+//! conflict. Values of secret variables are not pushed: they stay empty in
+//! the repo and each machine keeps its own.
 //!
 //! To avoid overwriting other people's changes, local changes are saved as a
 //! commit on top of the last synced state (the "base") and then replayed on
 //! top of whatever is in the repo, like `git pull --rebase` would do.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use uuid::Uuid;
@@ -160,15 +160,7 @@ fn with_identity<'a>(id: &'a [String], args: &[&'a str]) -> Vec<&'a str> {
 
 // ---------------------------------------------------------------- files
 
-const COLLECTIONS_DIR: &str = "collections";
-const ENVIRONMENTS_DIR: &str = "environments";
-const GLOBALS_FILE: &str = "globals.json";
-const MANIFEST_FILE: &str = "reqster.json";
-/// Names used by versions that wrote the repo with Spanish names. They are
-/// still read, and removed the next time the repo is written.
-const LEGACY_COLLECTIONS_DIR: &str = "colecciones";
-const LEGACY_ENVIRONMENTS_DIR: &str = "entornos";
-const LEGACY_GLOBALS_FILE: &str = "globales.json";
+use crate::repo_files as files;
 
 fn blank_secrets(kvs: &mut [KeyValue]) {
     for k in kvs.iter_mut().filter(|k| k.secret) {
@@ -185,110 +177,78 @@ fn restore_secrets(kvs: &mut [KeyValue], local: Option<&[KeyValue]>) {
     }
 }
 
-fn pretty<T: serde::Serialize>(v: &T) -> R<Vec<u8>> {
-    let mut s = serde_json::to_vec_pretty(v).map_err(|e| SyncError::Other(e.to_string()))?;
-    s.push(b'\n');
-    Ok(s)
-}
-
 fn io(e: std::io::Error) -> SyncError {
     SyncError::Other(t!("Could not write to the local copy of the repo: {e}", e = e))
 }
 
-/// Writes the content to the repo folder, replacing what was there.
-/// Writes `v` to `path`, unless the file that was there says the same thing in
-/// another layout (written by hand, or by an older version): rewriting it
-/// would make a commit that changes nothing.
-fn put<T>(path: &Path, old: &mut HashMap<PathBuf, Vec<u8>>, v: &T) -> R<()>
-where
-    T: serde::Serialize + serde::de::DeserializeOwned + PartialEq,
-{
-    let bytes = match old.remove(path) {
-        Some(prev) if serde_json::from_slice::<T>(&prev).is_ok_and(|p| p == *v) => prev,
-        _ => pretty(v)?,
-    };
-    std::fs::write(path, bytes).map_err(io)
-}
-
-fn write_files(dir: &Path, c: &Content) -> R<()> {
-    let mut old: HashMap<PathBuf, Vec<u8>> = HashMap::new();
-    for sub in [COLLECTIONS_DIR, ENVIRONMENTS_DIR] {
-        if let Ok(rd) = std::fs::read_dir(dir.join(sub)) {
-            for p in rd.filter_map(|e| e.ok().map(|e| e.path())) {
-                if let Ok(b) = std::fs::read(&p) {
-                    old.insert(p, b);
-                }
-            }
+/// Every file under `dir`, by its path from `root` with `/`.
+fn walk(root: &Path, dir: &Path, out: &mut HashMap<String, Vec<u8>>) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for p in rd.filter_map(|e| e.ok().map(|e| e.path())) {
+        if p.is_dir() {
+            walk(root, &p, out);
+        } else if let (Ok(rel), Ok(b)) = (p.strip_prefix(root), std::fs::read(&p)) {
+            out.insert(rel.to_string_lossy().replace('\\', "/"), b);
         }
     }
-    if let Ok(b) = std::fs::read(dir.join(GLOBALS_FILE)) {
-        old.insert(dir.join(GLOBALS_FILE), b);
+}
+
+/// Writes the content to the repo folder, replacing what was there (also
+/// files of the format before). A file that says the same thing as the
+/// one that was there in another layout (written by hand, or by an older
+/// version) is left as it was: rewriting it would make a commit that
+/// changes nothing.
+fn write_files(dir: &Path, c: &Content) -> R<()> {
+    let mut c = c.clone();
+    for col in &mut c.collections {
+        blank_secrets(&mut col.variables);
+        crate::credentials::blank_oauth_tokens(col);
     }
-    for sub in [COLLECTIONS_DIR, ENVIRONMENTS_DIR, LEGACY_COLLECTIONS_DIR, LEGACY_ENVIRONMENTS_DIR] {
+    for env in &mut c.environments {
+        blank_secrets(&mut env.variables);
+    }
+    blank_secrets(&mut c.globals);
+    let rendered = files::render(&c).map_err(SyncError::Other)?;
+
+    let mut old: HashMap<String, Vec<u8>> = HashMap::new();
+    for sub in [files::COLLECTIONS, files::ENVIRONMENTS] {
+        walk(dir, &dir.join(sub), &mut old);
+    }
+    if let Ok(b) = std::fs::read(dir.join(files::GLOBALS)) {
+        old.insert(files::GLOBALS.into(), b);
+    }
+    let mut dirs = vec![files::COLLECTIONS, files::ENVIRONMENTS];
+    dirs.extend(files::LEGACY_DIRS.iter().map(|(old, _)| *old));
+    for sub in dirs {
         let p = dir.join(sub);
         if p.exists() {
             std::fs::remove_dir_all(&p).map_err(io)?;
         }
     }
-    for sub in [COLLECTIONS_DIR, ENVIRONMENTS_DIR] {
-        std::fs::create_dir_all(dir.join(sub)).map_err(io)?;
+    for f in std::iter::once(files::LEGACY_MANIFEST).chain(files::LEGACY_GLOBALS.iter().copied()) {
+        let p = dir.join(f);
+        if p.exists() {
+            std::fs::remove_file(&p).map_err(io)?;
+        }
     }
-    let legacy_globals = dir.join(LEGACY_GLOBALS_FILE);
-    if legacy_globals.exists() {
-        std::fs::remove_file(&legacy_globals).map_err(io)?;
+    for f in rendered {
+        let bytes = match old.remove(&f.path) {
+            Some(prev) if files::same(f.kind, &prev, &f.bytes) => prev,
+            _ => f.bytes,
+        };
+        let path = dir.join(&f.path);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(io)?;
+        }
+        std::fs::write(path, bytes).map_err(io)?;
     }
-    std::fs::write(
-        dir.join(MANIFEST_FILE),
-        b"{\n  \"app\": \"Reqster\",\n  \"format\": 1\n}\n",
-    )
-    .map_err(io)?;
-    for col in &c.collections {
-        let mut col = col.clone();
-        blank_secrets(&mut col.variables);
-        crate::credentials::blank_oauth_tokens(&mut col);
-        put(&dir.join(COLLECTIONS_DIR).join(format!("{}.json", col.id)), &mut old, &col)?;
-    }
-    for env in &c.environments {
-        let mut env = env.clone();
-        blank_secrets(&mut env.variables);
-        put(&dir.join(ENVIRONMENTS_DIR).join(format!("{}.json", env.id)), &mut old, &env)?;
-    }
-    let mut globals = c.globals.clone();
-    blank_secrets(&mut globals);
-    put(&dir.join(GLOBALS_FILE), &mut old, &globals)?;
     Ok(())
-}
-
-fn read_dir_json<T: serde::de::DeserializeOwned>(dir: &Path) -> R<Vec<T>> {
-    let mut files: Vec<PathBuf> = match std::fs::read_dir(dir) {
-        Ok(rd) => rd
-            .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.extension().is_some_and(|x| x == "json"))
-            .collect(),
-        Err(_) => return Ok(Vec::new()),
-    };
-    files.sort();
-    let mut out = Vec::new();
-    for f in files {
-        let text = std::fs::read_to_string(&f).map_err(io)?;
-        let v = serde_json::from_str(&text).map_err(|e| {
-            SyncError::Other(t!("The repo file {file} is not valid: {e}", file = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), e = e))
-        })?;
-        out.push(v);
-    }
-    Ok(out)
 }
 
 /// Reads the repo content, in the local order when possible, and with the
 /// secret values this machine had.
 fn read_files(dir: &Path, local: &Content) -> R<Content> {
-    let pick = |new: &str, old: &str| if !dir.join(new).exists() && dir.join(old).exists() { dir.join(old) } else { dir.join(new) };
-    let mut collections: Vec<Collection> = read_dir_json(&pick(COLLECTIONS_DIR, LEGACY_COLLECTIONS_DIR))?;
-    let mut environments: Vec<Environment> = read_dir_json(&pick(ENVIRONMENTS_DIR, LEGACY_ENVIRONMENTS_DIR))?;
-    let mut globals: Vec<KeyValue> = match std::fs::read_to_string(pick(GLOBALS_FILE, LEGACY_GLOBALS_FILE)) {
-        Ok(t) => serde_json::from_str(&t).map_err(|e| SyncError::Other(t!("globals.json is not valid: {e}", e = e)))?,
-        Err(_) => Vec::new(),
-    };
+    let Content { mut collections, mut environments, mut globals } = files::read_all(dir).map_err(SyncError::Other)?;
     for c in &mut collections {
         let lc = local.collections.iter().find(|x| x.id == c.id);
         restore_secrets(&mut c.variables, lc.map(|x| x.variables.as_slice()));
@@ -431,26 +391,16 @@ fn commit_all(dir: &Path, id: &[String], msg: &str) -> R<bool> {
     Ok(true)
 }
 
-/// Conflicting files, with the name of the collection or environment when possible.
+/// Conflicting files, with the name of the request, folder, collection or
+/// environment when possible.
 fn conflict_names(dir: &Path) -> String {
     let (_, out) = run(dir, &["diff", "--name-only", "--diff-filter=U"]).unwrap_or((false, String::new()));
     let names: Vec<String> = out
         .lines()
         .map(|f| {
-            let what = if f.starts_with(COLLECTIONS_DIR) || f.starts_with(LEGACY_COLLECTIONS_DIR) {
-                t!("the collection")
-            } else if f.starts_with(ENVIRONMENTS_DIR) || f.starts_with(LEGACY_ENVIRONMENTS_DIR) {
-                t!("the environment")
-            } else {
-                return f.to_string();
-            };
             // The name is looked up in the repo's version.
             let (_, text) = run(dir, &["show", &format!("REBASE_HEAD:{f}")]).unwrap_or((false, String::new()));
-            let name = serde_json::from_str::<serde_json::Value>(&text)
-                .ok()
-                .and_then(|v| v.get("name").and_then(|n| n.as_str()).map(String::from))
-                .unwrap_or_else(|| f.to_string());
-            format!("{what} \"{name}\"")
+            files::describe(f, &text)
         })
         .collect();
     if names.is_empty() {
@@ -458,6 +408,16 @@ fn conflict_names(dir: &Path) -> String {
     } else {
         names.join(", ")
     }
+}
+
+/// Stops before touching a repo that a newer Reqster saved, so nothing of
+/// it is lost.
+fn newer_check(dir: &Path, at: &str) -> R<()> {
+    let (found, text) = run(dir, &["show", &format!("{at}:{}", files::MANIFEST)])?;
+    if found {
+        files::check_manifest(&text).map_err(SyncError::Other)?;
+    }
+    Ok(())
 }
 
 /// Replays HEAD on top of `onto`.
@@ -492,6 +452,9 @@ pub fn sync(dir: &Path, cfg: &GitSync, local: &Content, prefer: Prefer, space_na
     ok(dir, &["fetch", "-q", "--prune", "origin"])?;
     let tracking = format!("refs/remotes/origin/{branch}");
     let mut upstream = rev(dir, &tracking)?;
+    if let Some(up) = &upstream {
+        newer_check(dir, up)?;
+    }
     let base = match &cfg.base {
         Some(b) => rev(dir, b)?,
         None => None,
@@ -524,7 +487,11 @@ pub fn sync(dir: &Path, cfg: &GitSync, local: &Content, prefer: Prefer, space_na
     let msg = if message.trim().is_empty() {
         let before = read_files(dir, local).unwrap_or_default();
         let changes = crate::repo_changes::diff(&before, to_write);
-        crate::repo_changes::message(&cfg.message, &changes, space_name, chrono::Local::now())
+        if changes.is_empty() && files::is_legacy(dir) {
+            t!("Save the repo as YAML, one file per request").to_string()
+        } else {
+            crate::repo_changes::message(&cfg.message, &changes, space_name, chrono::Local::now())
+        }
     } else {
         message.trim().to_string()
     };
@@ -537,7 +504,23 @@ pub fn sync(dir: &Path, cfg: &GitSync, local: &Content, prefer: Prefer, space_na
         let head = rev(dir, "HEAD")?.unwrap_or_default();
         if let Some(up) = &upstream {
             if !is_ancestor(dir, up, &head)? {
-                rebase(dir, &id, up, prefer)?;
+                match rebase(dir, &id, up, prefer) {
+                    // Some conflicts git cannot settle by itself, such as a
+                    // collection renamed on both sides: keeping the local
+                    // version is then done item by item.
+                    Err(SyncError::Conflict(_)) if prefer == Prefer::Local => {
+                        let before = match &base {
+                            Some(b) => content_at(dir, b, local)?,
+                            None => Content::default(),
+                        };
+                        let theirs = content_at(dir, up, local)?;
+                        let merged = apply_changes(to_write, &before, &theirs);
+                        checkout(dir, Some(up))?;
+                        write_files(dir, &merged)?;
+                        commit_all(dir, &id, &msg)?;
+                    }
+                    r => r?,
+                }
             }
         }
         let head = rev(dir, "HEAD")?.unwrap_or_default();
@@ -600,7 +583,7 @@ fn content_at(dir: &Path, at: &str, local: &Content) -> R<Content> {
     let tmp = std::env::temp_dir().join(format!("reqster-peek-{}", Uuid::new_v4().simple()));
     let res = (|| {
         let list = ok(dir, &["ls-tree", "-r", "--name-only", at])?;
-        for f in list.lines().filter(|f| f.ends_with(".json")) {
+        for f in list.lines().filter(|f| [".json", ".yml", ".yaml"].iter().any(|x| f.ends_with(x))) {
             let text = ok(dir, &["show", &format!("{at}:{f}")])?;
             let path = tmp.join(f);
             if let Some(parent) = path.parent() {
@@ -681,6 +664,7 @@ pub fn status(dir: &Path, cfg: &GitSync, local: &Content) -> R<RepoStatus> {
 mod tests {
     use super::*;
     use crate::model::{Item, Method, Request};
+    use std::path::PathBuf;
 
     fn git_available() -> bool {
         Command::new("git").arg("--version").output().is_ok()
@@ -752,7 +736,7 @@ mod tests {
         assert!(ra.uploaded);
         let a_base = ra.head.clone();
         // The secret is not pushed.
-        let uploaded = std::fs::read_to_string(a_dir.join(ENVIRONMENTS_DIR).join(format!("{}.json", a.environments[0].id))).unwrap();
+        let uploaded = std::fs::read_to_string(a_dir.join("environments/Prod.yml")).unwrap();
         assert!(!uploaded.contains("s3cret"));
         // But A keeps it.
         assert_eq!(ra.content.environments[0].variables[0].value, "s3cret");
@@ -804,6 +788,44 @@ mod tests {
     }
 
     #[test]
+    fn edits_to_two_requests_of_one_collection_merge() {
+        if !git_available() {
+            return;
+        }
+        let remote = bare();
+        let (a_dir, b_dir) = (tmp("a"), tmp("b"));
+        let mut col = collection_with("Shop", "http://x/one");
+        col.items.push(Item::Request(Request { name: "Two".into(), url: "http://x/two".into(), ..Default::default() }));
+        let start = Content { collections: vec![col], ..Default::default() };
+        let ra = sync(&a_dir, &cfg(&remote, None), &start, Prefer::Merge, "Team", "").unwrap();
+        let rb = sync(&b_dir, &cfg(&remote, None), &Content::default(), Prefer::Merge, "Team", "").unwrap();
+        assert_eq!(rb.content, ra.content);
+
+        let set_url = |c: &Content, name: &str, url: &str| {
+            let mut c = c.clone();
+            for it in &mut c.collections[0].items {
+                if let Item::Request(r) = it {
+                    if r.name == name {
+                        r.url = url.into();
+                    }
+                }
+            }
+            c
+        };
+        let a2 = set_url(&ra.content, "R", "http://x/one?a");
+        let b2 = set_url(&rb.content, "Two", "http://x/two?b");
+        sync(&a_dir, &cfg(&remote, Some(ra.head.clone())), &a2, Prefer::Merge, "Team", "").unwrap();
+        let rb2 = sync(&b_dir, &cfg(&remote, Some(rb.head.clone())), &b2, Prefer::Merge, "Team", "").unwrap();
+        let urls: Vec<String> = rb2.content.collections[0].requests().iter().map(|r| r.1.url.clone()).collect();
+        assert_eq!(urls, ["http://x/one?a", "http://x/two?b"]);
+        assert!(b_dir.join("collections/Shop/R.yml").exists());
+
+        for d in [remote, a_dir, b_dir] {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+
+    #[test]
     fn apply_keeps_edits_made_while_syncing() {
         let a = collection_with("A", "http://a");
         let b = collection_with("B", "http://b");
@@ -831,16 +853,34 @@ mod tests {
         let mut c = Content::default();
         c.collections.push(collection_with("One", "http://x"));
         write_files(&dir, &c).unwrap();
-        let path = dir.join(COLLECTIONS_DIR).join(format!("{}.json", c.collections[0].id));
-        // Someone saved it compact, with no newline at the end.
-        let compact = serde_json::to_vec(&c.collections[0]).unwrap();
-        std::fs::write(&path, &compact).unwrap();
+        let path = dir.join("collections/One/collection.yml");
+        // Someone wrote it by hand, with the defaults spelled out.
+        let col = &c.collections[0];
+        let by_hand = format!("id: {}\nname: One\nvariables: []\nauth:\n  type: none\n", col.id);
+        std::fs::write(&path, &by_hand).unwrap();
         write_files(&dir, &c).unwrap();
-        assert_eq!(std::fs::read(&path).unwrap(), compact);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), by_hand);
         // A real change writes it again.
-        c.collections[0].name = "Two".into();
+        c.collections[0].description = "Two".into();
         write_files(&dir, &c).unwrap();
-        assert_ne!(std::fs::read(&path).unwrap(), compact);
+        assert_ne!(std::fs::read_to_string(&path).unwrap(), by_hand);
+    }
+
+    #[test]
+    fn replaces_the_format_before() {
+        let dir = tmp("legacy");
+        let c = Content { collections: vec![collection_with("One", "http://x")], ..Default::default() };
+        std::fs::create_dir_all(dir.join("collections")).unwrap();
+        let json = dir.join(format!("collections/{}.json", c.collections[0].id));
+        std::fs::write(&json, serde_json::to_vec_pretty(&c.collections[0]).unwrap()).unwrap();
+        std::fs::write(dir.join("globals.json"), "[]").unwrap();
+        std::fs::write(dir.join("reqster.json"), "{}").unwrap();
+        assert_eq!(read_files(&dir, &c).unwrap(), c);
+        write_files(&dir, &c).unwrap();
+        assert!(!json.exists() && !dir.join("globals.json").exists() && !dir.join("reqster.json").exists());
+        assert!(dir.join("collections/One/collection.yml").exists());
+        assert!(dir.join("reqster.yml").exists());
+        assert_eq!(read_files(&dir, &c).unwrap(), c);
     }
 
     #[test]

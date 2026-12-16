@@ -3770,3 +3770,16 @@ auto
 
 {size} with {enc}
 {size} con {enc}
+
+Save the repo as YAML, one file per request
+Guardar el repo en YAML, un archivo por petición
+
+This repo was saved by a newer version of Reqster. Update the app to sync it.
+Este repo lo guardó una versión más nueva de Reqster. Actualizá la app para sincronizarlo.
+
+the folder
+la carpeta
+
+the request
+la petición
+

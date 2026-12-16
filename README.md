@@ -275,9 +275,13 @@ while the headers table suggests values for `Accept`:
   and history. The first one is called "Personal"; switch, create, rename or
   delete them from the selector next to the logo. The terminal uses the
   active workspace.
-- A workspace can be synced with a Git repo (https, ssh or a folder). Each
-  collection and each environment goes in its own JSON file, so changes by
-  two people to different things merge on their own. With automatic sync,
+- A workspace can be synced with a Git repo (https, ssh or a folder). The
+  repo holds readable YAML files: one per request and per environment, with
+  folders as real folders, so changes by two people to different requests
+  merge on their own and a request can be edited by hand. Repos saved in
+  the earlier layout (one JSON file per collection) are read and moved to
+  the new one on the next sync, so everyone sharing the repo needs this
+  version or a later one. With automatic sync,
   changes are pushed a few seconds after saving and new commits from the
   repo are pulled every two minutes. The branch button next to the space
   name shows the status, and its menu syncs, switches or creates branches,
@@ -285,6 +289,39 @@ while the headers table suggests values for `Accept`:
   same thing, the app tells you and lets you keep yours or take the repo's.
   It uses the machine's git credentials and does not push the values of
   variables marked as secret.
+
+  ```text
+  reqster.yml
+  globals.yml
+  environments/Production.yml
+  collections/Shop API/collection.yml
+  collections/Shop API/Login.yml
+  collections/Shop API/Orders/folder.yml
+  collections/Shop API/Orders/Cancel order.yml
+  ```
+
+  A request file keeps only what is set, and `order` places it in its
+  folder:
+
+  ```yaml
+  name: Login
+  order: 1
+  method: POST
+  url: '{{baseUrl}}/login'
+  headers:
+  - key: Accept
+    value: application/json
+  auth:
+    type: bearer
+    token: '{{token}}'
+  body:
+    mode: raw
+    raw: |-
+      {
+        "user": "ana"
+      }
+  id: 3c7d2b60-20f3-450e-9c17-bfde15a2c1b9
+  ```
 - Local vault (in Settings): passwords, tokens and keys kept
   encrypted on your computer only, with the key in the system keychain (or
   in a file only your user can read when there is no keychain). Use them as
