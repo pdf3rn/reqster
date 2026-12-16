@@ -1,10 +1,10 @@
 //! WebSocket, server-sent events (SSE) and gRPC in the app: connection,
 //! messages, schema and calls.
 
+use crate::toast::Toast as _;
 use std::sync::Arc;
 
 use reqster_core::{grpc, mqtt, socketio, sse, t, ws, HistoryEntry, RequestKind};
-use gpui_kit::component::WindowExt as _;
 use gpui_kit::*;
 use uuid::Uuid;
 
@@ -55,7 +55,7 @@ impl Reqster {
         }
         let kind = self.tab().req.kind;
         if self.tab().req.url.trim().is_empty() {
-            window.push_notification(
+            window.toast(
                 match kind {
                     RequestKind::SocketIo => t!("Type the Socket.IO server URL (http:// or https://)."),
                     RequestKind::Mqtt => t!("Type the broker URL (mqtt:// or mqtts://)."),
@@ -130,7 +130,7 @@ impl Reqster {
             return;
         }
         if self.tab().req.url.trim().is_empty() {
-            window.push_notification(t!("Type the URL that sends the events."), cx);
+            window.toast(t!("Type the URL that sends the events."), cx);
             return;
         }
         let (req, coll, uid) = {
@@ -234,11 +234,11 @@ impl Reqster {
         let coll = self.tab().coll;
         let text = self.scope(coll).resolve(&text);
         let Some(tx) = self.tab().ws_tx.clone() else {
-            window.push_notification(t!("Connect to the server first."), cx);
+            window.toast(t!("Connect to the server first."), cx);
             return;
         };
         if !matches!(self.tab().ws_info, WsInfo::Open { .. }) {
-            window.push_notification(t!("The connection is still opening."), cx);
+            window.toast(t!("The connection is still opening."), cx);
             return;
         }
         let w = &self.tab().req.ws;
@@ -246,7 +246,7 @@ impl Reqster {
             RequestKind::SocketIo | RequestKind::Mqtt => {
                 let name = self.scope(coll).resolve(w.event.trim());
                 if name.is_empty() {
-                    window.push_notification(
+                    window.toast(
                         if self.tab().req.kind == RequestKind::Mqtt { t!("Type the topic to publish to.") } else { t!("Type the event name.") },
                         cx,
                     );
@@ -262,7 +262,7 @@ impl Reqster {
     pub fn ws_send_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.tab().req.ws.message.clone();
         if text.is_empty() {
-            window.push_notification(t!("The message is empty."), cx);
+            window.toast(t!("The message is empty."), cx);
             return;
         }
         self.ws_send_text(text, window, cx);
@@ -286,7 +286,7 @@ impl Reqster {
         let t = self.tab_mut();
         let m = t.req.ws.message.clone();
         if m.trim().is_empty() {
-            window.push_notification(t!("The message is empty."), cx);
+            window.toast(t!("The message is empty."), cx);
             return;
         }
         if !t.req.ws.saved.contains(&m) {
@@ -322,7 +322,7 @@ impl Reqster {
             })
             .collect();
         cx.write_to_clipboard(ClipboardItem::new_string(text));
-        window.push_notification(t!("Messages copied."), cx);
+        window.toast(t!("Messages copied."), cx);
     }
 
     // ================= gRPC =================
@@ -361,7 +361,7 @@ impl Reqster {
             (t.req.clone(), t.coll, t.uid)
         };
         if req.grpc.use_reflection && req.url.trim().is_empty() {
-            window.push_notification(t!("Type the server address (for example localhost:50051)."), cx);
+            window.toast(t!("Type the server address (for example localhost:50051)."), cx);
             return;
         }
         let auth = self.effective_auth_for(&req, coll);
@@ -437,11 +437,11 @@ impl Reqster {
     pub fn grpc_fill_template(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let t = self.tab_mut();
         let SchemaState::Ready(schema) = &t.schema else {
-            window.push_notification(t!("Load the methods to build the example."), cx);
+            window.toast(t!("Load the methods to build the example."), cx);
             return;
         };
         let Some(tpl) = schema.template(&t.req.grpc.method) else {
-            window.push_notification(t!("Pick a method first."), cx);
+            window.toast(t!("Pick a method first."), cx);
             return;
         };
         t.req.grpc.message = tpl.clone();
@@ -459,12 +459,12 @@ impl Reqster {
             (t.req.clone(), t.coll, t.uid)
         };
         if req.url.trim().is_empty() {
-            window.push_notification(t!("Type the server address (for example localhost:50051)."), cx);
+            window.toast(t!("Type the server address (for example localhost:50051)."), cx);
             return;
         }
         if req.grpc.method.trim().is_empty() {
             if matches!(self.tab().schema, SchemaState::Ready(_)) {
-                window.push_notification(t!("Pick a method."), cx);
+                window.toast(t!("Pick a method."), cx);
             } else {
                 // first we need to know which methods exist
                 self.grpc_load_schema(window, cx);

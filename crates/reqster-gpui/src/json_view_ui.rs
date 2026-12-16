@@ -2,13 +2,14 @@
 //! response. Only the rows that fit on screen are drawn, so a huge response
 //! does not freeze the window.
 
+use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use std::collections::HashSet;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _,
+    ActiveTheme as _, Icon, IconName, Sizable as _,
     button::ButtonVariants as _,
     h_flex,
     input::Input,
@@ -162,13 +163,13 @@ impl Reqster {
         let text = self.jt.as_ref().and_then(|jt| jt.value.as_ref()).and_then(|v| json_tree::value_text(v, pointer));
         if let Some(text) = text {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
-            window.push_notification(t!("Value copied."), cx);
+            window.toast(t!("Value copied."), cx);
         }
     }
 
     fn copy_json_path(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(path.to_string()));
-        window.push_notification(t!("Path copied: {path}", path = path), cx);
+        window.toast(t!("Path copied: {path}", path = path), cx);
     }
 
     /// The tree with its filter bar. `None` if the body is not valid JSON

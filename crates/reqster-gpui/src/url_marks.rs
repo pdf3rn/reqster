@@ -5,6 +5,7 @@
 //! and with red when they don't. The strip under the URL lists the missing
 //! ones, and its button opens a dialog with one field per variable.
 
+use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use std::rc::Rc;
 
@@ -203,7 +204,7 @@ impl Reqster {
             match m.kind {
                 UrlTokenKind::Variable => {
                     if let Some(e) = self.save_var_value(&m.name, &value, place) {
-                        window.push_notification(e, cx);
+                        window.toast(e, cx);
                     }
                     vars_changed = true;
                 }
@@ -585,7 +586,7 @@ impl Reqster {
                 }
                 let place = self.url_pop_place.unwrap_or_else(|| self.default_place());
                 if let Some(e) = self.save_var_value(&name, &value, place) {
-                    window.push_notification(e, cx);
+                    window.toast(e, cx);
                 }
                 self.persist();
             }

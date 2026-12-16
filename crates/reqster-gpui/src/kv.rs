@@ -4,10 +4,11 @@
 //! Variable tables also have a search box, hidden secret values, a counter
 //! and warnings about repeated names.
 
+use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
-    ActiveTheme as _, IconName, Selectable as _, Sizable as _, WindowExt as _,
+    ActiveTheme as _, IconName, Selectable as _, Sizable as _,
     button::ButtonVariants as _,
     checkbox::Checkbox,
     h_flex,
@@ -677,7 +678,7 @@ impl Render for KvEditor {
                                         .tooltip(t!("Copy {reference}", reference = reference.clone()))
                                         .on_click(move |_, w, cx| {
                                             cx.write_to_clipboard(ClipboardItem::new_string(reference.clone()));
-                                            w.push_notification(t!("Copied {reference}", reference = reference.clone()), cx);
+                                            w.toast(t!("Copied {reference}", reference = reference.clone()), cx);
                                         }),
                                 )
                             }))

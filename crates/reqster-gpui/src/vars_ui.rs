@@ -2,9 +2,10 @@
 //! environment, and add, empty, the ones the requests use that have no
 //! value yet.
 
+use crate::toast::Toast as _;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _, button::ButtonVariants as _, checkbox::Checkbox, h_flex,
+    ActiveTheme as _, Disableable as _, Sizable as _, button::ButtonVariants as _, checkbox::Checkbox, h_flex,
     menu::{DropdownMenu as _, PopupMenuItem},
     popover::{Popover, PopoverState},
     scroll::ScrollableElement as _,
@@ -111,7 +112,7 @@ impl Reqster {
             (n, 0) => t!("{n} variables copied.", n = n),
             (n, k) => t!("{n} copied; {k} were already here and kept their value.", n = n, k = k),
         };
-        window.push_notification(msg, cx);
+        window.toast(msg, cx);
     }
 
     /// Adds, empty, the ticked variables that are not in the list yet.
@@ -125,7 +126,7 @@ impl Reqster {
         rows.extend(names.into_iter().map(|name| KeyValue::new(name, "")));
         self.dlg_kv.update(cx, |e, cx| e.reset(&rows, window, cx));
         let msg = if n == 1 { t!("1 variable added. Fill in its value.").to_string() } else { t!("{n} variables added. Fill in their values.", n = n) };
-        window.push_notification(msg, cx);
+        window.toast(msg, cx);
     }
 }
 

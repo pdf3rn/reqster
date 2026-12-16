@@ -1,6 +1,7 @@
 //! Client certificates (mTLS): per domain, with PEM files or a PFX.
 //! They apply to HTTP, WebSocket and gRPC, in the app and in reqster-cli.
 
+use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use std::sync::Arc;
 
@@ -92,7 +93,7 @@ impl Reqster {
                 self.ws.settings = s;
                 self.persist();
             }
-            Err(e) => window.push_notification(t!("Could not apply: {e}", e = e), cx),
+            Err(e) => window.toast(t!("Could not apply: {e}", e = e), cx),
         }
         cx.notify();
     }
@@ -152,7 +153,7 @@ impl Reqster {
         for e in ids {
             e.update(cx, |s, cx| s.set_value("", window, cx));
         }
-        window.push_notification(t!("Certificate added."), cx);
+        window.toast(t!("Certificate added."), cx);
     }
 
     fn toggle_cert(&mut self, ix: usize, on: bool, window: &mut Window, cx: &mut Cx) {

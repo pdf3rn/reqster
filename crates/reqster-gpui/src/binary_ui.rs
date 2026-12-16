@@ -1,9 +1,10 @@
 //! Binary responses: pictures are shown as they are, and any other file
 //! can be opened with the app the system uses for it.
 
+use crate::toast::Toast as _;
 use std::sync::Arc;
 
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, WindowExt as _, button::ButtonVariants as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, button::ButtonVariants as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use gpui_kit::assets::IconName as Lucide;
@@ -52,7 +53,7 @@ impl Reqster {
                 let p = path.to_string_lossy().replace('\\', "/");
                 cx.open_url(&format!("file:///{}", p.trim_start_matches('/')));
             }
-            Err(e) => window.push_notification(t!("The file could not be opened: {error}", error = e.to_string()), cx),
+            Err(e) => window.toast(t!("The file could not be opened: {error}", error = e.to_string()), cx),
         }
     }
 

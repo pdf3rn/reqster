@@ -1,9 +1,10 @@
 //! Response examples: save the current response, view them, rename them and
 //! delete them. They are saved with the request and travel on export.
 
+use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::{button::ButtonVariants as _, h_flex, input::Editor, v_flex, ActiveTheme as _, Sizable as _, WindowExt as _};
+use gpui_kit::component::{button::ButtonVariants as _, h_flex, input::Editor, v_flex, ActiveTheme as _, Sizable as _};
 use gpui_kit::*;
 use reqster_core::{t, Item, ResponseData};
 use uuid::Uuid;
@@ -47,7 +48,7 @@ impl Reqster {
         } else {
             t!("Example '{name}' added. Save the request in a collection to keep it.", name = name)
         };
-        window.push_notification(msg, cx);
+        window.toast(msg, cx);
         cx.notify();
     }
 
@@ -85,7 +86,7 @@ impl Reqster {
         let Some(ix) = t.req.examples.iter().position(|e| e.id == id) else { return };
         let ex = t.req.examples.remove(ix);
         self.store_examples();
-        window.push_notification(t!("Example '{name}' deleted.", name = ex.name), cx);
+        window.toast(t!("Example '{name}' deleted.", name = ex.name), cx);
         cx.notify();
     }
 

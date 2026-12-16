@@ -1,5 +1,6 @@
 //! Confirmation, variables in use and keyboard shortcut dialogs.
 
+use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use std::rc::Rc;
 
@@ -189,7 +190,7 @@ impl Reqster {
             } else {
                 t!("{n} tabs with unsaved changes stayed open.", n = kept)
             };
-            window.push_notification(msg, cx);
+            window.toast(msg, cx);
         }
         cx.notify();
     }

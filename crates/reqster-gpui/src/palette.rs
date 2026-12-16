@@ -94,6 +94,11 @@ pub fn load_fonts(cx: &mut App) {
     }
 }
 
+/// Whether the dark theme is on.
+pub fn is_dark() -> bool {
+    DARK.load(Ordering::Relaxed)
+}
+
 /// Switches to the requested theme and applies the Reqster palette on top.
 pub fn set_mode(dark: bool, window: Option<&mut Window>, cx: &mut App) {
     DARK.store(dark, Ordering::Relaxed);

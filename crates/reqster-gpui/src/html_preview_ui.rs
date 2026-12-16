@@ -2,7 +2,8 @@
 //! (headings, lists, tables, links), and a button that opens the page in
 //! the system browser exactly as the server sent it.
 
-use gpui_kit::component::{WindowExt as _, text::{TextView, TextViewState}};
+use crate::toast::Toast as _;
+use gpui_kit::component::text::{TextView, TextViewState};
 use gpui_kit::*;
 use reqster_core::formatting;
 use reqster_core::t;
@@ -73,7 +74,7 @@ impl Reqster {
                 let p = path.to_string_lossy().replace('\\', "/");
                 cx.open_url(&format!("file:///{}", p.trim_start_matches('/')));
             }
-            Err(e) => window.push_notification(t!("The page could not be opened: {error}", error = e.to_string()), cx),
+            Err(e) => window.toast(t!("The page could not be opened: {error}", error = e.to_string()), cx),
         }
     }
 }

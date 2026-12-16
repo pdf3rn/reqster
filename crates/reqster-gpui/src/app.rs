@@ -1,5 +1,6 @@
 //! Application state and logic (no drawing).
 
+use crate::toast::Toast as _;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -1086,7 +1087,7 @@ impl Reqster {
 
     pub fn reopen_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((req, coll, dirty)) = self.closed_tabs.pop() else {
-            window.push_notification(t!("There are no closed tabs to reopen."), cx);
+            window.toast(t!("There are no closed tabs to reopen."), cx);
             return;
         };
         // If it comes from a collection and is still open, just show it.
@@ -1265,7 +1266,7 @@ impl Reqster {
             return;
         }
         if self.tab().req.url.trim().is_empty() {
-            window.push_notification(t!("Type a URL before sending."), cx);
+            window.toast(t!("Type a URL before sending."), cx);
             return;
         }
         let (req, coll, uid) = {
@@ -1461,7 +1462,7 @@ impl Reqster {
         let auth = self.effective_auth(&req, coll);
         let s = curl::to_curl(&req, &auth, &self.scope(coll));
         cx.write_to_clipboard(ClipboardItem::new_string(s));
-        window.push_notification(t!("cURL command copied."), cx);
+        window.toast(t!("cURL command copied."), cx);
     }
 
     /// Code that repeats the active tab's request.
@@ -1488,7 +1489,7 @@ impl Reqster {
     pub fn copy_code(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let code = self.generated_code(self.code_lang);
         cx.write_to_clipboard(ClipboardItem::new_string(code));
-        window.push_notification(t!("{lang} code copied.", lang = self.code_lang.label()), cx);
+        window.toast(t!("{lang} code copied.", lang = self.code_lang.label()), cx);
     }
 
     /// Saves the generated code to a file with the language's extension.
@@ -1511,8 +1512,8 @@ impl Reqster {
         };
         crate::file_dialog::save(file, window, cx, move |_, path, window, cx| {
             match std::fs::write(&path, code) {
-                Ok(_) => window.push_notification(t!("Code saved to {path}", path = path.display()), cx),
-                Err(e) => window.push_notification(t!("Could not save: {e}", e = e), cx),
+                Ok(_) => window.toast(t!("Code saved to {path}", path = path.display()), cx),
+                Err(e) => window.toast(t!("Could not save: {e}", e = e), cx),
             }
         });
     }
@@ -1546,7 +1547,7 @@ impl Reqster {
                 r.body_text()
             };
             cx.write_to_clipboard(ClipboardItem::new_string(text));
-            window.push_notification(t!("Response copied."), cx);
+            window.toast(t!("Response copied."), cx);
         }
     }
 
@@ -1567,8 +1568,8 @@ impl Reqster {
         let body = r.body.clone();
         crate::file_dialog::save(self.response_file_name(), window, cx, move |_, path, window, cx| {
             match std::fs::write(&path, body) {
-                Ok(_) => window.push_notification(t!("Saved to {path}", path = path.display()), cx),
-                Err(e) => window.push_notification(t!("Could not save: {e}", e = e), cx),
+                Ok(_) => window.toast(t!("Saved to {path}", path = path.display()), cx),
+                Err(e) => window.toast(t!("Could not save: {e}", e = e), cx),
             }
         });
     }
@@ -1586,7 +1587,7 @@ impl Reqster {
         }
         self.tab_mut().dirty = false;
         self.persist();
-        window.push_notification(t!("Request saved."), cx);
+        window.toast(t!("Request saved."), cx);
         cx.notify();
         true
     }
@@ -1715,7 +1716,7 @@ impl Reqster {
                     }))
             })
             .autohide(true);
-        window.push_notification(note, cx);
+        window.toast(note, cx);
     }
 
     /// Puts back the last deleted thing, in the same place.
@@ -1735,7 +1736,7 @@ impl Reqster {
             }
             Trashed::Item { cid, parent, pos, item } => {
                 let Some(c) = self.ws.collection_mut(cid) else {
-                    window.push_notification(t!("The collection no longer exists; it could not be undone."), cx);
+                    window.toast(t!("The collection no longer exists; it could not be undone."), cx);
                     return;
                 };
                 let list = match c.children_mut(parent) {
@@ -1753,7 +1754,7 @@ impl Reqster {
             }
         }
         self.persist();
-        window.push_notification(name, cx);
+        window.toast(name, cx);
         cx.notify();
     }
 
@@ -1774,7 +1775,7 @@ impl Reqster {
         let auth = self.effective_auth(&req, Some(cid));
         let s = curl::to_curl(&req, &auth, &self.scope(Some(cid)));
         cx.write_to_clipboard(ClipboardItem::new_string(s));
-        window.push_notification(t!("cURL command copied."), cx);
+        window.toast(t!("cURL command copied."), cx);
     }
 
     /// Renames a saved request and its open tabs.
@@ -1806,7 +1807,7 @@ impl Reqster {
                 if let Some(Item::Folder(f)) = self.ws.collection(cid).and_then(|c| c.find(id)) {
                     let inner = Collection { items: f.items.clone(), ..Collection::new("") };
                     if inner.find(dest).is_some() {
-                        window.push_notification(t!("A folder cannot go inside itself."), cx);
+                        window.toast(t!("A folder cannot go inside itself."), cx);
                         return;
                     }
                 }
@@ -1848,7 +1849,7 @@ impl Reqster {
             None => self.ws.collection(to_coll).map(|c| c.name.clone()),
         }
         .unwrap_or_default();
-        window.push_notification(t!("'{name}' moved to '{dest}'.", name = name, dest = dest), cx);
+        window.toast(t!("'{name}' moved to '{dest}'.", name = name, dest = dest), cx);
         cx.notify();
     }
 
@@ -1871,7 +1872,7 @@ impl Reqster {
         match result {
             Ok(pretty) => {
                 if pretty == target {
-                    window.push_notification(t!("The {lang} is already formatted.", lang = lang.label()), cx);
+                    window.toast(t!("The {lang} is already formatted.", lang = lang.label()), cx);
                     return;
                 }
                 let t = self.tab_mut();
@@ -1885,7 +1886,7 @@ impl Reqster {
                 }
                 cx.notify();
             }
-            Err(e) => window.push_notification(e, cx),
+            Err(e) => window.toast(e, cx),
         }
     }
 
@@ -1896,8 +1897,8 @@ impl Reqster {
         let file = format!("{}.collection.json", c.name);
         crate::file_dialog::save(file, window, cx, move |_, path, window, cx| {
             match std::fs::write(&path, json) {
-                Ok(_) => window.push_notification(t!("Exported to {path}", path = path.display()), cx),
-                Err(e) => window.push_notification(t!("Could not export: {e}", e = e), cx),
+                Ok(_) => window.toast(t!("Exported to {path}", path = path.display()), cx),
+                Err(e) => window.toast(t!("Could not export: {e}", e = e), cx),
             }
         });
     }
@@ -1978,7 +1979,7 @@ impl Reqster {
                     }))
             })
             .autohide(true);
-        window.push_notification(note, cx);
+        window.toast(note, cx);
         cx.notify();
         true
     }
@@ -1993,7 +1994,7 @@ impl Reqster {
         if t.starts_with("curl") {
             let req = curl::from_curl(t).map_err(|e| e.to_string())?;
             self.open_request(req, None, window, cx);
-            window.push_notification(t!("cURL imported into a new tab."), cx);
+            window.toast(t!("cURL imported into a new tab."), cx);
             return Ok(());
         }
         match interchange::import(t).map_err(|e| e.to_string())? {
@@ -2001,13 +2002,13 @@ impl Reqster {
                 let msg = t!("Collection '{name}' imported with {n} requests.", name = c.name, n = c.requests().len());
                 self.ws.collections.push(c);
                 self.side_section = 0;
-                window.push_notification(msg, cx);
+                window.toast(msg, cx);
             }
             interchange::Imported::Environment(e) => {
                 let msg = t!("Environment '{name}' imported.", name = e.name);
                 self.ws.environments.push(e);
                 self.side_section = 1;
-                window.push_notification(msg, cx);
+                window.toast(msg, cx);
             }
         }
         self.persist();
@@ -2024,9 +2025,9 @@ impl Reqster {
         crate::file_dialog::open(dialog, window, cx, |this, path, window, cx| match std::fs::read_to_string(&path) {
             Ok(text) => match this.import_text(&text, window, cx) {
                 Ok(()) => window.close_dialog(cx),
-                Err(e) => window.push_notification(t!("Could not import: {e}", e = e), cx),
+                Err(e) => window.toast(t!("Could not import: {e}", e = e), cx),
             },
-            Err(e) => window.push_notification(t!("Could not read the file: {e}", e = e), cx),
+            Err(e) => window.toast(t!("Could not read the file: {e}", e = e), cx),
         });
     }
 
@@ -2100,8 +2101,8 @@ impl Reqster {
         let file = format!("{}.environment.json", e.name);
         crate::file_dialog::save(file, window, cx, move |_, path, window, cx| {
             match std::fs::write(&path, json) {
-                Ok(_) => window.push_notification(t!("Environment exported to {path}", path = path.display()), cx),
-                Err(e) => window.push_notification(t!("Could not export: {e}", e = e), cx),
+                Ok(_) => window.toast(t!("Environment exported to {path}", path = path.display()), cx),
+                Err(e) => window.toast(t!("Could not export: {e}", e = e), cx),
             }
         });
     }
@@ -2140,17 +2141,17 @@ impl Reqster {
                 let current = env!("CARGO_PKG_VERSION");
                 match res {
                     Ok(Some(r)) if reqster_core::update_check::is_newer(current, &r.version) => {
-                        window.push_notification(
+                        window.toast(
                             t!("Reqster {new} is available. You have {current}.", new = r.version, current = current),
                             cx,
                         );
                         this.update = Some(r);
                     }
                     Ok(_) if manual => {
-                        window.push_notification(t!("You have the latest version ({current}).", current = current), cx)
+                        window.toast(t!("You have the latest version ({current}).", current = current), cx)
                     }
                     Err(e) if manual => {
-                        window.push_notification(t!("Could not check for a new version: {e}", e = e), cx)
+                        window.toast(t!("Could not check for a new version: {e}", e = e), cx)
                     }
                     _ => {}
                 }

@@ -19,6 +19,7 @@ mod repo_ui;
 mod graphql_ui;
 mod kv;
 mod palette;
+mod toast;
 mod realtime;
 mod ui;
 mod ui_help;

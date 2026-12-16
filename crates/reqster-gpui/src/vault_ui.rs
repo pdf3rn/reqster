@@ -4,6 +4,7 @@
 //! used as `{{vault:name}}`. The credentials dialog shows what a synced space
 //! would upload as it is, and moves it to the vault in one click.
 
+use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
@@ -157,7 +158,7 @@ impl Reqster {
                 true
             }
             Err(e) => {
-                window.push_notification(t!("Could not save the vault: {e}", e = e), cx);
+                window.toast(t!("Could not save the vault: {e}", e = e), cx);
                 false
             }
         }
@@ -168,7 +169,7 @@ impl Reqster {
         window.close_dialog(cx);
         match res {
             Ok(()) => self.open_vault_dialog(window, cx),
-            Err(e) => window.push_notification(t!("Could not start a new vault: {e}", e = e), cx),
+            Err(e) => window.toast(t!("Could not start a new vault: {e}", e = e), cx),
         }
     }
 
@@ -198,7 +199,7 @@ impl Reqster {
         if loud {
             self.open_credentials_dialog(window, cx);
         } else if first {
-            window.push_notification(
+            window.toast(
                 t!("Sync paused: this space has passwords or tokens written as they are. Click the shield to move them to the vault."),
                 cx,
             );
@@ -211,7 +212,7 @@ impl Reqster {
         let found = self.credentials_in_space();
         if found.is_empty() {
             self.sync.held = 0;
-            window.push_notification(t!("No credentials written as they are: everything can go to the repo."), cx);
+            window.toast(t!("No credentials written as they are: everything can go to the repo."), cx);
             cx.notify();
             return;
         }
@@ -312,7 +313,7 @@ impl Reqster {
         let moved = match res {
             Ok(n) => n,
             Err(e) => {
-                window.push_notification(t!("Could not save them in the vault: {e}", e = e), cx);
+                window.toast(t!("Could not save them in the vault: {e}", e = e), cx);
                 return false;
             }
         };
@@ -333,7 +334,7 @@ impl Reqster {
         self.sync.held = 0;
         self.sync.allowed = None;
         let msg = if moved == 1 { t!("1 credential moved to the vault.").to_string() } else { t!("{n} credentials moved to the vault.", n = moved) };
-        window.push_notification(msg, cx);
+        window.toast(msg, cx);
         cx.notify();
         true
     }

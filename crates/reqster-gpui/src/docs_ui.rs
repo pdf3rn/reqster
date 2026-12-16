@@ -1,7 +1,7 @@
 //! Collection documentation: description, browser preview and export to
 //! HTML or Markdown.
 
-use gpui_kit::component::WindowExt as _;
+use crate::toast::Toast as _;
 use gpui_kit::*;
 use reqster_core::{docs, t};
 use uuid::Uuid;
@@ -44,7 +44,7 @@ impl Reqster {
                 let p = path.display().to_string().replace('\\', "/");
                 cx.open_url(&format!("file:///{}", p.trim_start_matches('/')))
             }
-            Err(e) => window.push_notification(t!("Could not create the page: {e}", e = e), cx),
+            Err(e) => window.toast(t!("Could not create the page: {e}", e = e), cx),
         }
     }
 
@@ -55,8 +55,8 @@ impl Reqster {
         let file = format!("{}.{ext}", file_stem(&c.name));
         crate::file_dialog::save(file, window, cx, move |_, path, window, cx| {
             match std::fs::write(&path, text) {
-                Ok(_) => window.push_notification(t!("Documentation saved to {path}", path = path.display()), cx),
-                Err(e) => window.push_notification(t!("Could not save: {e}", e = e), cx),
+                Ok(_) => window.toast(t!("Documentation saved to {path}", path = path.display()), cx),
+                Err(e) => window.toast(t!("Could not save: {e}", e = e), cx),
             }
         });
     }

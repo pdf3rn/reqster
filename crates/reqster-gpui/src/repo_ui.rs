@@ -1,6 +1,7 @@
 //! The repo panel of a synced space: what changed here and in the repo,
 //! request by request, the commit message, the branch and the history.
 
+use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use std::rc::Rc;
 
@@ -176,17 +177,17 @@ impl Reqster {
             self.load_editors(window, cx);
         }
         self.persist();
-        window.push_notification(t!("Change discarded."), cx);
+        window.toast(t!("Change discarded."), cx);
         cx.notify();
     }
 
     pub(crate) fn switch_branch(&mut self, branch: String, window: &mut Window, cx: &mut Cx) {
         if !self.local_changes().is_empty() {
-            window.push_notification(t!("Upload or discard your changes before switching branches."), cx);
+            window.toast(t!("Upload or discard your changes before switching branches."), cx);
             return;
         }
         if self.sync.running || self.sync.peeking {
-            window.push_notification(t!("Wait for the sync to finish."), cx);
+            window.toast(t!("Wait for the sync to finish."), cx);
             return;
         }
         let id = self.spaces.active;
@@ -210,11 +211,11 @@ impl Reqster {
         let accept: EnterAction = Rc::new(|this: &mut Reqster, window: &mut Window, cx: &mut Context<Reqster>| {
             let name = this.dlg_name.read(cx).value().trim().to_string();
             if name.is_empty() || name.contains(char::is_whitespace) || name.starts_with('-') || name.contains("..") {
-                window.push_notification(t!("That branch name is not valid."), cx);
+                window.toast(t!("That branch name is not valid."), cx);
                 return false;
             }
             if this.sync.running || this.sync.peeking {
-                window.push_notification(t!("Wait for the sync to finish."), cx);
+                window.toast(t!("Wait for the sync to finish."), cx);
                 return false;
             }
             let id = this.spaces.active;

@@ -1,5 +1,6 @@
 //! Drawing the interface with GPUI + gpui-component.
 
+use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use std::rc::Rc;
 
@@ -364,7 +365,7 @@ pub(crate) fn error_state(fallback: &'static str, raw: String, cx: &App) -> Div 
                             .ghost()
                             .on_click(move |_, window, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(copy_text.clone()));
-                                window.push_notification(t!("Details copied."), cx);
+                                window.toast(t!("Details copied."), cx);
                             }),
                     ),
                 ),
@@ -506,7 +507,7 @@ pub(crate) fn stats_row() -> Div {
 impl Render for Reqster {
     fn render(&mut self, window: &mut Window, cx: &mut Cx) -> impl IntoElement {
         if let Some(n) = self.startup_notice.take() {
-            window.push_notification(n, cx);
+            window.toast(n, cx);
         }
         // If the authorization dialog was closed another way, the fields
         // go back to the request.
@@ -2489,7 +2490,7 @@ const TEST_SNIPPETS: &[(&str, &str)] = &[
 /// Copies text and says what was copied.
 pub(crate) fn copy_text(text: String, note: SharedString, window: &mut Window, cx: &mut App) {
     cx.write_to_clipboard(ClipboardItem::new_string(text));
-    window.push_notification(note, cx);
+    window.toast(note, cx);
 }
 
 /// Name and value rows, as `Name: value` lines.
@@ -2660,7 +2661,7 @@ impl Reqster {
                     match this.import_text(&t, w, cx) {
                         Ok(()) => true,
                         Err(e) => {
-                            w.push_notification(t!("Could not import: {e}", e = e), cx);
+                            w.toast(t!("Could not import: {e}", e = e), cx);
                             false
                         }
                     }
@@ -3007,11 +3008,11 @@ impl Reqster {
                         {
                             Ok(r) if !r.is_empty() => r,
                             Ok(_) => {
-                                w.push_notification(t!("The data file has no rows."), cx);
+                                w.toast(t!("The data file has no rows."), cx);
                                 return false;
                             }
                             Err(e) => {
-                                w.push_notification(t!("Could not read the data file: {e}", e = e), cx);
+                                w.toast(t!("Could not read the data file: {e}", e = e), cx);
                                 return false;
                             }
                         }

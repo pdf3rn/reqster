@@ -1,5 +1,6 @@
 //! Authorization tab: kinds, fields and requesting OAuth 2.0 tokens.
 
+use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use reqster_core::i18n::tr;
 use reqster_core::{
@@ -12,7 +13,7 @@ use gpui_kit::component::{
     h_flex,
     input::{Input, InputState},
     menu::{DropdownMenu as _, PopupMenuItem},
-    v_flex, WindowExt as _,
+    v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -285,7 +286,7 @@ impl Reqster {
         });
         self.oauth_busy = true;
         if interactive {
-            window.push_notification(t!("The browser opened to sign in."), cx);
+            window.toast(t!("The browser opened to sign in."), cx);
         }
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
@@ -301,9 +302,9 @@ impl Reqster {
                                         oauth2::store(o, &tok);
                                     }
                                     this.load_auth_editors(window, cx);
-                                    window.push_notification(t!("Token obtained. Click Save to keep it."), cx);
+                                    window.toast(t!("Token obtained. Click Save to keep it."), cx);
                                 }
-                                _ => window.push_notification(t!("Token obtained (valid while the app is open)."), cx),
+                                _ => window.toast(t!("Token obtained (valid while the app is open)."), cx),
                             }
                             cx.notify();
                             return;
@@ -324,9 +325,9 @@ impl Reqster {
                         } else {
                             t!("Token obtained for the inherited authorization (valid while the app is open).")
                         };
-                        window.push_notification(msg, cx);
+                        window.toast(msg, cx);
                     }
-                    Ok(Err(e)) => window.push_notification(e.to_string(), cx),
+                    Ok(Err(e)) => window.toast(e.to_string(), cx),
                     Err(_) => {}
                 }
                 cx.notify();

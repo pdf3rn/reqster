@@ -1,6 +1,7 @@
 //! Saved cookies: the manager dialog (list by site, add, edit, delete) and
 //! the switch that turns cookies on or off for a collection.
 
+use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
@@ -189,7 +190,7 @@ impl Reqster {
                     f.editing = None;
                     f.error.clear();
                 }
-                window.push_notification(t!("Cookie saved."), cx);
+                window.toast(t!("Cookie saved."), cx);
             }
             Err(e) => {
                 if let Some(f) = &mut self.cookie_form {

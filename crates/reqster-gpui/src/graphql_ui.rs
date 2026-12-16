@@ -1,6 +1,7 @@
 //! GraphQL autocomplete: the server schema is read (introspection) and the
 //! query editor suggests fields, arguments and values.
 
+use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -13,7 +14,7 @@ use gpui_kit::component::{
     button::ButtonVariants as _,
     h_flex,
     input::{CompletionProvider, Rope},
-    ActiveTheme as _, Sizable as _, WindowExt as _,
+    ActiveTheme as _, Sizable as _,
 };
 use gpui_kit::*;
 use lsp_types::{CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse, Documentation};
@@ -105,7 +106,7 @@ impl Reqster {
         }
         let key = self.gql_key();
         if key.is_empty() {
-            window.push_notification(t!("Type the GraphQL server URL."), cx);
+            window.toast(t!("Type the GraphQL server URL."), cx);
             return;
         }
         let (mut req, coll) = (self.tab().req.clone(), self.tab().coll);
@@ -140,7 +141,7 @@ impl Reqster {
                         let n = s.user_type_count();
                         this.gql.schemas.insert(key.clone(), Arc::new(s));
                         this.sync_gql_schema();
-                        window.push_notification(t!("Schema loaded: {n} types.", n = n), cx);
+                        window.toast(t!("Schema loaded: {n} types.", n = n), cx);
                     }
                     Err(e) => this.gql.error = Some((key, e)),
                 }

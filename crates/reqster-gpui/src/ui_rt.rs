@@ -615,7 +615,7 @@ impl Reqster {
             .child(crate::ui::btn("copy-resp").icon(IconName::Copy).label(t!("Copy")).xsmall().ghost().on_click(cx.listener(|this, _, w, cx| {
                 if let Some(v) = &this.tab().grpc {
                     cx.write_to_clipboard(ClipboardItem::new_string(grpc_text(v)));
-                    gpui_kit::component::WindowExt::push_notification(w, t!("Response copied."), cx);
+                    crate::toast::Toast::toast(w, t!("Response copied."), cx);
                 }
             })));
         let status_msg = v

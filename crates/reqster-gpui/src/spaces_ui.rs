@@ -1,6 +1,7 @@
 //! Workspaces and their Git sync: switching, creating, renaming and deleting
 //! spaces, and the dialog to connect a repo.
 
+use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -108,7 +109,7 @@ impl Reqster {
         let space = self.spaces.active().clone();
         let Some(cfg) = space.git.clone().filter(|g| !g.remote.trim().is_empty()) else {
             if loud {
-                window.push_notification(t!("This space is not connected to a repo."), cx);
+                window.toast(t!("This space is not connected to a repo."), cx);
             }
             return;
         };
@@ -191,7 +192,7 @@ impl Reqster {
                             (false, true) => t!("Done: I pulled the repo's changes."),
                             (false, false) => t!("All up to date: there was nothing new."),
                         };
-                        window.push_notification(msg, cx);
+                        window.toast(msg, cx);
                     }
                 }
                 Err(e) => {
@@ -201,7 +202,7 @@ impl Reqster {
                         g.last_error = Some(text.clone());
                     }
                     if loud || self.sync.conflict {
-                        window.push_notification(t!("Could not sync. {text}", text = text), cx);
+                        window.toast(t!("Could not sync. {text}", text = text), cx);
                     }
                 }
             }
@@ -222,7 +223,7 @@ impl Reqster {
             return;
         }
         if self.sync.running {
-            window.push_notification(t!("Wait for the sync to finish before switching spaces."), cx);
+            window.toast(t!("Wait for the sync to finish before switching spaces."), cx);
             return;
         }
         self.persist();
@@ -252,7 +253,7 @@ impl Reqster {
         // Know the branches and what came in before the menu is opened.
         self.peek_repo(window, cx);
         if let Some(n) = loaded.notice {
-            window.push_notification(n, cx);
+            window.toast(n, cx);
         }
         cx.notify();
     }
@@ -273,7 +274,7 @@ impl Reqster {
         let accept: EnterAction = Rc::new(move |this: &mut Reqster, window: &mut Window, cx: &mut Context<Reqster>| {
             let n = this.dlg_name.read(cx).value().trim().to_string();
             if n.is_empty() {
-                window.push_notification(t!("Type a name."), cx);
+                window.toast(t!("Type a name."), cx);
                 return false;
             }
             match kind {
@@ -337,7 +338,7 @@ impl Reqster {
     fn delete_space(&mut self, id: Uuid, window: &mut Window, cx: &mut Cx) {
         if self.spaces.active == id {
             if self.sync.running {
-                window.push_notification(t!("Wait for the sync to finish."), cx);
+                window.toast(t!("Wait for the sync to finish."), cx);
                 return;
             }
             let personal = self.spaces.spaces.iter().find(|e| e.is_personal()).map(|e| e.id);
@@ -348,9 +349,9 @@ impl Reqster {
         match self.spaces.remove(id) {
             Ok(_) => {
                 let _ = spaces::save_index(&self.spaces);
-                window.push_notification(t!("Space deleted."), cx);
+                window.toast(t!("Space deleted."), cx);
             }
-            Err(e) => window.push_notification(t!("Could not delete the space's folder: {e}", e = e), cx),
+            Err(e) => window.toast(t!("Could not delete the space's folder: {e}", e = e), cx),
         }
         cx.notify();
     }
@@ -506,14 +507,14 @@ impl Reqster {
         let remote = self.dlg_name.read(cx).value().trim().to_string();
         let mut branch = self.dlg_name2.read(cx).value().trim().to_string();
         if remote.is_empty() {
-            window.push_notification(t!("Type the repo address."), cx);
+            window.toast(t!("Type the repo address."), cx);
             return false;
         }
         if branch.is_empty() {
             branch = "main".into();
         }
         if branch.contains(char::is_whitespace) || branch.starts_with('-') || branch.contains("..") {
-            window.push_notification(t!("That branch name is not valid."), cx);
+            window.toast(t!("That branch name is not valid."), cx);
             return false;
         }
         let auto = self.dlg_flag_a;
@@ -546,7 +547,7 @@ impl Reqster {
         }
         self.sync = SyncUi::default();
         let _ = spaces::save_index(&self.spaces);
-        window.push_notification(t!("The space no longer syncs. What is in the repo was not touched."), cx);
+        window.toast(t!("The space no longer syncs. What is in the repo was not touched."), cx);
         cx.notify();
     }
 

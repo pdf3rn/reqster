@@ -1,6 +1,6 @@
 //! Starts and stops the mock server of each collection from its menu.
 
-use gpui_kit::component::WindowExt as _;
+use crate::toast::Toast as _;
 use gpui_kit::*;
 use reqster_core::mock::{self, MockTable};
 use reqster_core::t;
@@ -16,7 +16,7 @@ impl Reqster {
     pub fn toggle_mock(&mut self, cid: Uuid, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(m) = self.mocks.remove(&cid) {
             m.stop();
-            window.push_notification(t!("Mock server stopped."), cx);
+            window.toast(t!("Mock server stopped."), cx);
             cx.notify();
             return;
         }
@@ -25,7 +25,7 @@ impl Reqster {
         };
         let table = MockTable::from_collection(c);
         if table.is_empty() {
-            window.push_notification(
+            window.toast(
                 t!("This collection has no saved response examples yet. Save a response as an example first."),
                 cx,
             );
@@ -37,20 +37,20 @@ impl Reqster {
                 let url = srv.url();
                 cx.write_to_clipboard(ClipboardItem::new_string(url.clone()));
                 self.mocks.insert(cid, srv);
-                window.push_notification(
+                window.toast(
                     t!("Mock server at {url} with {n} routes. The address was copied.", url = url, n = routes),
                     cx,
                 );
                 cx.notify();
             }
-            Err(e) => window.push_notification(t!("Could not start the mock server: {e}", e = e), cx),
+            Err(e) => window.toast(t!("Could not start the mock server: {e}", e = e), cx),
         }
     }
 
     pub fn copy_mock_url(&mut self, cid: Uuid, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(url) = self.mock_url(cid) {
             cx.write_to_clipboard(ClipboardItem::new_string(url));
-            window.push_notification(t!("Address copied."), cx);
+            window.toast(t!("Address copied."), cx);
         }
     }
 
