@@ -92,6 +92,14 @@ fn git_cmd(dir: &Path) -> Command {
         c.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
     }
     c.env("LC_ALL", "C");
+    // On Windows a console program opens its own window unless told not
+    // to; without this a black window flashes on every git call.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        c.creation_flags(CREATE_NO_WINDOW);
+    }
     c
 }
 
