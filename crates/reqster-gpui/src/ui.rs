@@ -492,7 +492,8 @@ pub(crate) fn meta_line(items: Vec<String>, cx: &App) -> Div {
 /// Details row above each response: same height and alignment in
 /// HTTP, WebSocket and gRPC.
 pub(crate) fn stats_row() -> Div {
-    h_flex().min_h(px(28.)).gap_x_3().gap_y_1().flex_wrap().items_center()
+    // Room on the right for the layout button in the panel's corner.
+    h_flex().min_h(px(28.)).pr(px(26.)).gap_x_3().gap_y_1().flex_wrap().items_center()
 }
 
 impl Render for Reqster {
@@ -599,22 +600,6 @@ impl Reqster {
             .child(div().w(px(6.)))
             .child(self.render_space_switcher(cx))
             .child(div().w(px(10.)))
-            .child(
-                crate::ui::btn("top-import")
-                    .icon(Lucide::Import)
-                    .label(t!("Import"))
-                    .small()
-                    .ghost()
-                    .on_click(cx.listener(|this, _, w, cx| this.open_import_dialog(w, cx))),
-            )
-            .child(
-                crate::ui::btn("top-newcoll")
-                    .icon(Lucide::FolderPlus)
-                    .label(t!("New collection"))
-                    .small()
-                    .ghost()
-                    .on_click(cx.listener(|this, _, w, cx| this.open_name_dialog(NameDialog::NewCollection, w, cx))),
-            )
             .child(div().flex_1().min_w(px(12.)))
             .child(
                 h_flex()
@@ -692,47 +677,18 @@ impl Reqster {
                                     .on_click(act(&view, move |this, _, cx| this.set_active_env(Some(id), cx))),
                             );
                         }
-                        menu.separator().item(
-                            PopupMenuItem::new(t!("New environment…")).icon(IconName::Plus)
-                                .on_click(act(&view, |this, w, cx| this.open_env_dialog(EnvTarget::New, w, cx))),
-                        )
+                        menu.separator()
+                            .item(
+                                PopupMenuItem::new(t!("Variables in use…")).icon(Lucide::Braces)
+                                    .on_click(act(&view, |this, w, cx| this.open_vars_dialog(w, cx))),
+                            )
+                            .item(
+                                PopupMenuItem::new(t!("New environment…")).icon(IconName::Plus)
+                                    .on_click(act(&view, |this, w, cx| this.open_env_dialog(EnvTarget::New, w, cx))),
+                            )
                     }),
             )
-            .child(
-                crate::ui::btn("top-vars")
-                    .icon(IconName::Eye)
-                    .small()
-                    .ghost()
-                    .tooltip(t!("See variables in use"))
-                    .on_click(cx.listener(|this, _, w, cx| this.open_vars_dialog(w, cx))),
-            )
-            .child(
-                crate::ui::btn("top-vault")
-                    .icon(Lucide::LockKeyhole)
-                    .small()
-                    .ghost()
-                    .tooltip(t!("Vault: credentials kept on this computer only"))
-                    .on_click(cx.listener(|this, _, w, cx| this.open_vault_dialog(w, cx))),
-            )
-            .child(
-                crate::ui::btn("top-cookies")
-                    .icon(Lucide::Cookie)
-                    .small()
-                    .ghost()
-                    .tooltip(t!("Cookies saved for the next requests"))
-                    .on_click(cx.listener(|this, _, w, cx| this.open_cookies_dialog(w, cx))),
-            )
-            .child(div().w(px(6.)))
-            .child(div().w(px(1.)).h(px(18.)).bg(cx.theme().border))
-            .child(div().w(px(6.)))
-            .child(
-                crate::ui::btn("top-keys")
-                    .icon(Lucide::Keyboard)
-                    .small()
-                    .ghost()
-                    .tooltip(t!("Keyboard shortcuts (Ctrl+/)"))
-                    .on_click(cx.listener(|this, _, w, cx| this.open_shortcuts_dialog(w, cx))),
-            )
+            .child(div().w(px(4.)))
             .child(
                 crate::ui::btn("top-settings")
                     .icon(IconName::Settings)
@@ -740,14 +696,6 @@ impl Reqster {
                     .ghost()
                     .tooltip(t!("Settings"))
                     .on_click(cx.listener(|this, _, w, cx| this.open_settings_dialog(w, cx))),
-            )
-            .child(
-                crate::ui::btn("top-theme")
-                    .icon(if self.dark { IconName::Sun } else { IconName::Moon })
-                    .small()
-                    .ghost()
-                    .tooltip(t!("Switch theme"))
-                    .on_click(cx.listener(|this, _, w, cx| this.toggle_theme(w, cx))),
             )
     }
 
@@ -779,13 +727,41 @@ impl Reqster {
                 ),
             )
             .when(self.side_section == 0, |d| {
+                let view = cx.entity().downgrade();
                 d.child(
-                    div().px_3().pb_2().child(
-                        Input::new(&self.side_search)
-                            .small()
-                            .cleanable(true)
-                            .prefix(Icon::new(IconName::Search).xsmall().text_color(muted)),
-                    ),
+                    h_flex()
+                        .px_3()
+                        .pb_2()
+                        .gap_1()
+                        .child(
+                            div().flex_1().min_w_0().child(
+                                Input::new(&self.side_search)
+                                    .small()
+                                    .cleanable(true)
+                                    .prefix(Icon::new(Lucide::ListFilter).xsmall().text_color(muted)),
+                            ),
+                        )
+                        .child(
+                            crate::ui::btn("side-add")
+                                .icon(IconName::Plus)
+                                .small()
+                                .ghost()
+                                .tooltip(t!("New"))
+                                .dropdown_menu(move |menu, _, _| {
+                                    menu.item(
+                                        PopupMenuItem::new(t!("New request")).icon(Lucide::Send).on_click(act(&view, |this, w, cx| this.new_tab(w, cx))),
+                                    )
+                                    .item(
+                                        PopupMenuItem::new(t!("New collection…"))
+                                            .icon(Lucide::FolderPlus)
+                                            .on_click(act(&view, |this, w, cx| this.open_name_dialog(NameDialog::NewCollection, w, cx))),
+                                    )
+                                    .separator()
+                                    .item(
+                                        PopupMenuItem::new(t!("Import…")).icon(Lucide::Import).on_click(act(&view, |this, w, cx| this.open_import_dialog(w, cx))),
+                                    )
+                                }),
+                        ),
                 )
             })
             .child(if self.side_section == 0 {
@@ -811,11 +787,23 @@ impl Reqster {
                     .child(t!("No collections yet."))
                     .child(t!("Create one or import a JSON file or a cURL command."))
                     .child(
-                        crate::ui::btn("empty-import")
-                            .icon(Lucide::Import)
-                            .label(t!("Import"))
-                            .small()
-                            .on_click(cx.listener(|this, _, w, cx| this.open_import_dialog(w, cx))),
+                        h_flex()
+                            .gap_2()
+                            .child(
+                                crate::ui::btn("empty-newcoll")
+                                    .icon(Lucide::FolderPlus)
+                                    .label(t!("New collection"))
+                                    .small()
+                                    .on_click(cx.listener(|this, _, w, cx| this.open_name_dialog(NameDialog::NewCollection, w, cx))),
+                            )
+                            .child(
+                                crate::ui::btn("empty-import")
+                                    .icon(Lucide::Import)
+                                    .label(t!("Import"))
+                                    .small()
+                                    .ghost()
+                                    .on_click(cx.listener(|this, _, w, cx| this.open_import_dialog(w, cx))),
+                            ),
                     ),
             );
         }
@@ -919,14 +907,27 @@ impl Reqster {
                     .when(is_active, |d| d.bg(theme.list_active))
                     .hover(|s| s.bg(theme.list_hover))
                     .on_click(cx.listener(move |this, _, w, cx| this.open_env_dialog(EnvTarget::Env(id), w, cx)))
-                    .child(
-                        Checkbox::new(SharedString::from(format!("env-on-{id}")))
+                    .child({
+                        // A radio mark: only one environment is in use at a time.
+                        let tip = if is_active { t!("Turn off") } else { t!("Use this environment") };
+                        div()
+                            .id(SharedString::from(format!("env-on-{id}")))
+                            .flex_none()
+                            .size(px(14.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(if is_active { theme.primary } else { theme.input })
+                            .flex()
+                            .items_center()
+                            .justify_center()
                             .cursor_pointer()
-                            .checked(is_active)
-                            .on_click(cx.listener(move |this, on: &bool, _, cx| {
-                                this.set_active_env(if *on { Some(id) } else { None }, cx)
-                            })),
-                    )
+                            .when(is_active, |d| d.child(div().size(px(6.)).rounded_full().bg(theme.primary)))
+                            .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(tip).build(w, cx))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.set_active_env(if is_active { None } else { Some(id) }, cx)
+                            }))
+                    })
                     .when_some(e.color.as_deref().and_then(palette::env_color), |d, c| d.child(env_dot(c, 8.)))
                     .child(div().flex_1().truncate().child(e.name.clone()))
                     .child(div().text_meta().text_color(muted).child(format!("{} var.", e.variables.len())))
@@ -1062,7 +1063,6 @@ impl Reqster {
         let dragging = cx.has_active_drag();
         let can_reopen = !self.closed_tabs.is_empty();
         let theme = cx.theme();
-        let beside = self.ws.settings.response_beside;
         let border = theme.border;
         let mut strip = h_flex()
             .id("tabstrip")
@@ -1183,21 +1183,7 @@ impl Reqster {
                     .on_click(cx.listener(|this, _, w, cx| this.new_tab(w, cx))),
             ),
         );
-        h_flex()
-            .h(px(34.))
-            .border_b_1()
-            .border_color(border)
-            .child(strip)
-            .child(
-                div().flex_none().px_2().child(
-                    crate::ui::btn("layout-toggle")
-                        .icon(if beside { Lucide::PanelBottom } else { Lucide::PanelRight })
-                        .ghost()
-                        .small()
-                        .tooltip(if beside { t!("Show the response below") } else { t!("Show the response beside") })
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_response_beside(cx))),
-                ),
-            )
+        h_flex().h(px(34.)).border_b_1().border_color(border).child(strip)
     }
 
     fn render_request_line(&mut self, window: &mut Window, cx: &mut Cx) -> impl IntoElement {
@@ -1451,14 +1437,12 @@ impl Reqster {
                             .icon(IconName::Ellipsis)
                             .ghost()
                             .dropdown_menu(move |menu, _, _| {
-                                let menu = if matches!(kind, RequestKind::Http | RequestKind::Sse) {
+                                let menu = menu.item(PopupMenuItem::new(t!("Save as…")).icon(Lucide::Save).on_click(act(&v, |this, w, cx| this.open_save_dialog(w, cx))));
+                                if matches!(kind, RequestKind::Http | RequestKind::Sse) {
                                     menu.item(PopupMenuItem::new(t!("Copy as cURL")).icon(IconName::SquareTerminal).on_click(act(&v, |this, w, cx| this.copy_curl(w, cx))))
-                                        .item(PopupMenuItem::new(t!("Generate code…")).icon(Lucide::CodeXml).on_click(act(&v, |this, w, cx| this.open_code_dialog(w, cx))))
                                 } else {
                                     menu
-                                };
-                                menu.item(PopupMenuItem::new(t!("Save as…")).icon(Lucide::Save).on_click(act(&v, |this, w, cx| this.open_save_dialog(w, cx))))
-                                    .item(PopupMenuItem::new(t!("Rename…")).icon(Lucide::Pencil).on_click(act(&v, |this, w, cx| this.open_name_dialog(NameDialog::RenameRequest, w, cx))))
+                                }
                             })
                     }),
             )
@@ -2012,16 +1996,7 @@ impl Reqster {
                                     .tooltip(t!("Shows the page with its format"))
                                     .on_click(cx.listener(|this, _, w, cx| this.set_response_view(3, w, cx))),
                             )
-                        })
-                        .child(
-                            crate::ui::btn("resp-hex")
-                                .label(t!("Hex"))
-                                .xsmall()
-                                .ghost()
-                                .selected(view_ix == 4)
-                                .tooltip(t!("The bytes as hexadecimal"))
-                                .on_click(cx.listener(|this, _, w, cx| this.set_response_view(4, w, cx))),
-                        ),
+                        }),
                 )
                 .child(div().w(px(8.)))
             })
@@ -2045,15 +2020,22 @@ impl Reqster {
                     .ghost()
                     .on_click(cx.listener(|this, _, w, cx| this.copy_response(w, cx))),
             )
-            .child(
-                crate::ui::btn("save-resp")
-                    .icon(Lucide::Download)
-                    .when(!compact, |b| b.label(t!("Save…")))
-                    .when(compact, |b| b.tooltip(t!("Save the response to a file")))
-                    .xsmall()
-                    .ghost()
-                    .on_click(cx.listener(|this, _, w, cx| this.save_response_file(w, cx))),
-            );
+            .child({
+                let v = cx.entity().downgrade();
+                let body = self.resp_section == 0;
+                crate::ui::btn("resp-more").icon(IconName::Ellipsis).xsmall().ghost().tooltip(t!("More options")).dropdown_menu(move |menu, _, _| {
+                    menu.when(body, |m| {
+                        m.item(
+                            PopupMenuItem::new(t!("Hex view"))
+                                .icon(Lucide::Binary)
+                                .checked(hex)
+                                .on_click(act(&v, move |this, w, cx| this.set_response_view(if hex { 5 } else { 4 }, w, cx))),
+                        )
+                        .separator()
+                    })
+                    .item(PopupMenuItem::new(t!("Save to file…")).icon(Lucide::Download).on_click(act(&v, |this, w, cx| this.save_response_file(w, cx))))
+                })
+            });
 
         let fills_body = self.resp_section == 0 && (in_tree || binary_view.is_some());
         let content: AnyElement = match self.resp_section {
@@ -2155,15 +2137,27 @@ impl Reqster {
 
 /// Response panel frame: with the divider on top, or on the
 /// left when the response is beside.
-pub(crate) fn response_shell(beside: bool, cx: &App) -> Div {
+pub(crate) fn response_shell(beside: bool, cx: &mut Cx) -> Div {
     let border = cx.theme().border;
     v_flex()
         .size_full()
+        .relative()
         .when(beside, |d| d.border_l_1())
         .when(!beside, |d| d.border_t_1())
         .border_color(border)
         .px_3()
         .pt_2()
+        // Where the response goes, in the corner of its own panel.
+        .child(
+            div().absolute().top(px(12.)).right(px(10.)).child(
+                crate::ui::btn("layout-toggle")
+                    .icon(if beside { Lucide::PanelBottom } else { Lucide::PanelRight })
+                    .ghost()
+                    .xsmall()
+                    .tooltip(if beside { t!("Show the response below") } else { t!("Show the response beside") })
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_response_beside(cx))),
+            ),
+        )
 }
 
 impl Reqster {
@@ -2498,11 +2492,18 @@ impl Reqster {
                 NameDialog::RenameFolder(cid, fid) => this.rename_folder(cid, fid, n, cx),
                 NameDialog::RenameItem(cid, rid) => this.rename_request(cid, rid, n, cx),
                 NameDialog::RenameRequest => {
-                    if !n.trim().is_empty() {
-                        let t = this.tab_mut();
-                        t.req.name = n.trim().to_string();
-                        t.dirty = true;
-                        cx.notify();
+                    // A saved request is renamed in its collection right away,
+                    // the same as from the tree; a draft only changes its tab.
+                    let (coll, rid) = (this.tab().coll, this.tab().req.id);
+                    match coll.filter(|&cid| this.ws.collection(cid).and_then(|c| c.find(rid)).is_some()) {
+                        Some(cid) => this.rename_request(cid, rid, n, cx),
+                        None if !n.trim().is_empty() => {
+                            let t = this.tab_mut();
+                            t.req.name = n.trim().to_string();
+                            t.dirty = true;
+                            cx.notify();
+                        }
+                        None => {}
                     }
                 }
             }

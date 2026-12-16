@@ -287,7 +287,7 @@ impl Reqster {
                 .child(crate::ui::btn("dlg-cancel").label(t!("Cancel")).on_click(|_, w, cx| w.close_dialog(cx)))
                 .child(
                     crate::ui::btn("creds-move")
-                        .icon(Lucide::LockKeyhole)
+                        .icon(Lucide::KeyRound)
                         .label(t!("Move to the vault and sync"))
                         .primary()
                         .on_click(act(&view, |this, w, cx| {

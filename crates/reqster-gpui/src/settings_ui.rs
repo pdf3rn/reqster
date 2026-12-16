@@ -362,7 +362,7 @@ impl Reqster {
                             btn("set-check-now")
                                 .label(t!("Check now"))
                                 .small()
-                                .ghost()
+                                .outline()
                                 .on_click(cx.listener(|this, _, w, cx| this.check_for_update(true, w, cx))),
                         )
                         .child(switch("set-updates", updates, cx, |s, on| s.check_updates = on)),
@@ -504,7 +504,7 @@ impl Reqster {
                     t!("Vault"),
                     None,
                     btn("set-vault")
-                        .icon(Lucide::LockKeyhole)
+                        .icon(Lucide::KeyRound)
                         .label(t!("Open vault"))
                         .small()
                         .outline()

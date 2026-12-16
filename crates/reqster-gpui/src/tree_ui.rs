@@ -11,7 +11,7 @@ use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _,
     button::ButtonVariants as _,
     h_flex,
-    menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem},
+    menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem},
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -397,7 +397,28 @@ impl Reqster {
                 let v = view.clone();
                 let tg = targets.clone();
                 let drag = DragTreeItem { cid, id: fid, label: name.clone(), badge: None, grab: Point::default() };
+                let fmenu: MenuFn = Rc::new(move |menu: PopupMenu, w: &mut Window, cx: &mut Context<PopupMenu>| {
+                        let menu = menu
+                            .item(PopupMenuItem::new(t!("New request")).icon(IconName::Plus).on_click(act(&v, move |this, w, cx| this.add_request_to_folder(cid, fid, w, cx))))
+                            .item(PopupMenuItem::new(t!("Folder settings…")).icon(Lucide::Settings2).on_click(act(&v, move |this, w, cx| this.open_folder_dialog(cid, fid, CollSection::General, w, cx))))
+                            .separator()
+                            .item(PopupMenuItem::new(t!("Rename…")).icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::RenameFolder(cid, fid), w, cx))));
+                        let v2 = v.clone();
+                        let tg = tg.clone();
+                        menu.submenu_with_icon(Some(Icon::new(Lucide::FolderInput)), t!("Move to"), w, cx, move |mut sub, _, _| {
+                            for (to_c, to_f, label) in tg.iter().cloned() {
+                                if to_f == Some(fid) {
+                                    continue;
+                                }
+                                sub = sub.item(PopupMenuItem::new(label).on_click(act(&v2, move |this, w, cx| this.move_item(cid, fid, to_c, to_f, w, cx))));
+                            }
+                            sub
+                        })
+                        .separator()
+                        .item(PopupMenuItem::new(t!("Delete folder…")).icon(Lucide::Trash).danger().on_click(act(&v, move |this, w, cx| this.ask_delete_folder(cid, fid, w, cx))))
+                });
                 marks(base(format!("fold-{fid}")), fid)
+                    .group(SharedString::from(format!("fold-{fid}")))
                     .gap_1()
                     .pl(px(8. + depth as f32 * 12.))
                     .pr_2()
@@ -437,26 +458,8 @@ impl Reqster {
                     .child(IconName::FolderOpen)
                     .child(div().flex_1().truncate().child(name))
                     .when(scripts, |d| d.child(div().text_color(muted).child(Icon::new(Lucide::CodeXml).xsmall())))
-                    .context_menu(move |menu, w, cx| {
-                        let menu = menu
-                            .item(PopupMenuItem::new(t!("New request")).icon(IconName::Plus).on_click(act(&v, move |this, w, cx| this.add_request_to_folder(cid, fid, w, cx))))
-                            .item(PopupMenuItem::new(t!("Folder settings…")).icon(Lucide::Settings2).on_click(act(&v, move |this, w, cx| this.open_folder_dialog(cid, fid, CollSection::General, w, cx))))
-                            .separator()
-                            .item(PopupMenuItem::new(t!("Rename…")).icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::RenameFolder(cid, fid), w, cx))));
-                        let v2 = v.clone();
-                        let tg = tg.clone();
-                        menu.submenu_with_icon(Some(Icon::new(Lucide::FolderInput)), t!("Move to"), w, cx, move |mut sub, _, _| {
-                            for (to_c, to_f, label) in tg.iter().cloned() {
-                                if to_f == Some(fid) {
-                                    continue;
-                                }
-                                sub = sub.item(PopupMenuItem::new(label).on_click(act(&v2, move |this, w, cx| this.move_item(cid, fid, to_c, to_f, w, cx))));
-                            }
-                            sub
-                        })
-                        .separator()
-                        .item(PopupMenuItem::new(t!("Delete folder…")).icon(Lucide::Trash).danger().on_click(act(&v, move |this, w, cx| this.ask_delete_folder(cid, fid, w, cx))))
-                    })
+                    .child(row_more(format!("fold-{fid}"), fmenu.clone()))
+                    .context_menu(move |m, w, cx| fmenu(m, w, cx))
                     .into_any_element()
             }
             TreeRow::Req { cid, rid, name, method, kind, depth } => {
@@ -466,8 +469,30 @@ impl Reqster {
                 let v = view.clone();
                 let tg = targets.clone();
                 let drag = DragTreeItem { cid, id: rid, label: name.clone(), badge: Some(badge), grab: Point::default() };
+                let rmenu: MenuFn = Rc::new(move |menu: PopupMenu, w: &mut Window, cx: &mut Context<PopupMenu>| {
+                        let menu = menu
+                            .item(PopupMenuItem::new(t!("Open")).icon(Lucide::ExternalLink).on_click(act(&v, move |this, w, cx| {
+                                if let Some(r) = this.saved_request(cid, rid) {
+                                    this.open_request(r, Some(cid), w, cx);
+                                }
+                            })))
+                            .item(PopupMenuItem::new(t!("Rename…")).icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::RenameItem(cid, rid), w, cx))))
+                            .item(PopupMenuItem::new(t!("Duplicate")).icon(Lucide::CopyPlus).on_click(act(&v, move |this, w, cx| this.duplicate_item(cid, rid, w, cx))))
+                            .item(PopupMenuItem::new(t!("Copy as cURL")).icon(IconName::SquareTerminal).on_click(act(&v, move |this, w, cx| this.copy_curl_of(cid, rid, w, cx))));
+                        let v2 = v.clone();
+                        let tg = tg.clone();
+                        menu.submenu_with_icon(Some(Icon::new(Lucide::FolderInput)), t!("Move to"), w, cx, move |mut sub, _, _| {
+                            for (to_c, to_f, label) in tg.iter().cloned() {
+                                sub = sub.item(PopupMenuItem::new(label).on_click(act(&v2, move |this, w, cx| this.move_item(cid, rid, to_c, to_f, w, cx))));
+                            }
+                            sub
+                        })
+                        .separator()
+                        .item(PopupMenuItem::new(t!("Delete…")).icon(Lucide::Trash).danger().on_click(act(&v, move |this, w, cx| this.ask_delete_item(cid, rid, w, cx))))
+                });
                 marks(base(format!("req-{rid}")), rid)
-                    .gap_1p5()
+                    .group(SharedString::from(format!("req-{rid}")))
+                    .gap_1()
                     .pl(px(22. + depth as f32 * 12.))
                     .pr_2()
                     .on_drag(drag, |d, grab, _, cx| {
@@ -495,29 +520,10 @@ impl Reqster {
                             this.open_name_dialog(NameDialog::RenameItem(cid, rid), w, cx);
                         }
                     }))
-                    .child(div().w(crate::palette::badge_w(38.)).flex_shrink_0().whitespace_nowrap().text_meta().font_weight(FontWeight::BOLD).text_color(badge.1).child(badge.0))
+                    .child(div().w(crate::palette::badge_w(32.)).flex_shrink_0().whitespace_nowrap().text_size(gpui_kit::component::text_scale::text_px(10.)).font_weight(FontWeight::BOLD).text_color(badge.1).child(badge.0))
                     .child(div().flex_1().truncate().child(name))
-                    .context_menu(move |menu, w, cx| {
-                        let menu = menu
-                            .item(PopupMenuItem::new(t!("Open")).icon(Lucide::ExternalLink).on_click(act(&v, move |this, w, cx| {
-                                if let Some(r) = this.saved_request(cid, rid) {
-                                    this.open_request(r, Some(cid), w, cx);
-                                }
-                            })))
-                            .item(PopupMenuItem::new(t!("Rename…")).icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_name_dialog(NameDialog::RenameItem(cid, rid), w, cx))))
-                            .item(PopupMenuItem::new(t!("Duplicate")).icon(Lucide::CopyPlus).on_click(act(&v, move |this, w, cx| this.duplicate_item(cid, rid, w, cx))))
-                            .item(PopupMenuItem::new(t!("Copy as cURL")).icon(IconName::SquareTerminal).on_click(act(&v, move |this, w, cx| this.copy_curl_of(cid, rid, w, cx))));
-                        let v2 = v.clone();
-                        let tg = tg.clone();
-                        menu.submenu_with_icon(Some(Icon::new(Lucide::FolderInput)), t!("Move to"), w, cx, move |mut sub, _, _| {
-                            for (to_c, to_f, label) in tg.iter().cloned() {
-                                sub = sub.item(PopupMenuItem::new(label).on_click(act(&v2, move |this, w, cx| this.move_item(cid, rid, to_c, to_f, w, cx))));
-                            }
-                            sub
-                        })
-                        .separator()
-                        .item(PopupMenuItem::new(t!("Delete…")).icon(Lucide::Trash).danger().on_click(act(&v, move |this, w, cx| this.ask_delete_item(cid, rid, w, cx))))
-                    })
+                    .child(row_more(format!("req-{rid}"), rmenu.clone()))
+                    .context_menu(move |m, w, cx| rmenu(m, w, cx))
                     .into_any_element()
             }
             TreeRow::Empty => div()
@@ -532,6 +538,21 @@ impl Reqster {
                 .into_any_element(),
         }
     }
+}
+
+type MenuFn = Rc<dyn Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu>;
+
+/// "..." button that shows while the pointer is over the row and opens the
+/// same menu as a right click.
+fn row_more(group: String, menu: MenuFn) -> impl IntoElement {
+    div().flex_none().invisible().group_hover(SharedString::from(group.clone()), |d| d.visible()).child(
+        crate::ui::btn(SharedString::from(format!("{group}-more")))
+            .icon(IconName::Ellipsis)
+            .ghost()
+            .xsmall()
+            .tooltip(t!("More options"))
+            .dropdown_menu(move |m, w, cx| menu(m, w, cx)),
+    )
 }
 
 #[cfg(test)]

@@ -3665,3 +3665,60 @@ hace {n} d
 
 URL
 URL
+
+Filter
+Filtrar
+
+Branches
+Ramas
+
+Changes and history…
+Cambios e historial…
+
+Could not sync
+No se pudo sincronizar
+
+New space
+Nuevo espacio
+
+Not synced yet
+Sin sincronizar todavía
+
+Repo settings…
+Ajustes del repo…
+
+Review credentials…
+Revisar credenciales…
+
+Space
+Espacio
+
+Spaces
+Espacios
+
+Sync paused
+Sincronización en pausa
+
+Sync paused: {what} would go to the repo as they are.
+Sincronización en pausa: {what} irían al repo tal cual.
+
+Synced at {time}
+Sincronizado a las {time}
+
+Your changes conflict with the repo's
+Tus cambios chocan con los del repo
+
+Hex view
+Vista hex
+
+Import…
+Importar…
+
+New collection…
+Nueva colección…
+
+Variables in use…
+Variables en uso…
+
+Add it to the vault
+Agregala al vault

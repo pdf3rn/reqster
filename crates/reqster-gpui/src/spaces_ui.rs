@@ -209,7 +209,7 @@ impl Reqster {
         }
         if std::mem::take(&mut self.sync.again) && !self.sync.conflict {
             self.sync_now(Prefer::Merge, false, window, cx);
-        } else if self.sync.panel && self.spaces.active == space {
+        } else if (self.sync.panel || self.sync.status.is_none()) && self.spaces.active == space && !self.sync.conflict {
             self.peek_repo(window, cx);
         }
         cx.notify();
@@ -249,6 +249,8 @@ impl Reqster {
         self.sync = SyncUi::default();
         self.persist();
         self.load_editors(window, cx);
+        // Know the branches and what came in before the menu is opened.
+        self.peek_repo(window, cx);
         if let Some(n) = loaded.notice {
             window.push_notification(n, cx);
         }
@@ -257,7 +259,7 @@ impl Reqster {
 
     pub fn open_space_dialog(&mut self, kind: SpaceDialog, window: &mut Window, cx: &mut Cx) {
         let (title, current) = match kind {
-            SpaceDialog::New => (t!("New workspace"), String::new()),
+            SpaceDialog::New => (t!("New space"), String::new()),
             SpaceDialog::Rename(id) => (
                 t!("Rename space"),
                 self.spaces.get(id).map(|e| e.name.clone()).unwrap_or_default(),
@@ -561,27 +563,26 @@ impl Reqster {
         let git = active.git.clone();
         let synced_active = git.as_ref().is_some_and(|g| !g.remote.trim().is_empty());
 
-        let mut row = h_flex().gap_0p5().child(
+        let mut row = h_flex().gap_1().child(
             crate::ui::btn("top-space")
                 .icon(Lucide::Layers)
                 .label(active.name.clone())
                 .small()
                 .ghost()
                 .dropdown_caret(true)
-                .tooltip(t!("Workspace"))
+                .tooltip(t!("Space"))
                 .dropdown_menu(move |menu, _, _| {
-                    let mut menu = menu.label(t!("Workspaces"));
-                    for (id, name, synced) in &spaces {
+                    let mut menu = menu.label(t!("Spaces"));
+                    for (id, name, _) in &spaces {
                         let id = *id;
-                        let mut item = PopupMenuItem::new(name.clone())
-                            .checked(id == active_id)
-                            .on_click(act(&view, move |this, w, cx| this.switch_space(id, w, cx)));
-                        if *synced {
-                            item = item.icon(Lucide::GitBranch);
-                        }
-                        menu = menu.item(item);
+                        menu = menu.item(
+                            PopupMenuItem::new(name.clone())
+                                .checked(id == active_id)
+                                .on_click(act(&view, move |this, w, cx| this.switch_space(id, w, cx))),
+                        );
                     }
-                    menu.separator()
+                    let mut menu = menu
+                        .separator()
                         .item(
                             PopupMenuItem::new(t!("New space…"))
                                 .icon(IconName::Plus)
@@ -591,60 +592,119 @@ impl Reqster {
                             PopupMenuItem::new(t!("Rename…"))
                                 .icon(Lucide::Pencil)
                                 .on_click(act(&view, move |this, w, cx| this.open_space_dialog(SpaceDialog::Rename(active_id), w, cx))),
-                        )
-                        .item(
-                            PopupMenuItem::new(if synced_active { t!("Repo…") } else { t!("Sync with Git…") })
-                                .icon(Lucide::GitBranch)
-                                .on_click(act(&view, |this, w, cx| this.open_repo_panel(w, cx))),
-                        )
-                        .separator()
-                        .item(
-                            PopupMenuItem::new(t!("Delete space…"))
-                                .icon(Lucide::Trash)
-                                .danger()
-                                .disabled(personal)
-                                .on_click(act(&view, move |this, w, cx| this.ask_delete_space(active_id, w, cx))),
-                        )
+                        );
+                    // A synced space has its own branch button for the repo.
+                    if !synced_active {
+                        menu = menu.item(
+                            PopupMenuItem::new(t!("Sync with Git…"))
+                                .icon(Lucide::FolderGit2)
+                                .on_click(act(&view, |this, w, cx| this.open_git_dialog(w, cx))),
+                        );
+                    }
+                    menu.separator().item(
+                        PopupMenuItem::new(t!("Delete space…"))
+                            .icon(Lucide::Trash)
+                            .danger()
+                            .disabled(personal)
+                            .on_click(act(&view, move |this, w, cx| this.ask_delete_space(active_id, w, cx))),
+                    )
                 }),
         );
 
-        if let Some(g) = git {
-            let held = self.sync.held;
-            let (icon, tip): (Lucide, String) = if self.sync.running {
-                (Lucide::RefreshCw, t!("Syncing…").into())
-            } else if held > 0 {
-                let what = if held == 1 { t!("1 credential").to_string() } else { t!("{n} credentials", n = held) };
-                (Lucide::ShieldAlert, t!("Sync paused: {what} would go to the repo as they are. Click to review.", what = what))
-            } else if self.sync.conflict {
-                (Lucide::CloudOff, t!("Your changes conflict with the repo's. Click to resolve it.").into())
-            } else if let Some(err) = &g.last_error {
-                (Lucide::CloudOff, t!("Could not sync: {err}", err = err))
-            } else if let Some(at) = g.last_sync {
-                let auto = if g.auto { String::new() } else { format!(" {}", t!("Automatic sync is off.")) };
-                (Lucide::CloudCheck, t!("Synced at {time}. Click to open the repo.{auto}", time = at.format("%H:%M"), auto = auto))
-            } else {
-                (Lucide::Cloud, t!("Not synced yet. Click to open the repo.").into())
-            };
-            let failed = !self.sync.running && (self.sync.conflict || g.last_error.is_some());
-            let danger = cx.theme().danger;
-            let warning = cx.theme().warning;
-            let held = held > 0 && !self.sync.running;
-            row = row.child(
-                crate::ui::btn("top-sync")
-                    .icon(gpui_kit::component::Icon::new(icon).when(failed && !held, |i| i.text_color(danger)).when(held, |i| i.text_color(warning)))
-                    .small()
-                    .ghost()
-                    .loading(self.sync.running)
-                    .tooltip(tip)
-                    .on_click(cx.listener(move |this, _, w, cx| {
-                        if held {
-                            this.open_credentials_dialog(w, cx);
-                        } else {
-                            this.open_repo_panel(w, cx);
-                        }
-                    })),
-            );
+        if let Some(g) = git.filter(|g| !g.remote.trim().is_empty()) {
+            row = row.child(self.render_branch_button(&g, cx));
         }
         row
+    }
+
+    /// The branch the space syncs with, and a menu to look after the repo.
+    fn render_branch_button(&self, g: &GitSync, cx: &mut Cx) -> impl IntoElement {
+        let view = cx.entity().downgrade();
+        let held = if self.sync.running { 0 } else { self.sync.held };
+        let failed = !self.sync.running && (self.sync.conflict || g.last_error.is_some());
+        let (state, tip): (String, String) = if self.sync.running {
+            (t!("Syncing…").into(), t!("Syncing…").into())
+        } else if held > 0 {
+            let what = if held == 1 { t!("1 credential").to_string() } else { t!("{n} credentials", n = held) };
+            (t!("Sync paused").into(), t!("Sync paused: {what} would go to the repo as they are.", what = what))
+        } else if self.sync.conflict {
+            (t!("Your changes conflict with the repo's").into(), t!("Your changes conflict with the repo's").into())
+        } else if let Some(err) = &g.last_error {
+            (t!("Could not sync").into(), t!("Could not sync: {err}", err = err))
+        } else if let Some(at) = g.last_sync {
+            let s: String = t!("Synced at {time}", time = at.format("%H:%M"));
+            let tip = if g.auto { s.clone() } else { format!("{s}. {}", t!("Automatic sync is off.")) };
+            (s, tip)
+        } else {
+            (t!("Not synced yet").into(), t!("Not synced yet").into())
+        };
+        let color = if held > 0 {
+            Some(cx.theme().warning)
+        } else if failed {
+            Some(cx.theme().danger)
+        } else {
+            None
+        };
+        let current = g.branch.clone();
+        let branches: Vec<String> = match &self.sync.status {
+            Some(st) if !st.branches.is_empty() => st.branches.clone(),
+            _ => vec![current.clone()],
+        };
+        let busy = self.sync.running;
+        crate::ui::btn("top-branch")
+            .icon(gpui_kit::component::Icon::new(Lucide::GitBranch).when_some(color, |i, c| i.text_color(c)))
+            .label(current.clone())
+            .small()
+            .ghost()
+            .loading(self.sync.running)
+            .dropdown_caret(true)
+            .tooltip(tip)
+            .dropdown_menu(move |menu, _, _| {
+                let mut menu = menu.label(state.clone());
+                if held > 0 {
+                    menu = menu.item(
+                        PopupMenuItem::new(t!("Review credentials…"))
+                            .icon(Lucide::ShieldAlert)
+                            .on_click(act(&view, |this, w, cx| this.open_credentials_dialog(w, cx))),
+                    );
+                }
+                let mut menu = menu
+                    .item(
+                        PopupMenuItem::new(t!("Sync now"))
+                            .icon(Lucide::RefreshCw)
+                            .disabled(busy)
+                            .on_click(act(&view, |this, w, cx| this.sync_now(Prefer::Merge, true, w, cx))),
+                    )
+                    .item(
+                        PopupMenuItem::new(t!("Changes and history…"))
+                            .icon(Lucide::FolderGit2)
+                            .on_click(act(&view, |this, w, cx| this.open_repo_panel(w, cx))),
+                    )
+                    .separator()
+                    .label(t!("Branches"));
+                for b in &branches {
+                    let name = b.clone();
+                    menu = menu.item(
+                        PopupMenuItem::new(b.clone())
+                            .checked(*b == current)
+                            .on_click(act(&view, move |this, w, cx| {
+                                if this.spaces.active().git.as_ref().is_some_and(|g| g.branch != name) {
+                                    this.switch_branch(name.clone(), w, cx);
+                                }
+                            })),
+                    );
+                }
+                menu.item(
+                    PopupMenuItem::new(t!("New branch…"))
+                        .icon(Lucide::GitBranchPlus)
+                        .on_click(act(&view, |this, w, cx| this.open_new_branch_dialog(w, cx))),
+                )
+                .separator()
+                .item(
+                    PopupMenuItem::new(t!("Repo settings…"))
+                        .icon(Lucide::Settings2)
+                        .on_click(act(&view, |this, w, cx| this.open_git_dialog(w, cx))),
+                )
+            })
     }
 }

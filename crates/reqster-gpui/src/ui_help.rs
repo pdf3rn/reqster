@@ -3,6 +3,7 @@
 use crate::palette::TextScale as _;
 use std::rc::Rc;
 
+use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
     ActiveTheme as _, Sizable as _, WindowExt as _,
     button::{ButtonVariant, ButtonVariants as _},
@@ -275,6 +276,10 @@ impl Reqster {
                 .find(|k| k.enabled && k.key == name)
                 .map(|k| if k.secret { t!("•••••• (secret)").to_string() } else { k.value.clone() })
         };
+        if let Some(secret) = name.strip_prefix(reqster_core::vault::PREFIX) {
+            let v = reqster_core::vault::global().read().unwrap_or_else(|e| e.into_inner());
+            return v.get(secret).map(|_| (t!("•••••• (secret)").to_string(), t!("Vault").to_string()));
+        }
         if let Some(env) = self.ws.active_env() {
             if let Some(v) = find(&env.variables) {
                 return Some((v, t!("Environment '{name}'", name = env.name)));
@@ -334,6 +339,7 @@ impl Reqster {
             for (n, o) in &used {
                 body = match o {
                     Some((v, origin)) => body.child(row(n.clone(), Some(v.clone()), origin.clone())),
+                    None if n.starts_with(reqster_core::vault::PREFIX) => body.child(row(n.clone(), None, t!("Add it to the vault").into())),
                     None => body.child(row(n.clone(), None, t!("Define it in an environment").into())),
                 };
             }
@@ -361,7 +367,8 @@ impl Reqster {
                 }
             }
 
-            let (v1, v2, v3) = (view.clone(), view.clone(), view.clone());
+            let (v1, v2, v3, v4) = (view.clone(), view.clone(), view.clone(), view.clone());
+            let uses_vault = used.iter().any(|(n, _)| n.starts_with(reqster_core::vault::PREFIX));
             let env_id = env.as_ref().map(|e| e.0);
             d.title(t!("Variables in use"))
                 .w(px(640.))
@@ -388,10 +395,16 @@ impl Reqster {
                                 let _ = v2.update(cx, |this, cx| this.open_collection_dialog(cid, crate::coll_ui::CollSection::Variables, w, cx));
                             }))
                         })
-                        .child(crate::ui::btn("vars-globals").label(t!("Globals")).ghost().on_click(move |_, w, cx| {
+                        .child(crate::ui::btn("vars-globals").label(t!("Globals")).on_click(move |_, w, cx| {
                             w.close_dialog(cx);
                             let _ = v3.update(cx, |this, cx| this.open_env_dialog(EnvTarget::Globals, w, cx));
                         }))
+                        .when(uses_vault, |f| {
+                            f.child(crate::ui::btn("vars-vault").icon(Lucide::KeyRound).label(t!("Vault")).on_click(move |_, w, cx| {
+                                w.close_dialog(cx);
+                                let _ = v4.update(cx, |this, cx| this.open_vault_dialog(w, cx));
+                            }))
+                        })
                         .child(div().flex_1())
                         .child(crate::ui::btn("vars-close").label(t!("Close")).on_click(|_, w, cx| w.close_dialog(cx))),
                 )

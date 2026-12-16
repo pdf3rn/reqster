@@ -12,7 +12,7 @@ by default, and you can pick one in Settings.
 
 ![Sent request](docs/screenshot-request.png)
 
-With the light theme (switch it with the sun or moon button at the top right),
+With the light theme (pick it in Settings, Appearance),
 while the headers table suggests values for `Accept`:
 
 ![Light theme and header suggestions](docs/screenshot-light-theme.png)
@@ -271,12 +271,13 @@ while the headers table suggests values for `Accept`:
   collection and each environment goes in its own JSON file, so changes by
   two people to different things merge on their own. With automatic sync,
   changes are pushed a few seconds after saving and new commits from the
-  repo are pulled every two minutes; the cloud icon next to the workspace
-  name shows the status and syncs when clicked. If both sides changed the
+  repo are pulled every two minutes. The branch button next to the space
+  name shows the status, and its menu syncs, switches or creates branches,
+  and opens the changes and history. If both sides changed the
   same thing, the app tells you and lets you keep yours or take the repo's.
   It uses the machine's git credentials and does not push the values of
   variables marked as secret.
-- Local vault (the lock at the top): passwords, tokens and keys kept
+- Local vault (in Settings): passwords, tokens and keys kept
   encrypted on your computer only, with the key in the system keychain (or
   in a file only your user can read when there is no keychain). Use them as
   `{{vault:name}}` anywhere a variable works, also from the terminal. They
@@ -284,7 +285,7 @@ while the headers table suggests values for `Accept`:
 - Before syncing with Git, the app looks for credentials written as they
   are (in authorization, headers, parameters, form fields and variables
   with names like token, password or api key). If it finds any, it pauses
-  the sync, shows the shield on the cloud icon and lists them, with one
+  the sync, marks the branch button and lists them, with one
   button that moves them all to the vault and leaves `{{vault:name}}` in
   their place. OAuth 2.0 tokens obtained by the app are not pushed either.
 

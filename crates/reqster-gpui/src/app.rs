@@ -441,7 +441,7 @@ impl Reqster {
         let grpc_imports = cx.new(|cx| {
             TextareaState::new(window, cx).rows(2).placeholder(t!("Folders for imports (one per line, optional)"))
         });
-        let side_search = input(window, cx, t!("Search requests"));
+        let side_search = input(window, cx, t!("Filter"));
         let jt_filter = input(window, cx, t!("Filter by key or value"));
         let palette_input = input(window, cx, t!("Search requests by name, URL or collection"));
         let dlg_name = input(window, cx, t!("Name"));
@@ -762,6 +762,7 @@ impl Reqster {
         this.apply_text_size(window, cx);
         this.apply_theme(window, cx);
         this.start_sync_ticker(window, cx);
+        this.peek_repo(window, cx);
         this.start_tabs_saver(window, cx);
         if this.ws.settings.check_updates {
             this.check_for_update(false, window, cx);
@@ -911,7 +912,7 @@ impl Reqster {
             (&self.binary, t!("Path of the file to send").into()),
             (&self.rt_client, t!("Random when empty").into()),
             (&self.dlg_data, t!("CSV or JSON file (optional)").into()),
-            (&self.side_search, t!("Search requests").into()),
+            (&self.side_search, t!("Filter").into()),
             (&self.jt_filter, t!("Filter by key or value").into()),
             (&self.palette_input, t!("Search requests by name, URL or collection").into()),
             (&self.dlg_name, t!("Name").into()),
@@ -2256,9 +2257,6 @@ impl Reqster {
         cx.notify();
     }
 
-    pub fn toggle_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.set_theme(if self.dark { "light" } else { "" }, window, cx);
-    }
 }
 
 /// Text of the gRPC response: one message as is, several as a JSON array.

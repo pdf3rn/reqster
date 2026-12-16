@@ -180,7 +180,7 @@ impl Reqster {
         cx.notify();
     }
 
-    fn switch_branch(&mut self, branch: String, window: &mut Window, cx: &mut Cx) {
+    pub(crate) fn switch_branch(&mut self, branch: String, window: &mut Window, cx: &mut Cx) {
         if !self.local_changes().is_empty() {
             window.push_notification(t!("Upload or discard your changes before switching branches."), cx);
             return;
@@ -202,7 +202,7 @@ impl Reqster {
         self.sync_now(Prefer::Remote, true, window, cx);
     }
 
-    fn open_new_branch_dialog(&mut self, window: &mut Window, cx: &mut Cx) {
+    pub(crate) fn open_new_branch_dialog(&mut self, window: &mut Window, cx: &mut Cx) {
         self.dlg_name.update(cx, |s, cx| {
             s.set_value("", window, cx);
             s.focus(window, cx);
