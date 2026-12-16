@@ -268,6 +268,8 @@ pub struct Reqster {
     pub dlg_name2: Entity<InputState>,
     pub dlg_text: Entity<TextareaState>,
     pub dlg_kv: Entity<KvEditor>,
+    /// Variables ticked in the "Add missing ones" list.
+    pub vars_pick: Vec<String>,
     pub vault_kv: Entity<KvEditor>,
     pub dlg_coll: Option<Uuid>,
     pub dlg_env: EnvTarget,
@@ -707,6 +709,7 @@ impl Reqster {
             dlg_name2,
             dlg_text,
             dlg_kv,
+            vars_pick: Vec::new(),
             vault_kv,
             dlg_coll: None,
             dlg_env: EnvTarget::New,

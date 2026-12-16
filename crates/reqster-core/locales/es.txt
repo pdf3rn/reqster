@@ -3722,3 +3722,15 @@ Variables en uso…
 
 Add it to the vault
 Agregala al vault
+
+Add {n}
+Agregar {n}
+
+Pick which variables the requests use with no value to add, empty.
+Elegí cuáles de las variables sin valor que usan las peticiones agregar, vacías.
+
+Used by the requests with no value. Tick the ones to add.
+Las usan las peticiones y no tienen valor. Marcá las que querés agregar.
+
+{places} and {n} more
+{places} y {n} más

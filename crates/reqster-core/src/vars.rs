@@ -406,27 +406,46 @@ fn fillable(name: &str) -> bool {
 /// their collection, their folders or the globals. With `only`, looks at
 /// that collection alone. Sorted, without repeats.
 pub fn used_without_value(ws: &Workspace, only: Option<uuid::Uuid>) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
+    missing_vars(ws, only).into_iter().map(|m| m.name).collect()
+}
+
+/// A variable the requests use that has no value, with where it is used.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MissingVar {
+    pub name: String,
+    /// "Collection / Request" for each request that uses it, or the
+    /// collection alone when its authorization does.
+    pub places: Vec<String>,
+}
+
+/// Like [`used_without_value`], with the requests that use each one.
+pub fn missing_vars(ws: &Workspace, only: Option<uuid::Uuid>) -> Vec<MissingVar> {
+    let mut out: Vec<MissingVar> = Vec::new();
     for c in ws.collections.iter().filter(|c| only.is_none_or(|id| id == c.id)) {
-        let mut texts: Vec<(Option<uuid::Uuid>, String)> = Vec::new();
-        texts.push((None, serde_json::to_string(&c.auth).unwrap_or_default()));
+        let mut texts: Vec<(Option<uuid::Uuid>, String, String)> = Vec::new();
+        texts.push((None, c.name.clone(), serde_json::to_string(&c.auth).unwrap_or_default()));
         for (_, r) in c.requests() {
-            texts.push((Some(r.id), serde_json::to_string(r).unwrap_or_default()));
+            texts.push((Some(r.id), format!("{} / {}", c.name, r.name), serde_json::to_string(r).unwrap_or_default()));
         }
-        for (item, text) in texts {
+        for (item, place, text) in texts {
             let scope = VarScope::new().layer(&ws.globals).layer(&c.variables);
             let scope = match item {
                 Some(id) => c.folder_chain(id).into_iter().fold(scope, |s, f| s.layer(&f.variables)),
                 None => scope,
             };
             for name in names_in(&text) {
-                if fillable(&name) && !scope.has_value(&name) && !out.contains(&name) {
-                    out.push(name);
+                if !fillable(&name) || scope.has_value(&name) {
+                    continue;
+                }
+                match out.iter_mut().find(|m| m.name == name) {
+                    Some(m) if !m.places.contains(&place) => m.places.push(place.clone()),
+                    Some(_) => {}
+                    None => out.push(MissingVar { name, places: vec![place.clone()] }),
                 }
             }
         }
     }
-    out.sort_by_key(|n| n.to_lowercase());
+    out.sort_by_key(|m| m.name.to_lowercase());
     out
 }
 
@@ -502,6 +521,8 @@ mod tests {
         let s = VarScope::for_item(&ws, Some(cid), Some(rid));
         assert_eq!(s.resolve("{{host}}/{{v}}"), "outer.io/2");
         assert_eq!(used_without_value(&ws, None), vec!["token".to_string()]);
+        let req_name = ws.collections[0].requests().first().map(|(_, r)| r.name.clone()).unwrap();
+        assert_eq!(missing_vars(&ws, None), vec![MissingVar { name: "token".into(), places: vec![format!("C / {req_name}")] }]);
 
         let mut env = Environment::new("Dev");
         env.variables.push(KeyValue::new("host", "env.io"));

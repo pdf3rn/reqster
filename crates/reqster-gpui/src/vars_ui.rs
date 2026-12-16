@@ -3,7 +3,14 @@
 //! value yet.
 
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::{Disableable as _, Sizable as _, WindowExt as _, button::ButtonVariants as _, h_flex, menu::{DropdownMenu as _, PopupMenuItem}};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _, button::ButtonVariants as _, checkbox::Checkbox, h_flex,
+    menu::{DropdownMenu as _, PopupMenuItem},
+    popover::{Popover, PopoverState},
+    scroll::ScrollableElement as _,
+    v_flex,
+};
+use crate::palette::TextScale as _;
 use gpui_kit::*;
 use reqster_core::model::KeyValue;
 use reqster_core::{t, vars};
@@ -62,13 +69,23 @@ impl Reqster {
                 }
                 menu
             });
-        let add = crate::ui::btn("vars-used")
-            .icon(Lucide::ListPlus)
-            .label(t!("Add missing ones"))
-            .small()
-            .ghost()
-            .tooltip(t!("Adds, empty, the variables the requests use that have no value."))
-            .on_click(act(view, move |this, w, cx| this.add_used_vars(target, w, cx)));
+        let only = match target {
+            VarsFor::Collection(cid) => Some(cid),
+            VarsFor::Env(_) => None,
+        };
+        let v = view.clone();
+        let add = Popover::new("vars-used-pop")
+            .anchor(Anchor::TopRight)
+            .trigger(
+                crate::ui::btn("vars-used")
+                    .icon(Lucide::ListPlus)
+                    .label(t!("Add missing ones"))
+                    .small()
+                    .ghost()
+                    .dropdown_caret(true)
+                    .tooltip(t!("Pick which variables the requests use with no value to add, empty.")),
+            )
+            .content(move |_, _, cx| missing_list(&v, only, target, cx));
         h_flex().gap_2().child(copy).child(add).into_any_element()
     }
 
@@ -97,18 +114,11 @@ impl Reqster {
         window.push_notification(msg, cx);
     }
 
-    fn add_used_vars(&mut self, target: VarsFor, window: &mut Window, cx: &mut Context<Self>) {
-        let only = match target {
-            VarsFor::Collection(cid) => Some(cid),
-            VarsFor::Env(_) => None,
-        };
+    /// Adds, empty, the ticked variables that are not in the list yet.
+    fn add_picked_vars(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut rows = self.dlg_kv.read(cx).rows(cx);
-        let names: Vec<String> = vars::used_without_value(&self.ws, only)
-            .into_iter()
-            .filter(|n| !rows.iter().any(|r| &r.key == n))
-            .collect();
+        let names: Vec<String> = std::mem::take(&mut self.vars_pick).into_iter().filter(|n| !rows.iter().any(|r| &r.key == n)).collect();
         if names.is_empty() {
-            window.push_notification(t!("Every variable the requests use already has a value or is in this list."), cx);
             return;
         }
         let n = names.len();
@@ -117,4 +127,104 @@ impl Reqster {
         let msg = if n == 1 { t!("1 variable added. Fill in its value.").to_string() } else { t!("{n} variables added. Fill in their values.", n = n) };
         window.push_notification(msg, cx);
     }
+}
+
+/// The variables the requests use with no value, each with a box and
+/// the requests that use it, so only the wanted ones get added.
+fn missing_list(view: &WeakEntity<Reqster>, only: Option<Uuid>, _target: VarsFor, cx: &mut Context<PopoverState>) -> AnyElement {
+    let pop = cx.entity();
+    let Some(this) = view.upgrade() else {
+        return div().into_any_element();
+    };
+    let (items, picked) = {
+        let r = this.read(cx);
+        let rows = r.dlg_kv.read(cx).rows(cx);
+        let items: Vec<vars::MissingVar> = vars::missing_vars(&r.ws, only).into_iter().filter(|m| !rows.iter().any(|k| k.key == m.name)).collect();
+        let picked: Vec<String> = r.vars_pick.iter().filter(|n| items.iter().any(|m| &m.name == *n)).cloned().collect();
+        (items, picked)
+    };
+    let theme = cx.theme();
+    let muted = theme.muted_foreground;
+    if items.is_empty() {
+        return div()
+            .w(px(320.))
+            .text_body()
+            .text_color(muted)
+            .child(t!("Every variable the requests use already has a value or is in this list."))
+            .into_any_element();
+    }
+    let mut list = v_flex().gap_1p5();
+    for m in &items {
+        let name = m.name.clone();
+        let on = picked.contains(&m.name);
+        let shown: Vec<&str> = m.places.iter().take(2).map(String::as_str).collect();
+        let mut where_ = shown.join(", ");
+        if m.places.len() > 2 {
+            where_ = t!("{places} and {n} more", places = where_, n = m.places.len() - 2);
+        }
+        let v = view.clone();
+        let p = pop.clone();
+        list = list.child(
+            v_flex()
+                .child(
+                    Checkbox::new(SharedString::from(format!("miss-{}", m.name)))
+                        .label(m.name.clone())
+                        .checked(on)
+                        .on_click(move |now: &bool, _, cx| {
+                            let now = *now;
+                            let name = name.clone();
+                            let _ = v.update(cx, |this, cx| {
+                                this.vars_pick.retain(|n| n != &name);
+                                if now {
+                                    this.vars_pick.push(name);
+                                }
+                                cx.notify();
+                            });
+                            p.update(cx, |_, cx| cx.notify());
+                        }),
+                )
+                .child(div().pl(px(24.)).text_meta().text_color(muted).truncate().child(where_)),
+        );
+    }
+    let all: Vec<String> = items.iter().map(|m| m.name.clone()).collect();
+    let n = picked.len();
+    let (v1, v2, v3) = (view.clone(), view.clone(), view.clone());
+    let (p1, p2, p3) = (pop.clone(), pop.clone(), pop.clone());
+    v_flex()
+        .w(px(380.))
+        .gap_2()
+        .child(div().text_meta().text_color(muted).child(t!("Used by the requests with no value. Tick the ones to add.")))
+        .child(div().id("miss-scroll").max_h(px(260.)).overflow_y_scrollbar().child(list))
+        .child(
+            h_flex()
+                .gap_1()
+                .child(crate::ui::btn("miss-all").label(t!("All")).xsmall().ghost().on_click(move |_, _, cx| {
+                    let all = all.clone();
+                    let _ = v1.update(cx, |this, cx| {
+                        this.vars_pick = all;
+                        cx.notify();
+                    });
+                    p1.update(cx, |_, cx| cx.notify());
+                }))
+                .child(crate::ui::btn("miss-none").label(t!("None")).xsmall().ghost().on_click(move |_, _, cx| {
+                    let _ = v2.update(cx, |this, cx| {
+                        this.vars_pick.clear();
+                        cx.notify();
+                    });
+                    p2.update(cx, |_, cx| cx.notify());
+                }))
+                .child(div().flex_1())
+                .child(
+                    crate::ui::btn("miss-add")
+                        .label(if n == 0 { t!("Add").to_string() } else { t!("Add {n}", n = n) })
+                        .small()
+                        .primary()
+                        .disabled(n == 0)
+                        .on_click(move |_, w, cx| {
+                            let _ = v3.update(cx, |this, cx| this.add_picked_vars(w, cx));
+                            p3.update(cx, |s, cx| s.dismiss(w, cx));
+                        }),
+                ),
+        )
+        .into_any_element()
 }
