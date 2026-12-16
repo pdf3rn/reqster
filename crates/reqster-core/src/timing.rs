@@ -72,10 +72,17 @@ impl Timing {
 pub(crate) struct Probe {
     pub dns: Vec<Duration>,
     pub connects: Vec<Duration>,
+    /// Redirects followed, in order.
+    pub redirects: Vec<crate::http::Redirect>,
 }
 
 tokio::task_local! {
     static PROBE: Arc<Mutex<Probe>>;
+}
+
+/// Notes a redirect of the send being measured.
+pub(crate) fn record_redirect(r: crate::http::Redirect) {
+    with_probe(|p| p.redirects.push(r));
 }
 
 fn with_probe(f: impl FnOnce(&mut Probe)) {
@@ -161,7 +168,7 @@ mod tests {
 
     #[test]
     fn builds_the_phases() {
-        let probe = Probe { dns: vec![Duration::from_millis(10)], connects: vec![Duration::from_millis(50)] };
+        let probe = Probe { dns: vec![Duration::from_millis(10)], connects: vec![Duration::from_millis(50)], ..Default::default() };
         let t = Timing::from_probe(&probe, Duration::from_millis(150), Duration::from_millis(170), true);
         assert_eq!(t.dns_ms, 10.0);
         assert_eq!(t.connect_ms, 40.0);

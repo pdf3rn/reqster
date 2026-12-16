@@ -9,9 +9,11 @@ base64 = "0.23.1"
 chacha20poly1305 = "0.10"
 keyring = { version = "3.6", features = ["apple-native", "windows-native", "async-secret-service", "tokio", "crypto-rust"] }
 boa_engine = { version = "0.22", features = ["annex-b"] }
+brotli = "9"
 chrono = { version = "0.4.46", features = ["serde"] }
 cookie_store = "0.22"
 directories = "6.0.0"
+flate2 = "1"
 futures-util = "0.3"
 hmac = "0.12"
 md-5 = "0.10"
@@ -22,7 +24,7 @@ prost = "0.14"
 prost-reflect = { version = "0.16", features = ["serde"] }
 prost-types = "0.14"
 protox = "0.10"
-reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "cookies", "multipart", "gzip", "brotli", "deflate", "stream", "http2", "charset", "system-proxy"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "cookies", "multipart", "stream", "http2", "charset", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-pki-types = { version = "1", features = ["std"] }
 rustls-platform-verifier = "0.7"

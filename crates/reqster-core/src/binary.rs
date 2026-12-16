@@ -1,6 +1,17 @@
 //! Helpers to look at binary bodies: a hex dump, which kind of picture
 //! the bytes hold, and a file extension to open them with.
 
+/// A size in bytes, KB or MB.
+pub fn human_bytes(n: usize) -> String {
+    if n < 1024 {
+        format!("{n} B")
+    } else if n < 1024 * 1024 {
+        format!("{:.1} KB", n as f64 / 1024.0)
+    } else {
+        format!("{:.2} MB", n as f64 / 1024.0 / 1024.0)
+    }
+}
+
 /// Bytes shown in the hex view at most; the rest is left out.
 pub const HEX_LIMIT: usize = 256 * 1024;
 

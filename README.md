@@ -97,12 +97,20 @@ while the headers table suggests values for `Accept`:
   (buttons, tabs, checkboxes and menus) and the text cursor in fields.
 
 **Response**
-- Status, total time, size and HTTP version. Clicking the time shows how
-  long each part took: DNS lookup, TCP and TLS connection, server wait and
-  download (or whether an open connection was reused).
+- Status, total time, size and HTTP version. A compressed response also
+  shows its size as it came (for example "3.1 KB with gzip"); gzip, brotli
+  and deflate are undone by Reqster. Clicking the time shows how long each
+  part took: DNS lookup, TCP and TLS connection, server wait and download
+  (or whether an open connection was reused).
 - Body formatted and highlighted by type: JSON, XML and HTML indented, plus
-  JavaScript, CSS and YAML. Headers, cookies and the request exactly as it
-  went out (with variables already replaced).
+  JavaScript, CSS and YAML. Headers, with their size, and cookies.
+- "Sent request" shows the request as it went out: every header, the ones
+  Reqster and the HTTP client add marked as "auto" (host, length, cookies,
+  client name, compression, authorization), the body with variables
+  replaced and comments removed, and each redirect that was followed.
+- "Raw" in Headers and in Sent request shows the response or the request as
+  HTTP text: first line, headers, a blank line and the body, ready to copy.
+  Over HTTP/2 the same content travels in binary frames.
 - "Pretty" or "Raw": the response is shown tidy and colored by default, and
   one click shows the exact text the server sent. The choice is remembered.
 - "Tree" for JSON responses: fold and unfold objects and lists, filter by

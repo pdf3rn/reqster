@@ -1,8 +1,12 @@
-//! Runs HTTP requests with reqwest (rustls, HTTP/2, cookies, gzip/brotli).
+//! Runs HTTP requests with reqwest (rustls, HTTP/2, cookies). Compressed
+//! responses are undone here, so the size on the wire is known.
 
 use std::time::{Duration, Instant};
 
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION, CONTENT_TYPE, WWW_AUTHENTICATE};
+use reqwest::header::{
+    HeaderMap, HeaderName, HeaderValue, ACCEPT, ACCEPT_ENCODING, AUTHORIZATION, CONTENT_ENCODING, CONTENT_LENGTH,
+    CONTENT_TYPE, COOKIE, RANGE, USER_AGENT, WWW_AUTHENTICATE,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{ApiKeyLocation, Auth, BodyMode, FormFieldKind, OAuth2, Request, Settings};
@@ -73,7 +77,19 @@ fn make_client(
     identity: Option<reqwest::Identity>,
 ) -> Result<reqwest::Client, HttpError> {
     let redirect = if settings.follow_redirects {
-        reqwest::redirect::Policy::limited(settings.max_redirects)
+        let max = settings.max_redirects;
+        reqwest::redirect::Policy::custom(move |attempt| {
+            // The first of the previous URLs is the one asked for, not a redirect.
+            if attempt.previous().len() > max {
+                return attempt.error(t!("Too many redirects").to_string());
+            }
+            crate::timing::record_redirect(Redirect {
+                status: attempt.status().as_u16(),
+                from: attempt.previous().last().map(|u| u.to_string()).unwrap_or_default(),
+                to: attempt.url().to_string(),
+            });
+            attempt.follow()
+        })
     } else {
         reqwest::redirect::Policy::none()
     };
@@ -256,12 +272,16 @@ impl HttpClient {
         scope: &VarScope,
     ) -> Result<ResponseData, HttpError> {
         let auth = self.resolve_auth(auth.unwrap_or(&req.auth), scope).await?;
+        let written = written_header_names(req, scope);
         let mut prepared = prepare(req, Some(&auth), scope)?;
+        ask_compressed(&mut prepared.headers);
         let (client, _) = self.clients_for(&prepared.url)?;
-        let rb = build_request(&client, &mut prepared)?;
+        let (rb, mut sent_body) = build_request(&client, &mut prepared)?;
+        let built = rb.build().map_err(|e| HttpError::Request(describe(&e)))?;
+        let mut sent_headers = self.final_headers(&built, &sent_body);
 
         let mut start = Instant::now();
-        let (sent, mut probe) = crate::timing::measured(rb.send()).await;
+        let (sent, mut probe) = crate::timing::measured(client.execute(built)).await;
         let mut resp = sent.map_err(|e| HttpError::Request(describe(&e)))?;
         // Digest: the first send brings the challenge and is repeated with the signature.
         if let Auth::Digest { username, password } = &auth {
@@ -294,9 +314,13 @@ impl HttpClient {
                     AUTHORIZATION,
                     HeaderValue::from_str(&h).map_err(|_| HttpError::InvalidHeader("Authorization".into()))?,
                 );
-                let rb = build_request(&client, &mut again)?;
+                ask_compressed(&mut again.headers);
+                let (rb, body) = build_request(&client, &mut again)?;
+                let built = rb.build().map_err(|e| HttpError::Request(describe(&e)))?;
+                sent_headers = self.final_headers(&built, &body);
+                sent_body = body;
                 start = Instant::now();
-                let (sent, p) = crate::timing::measured(rb.send()).await;
+                let (sent, p) = crate::timing::measured(client.execute(built)).await;
                 probe = p;
                 resp = sent.map_err(|e| HttpError::Request(describe(&e)))?;
                 prepared = again;
@@ -322,12 +346,30 @@ impl HttpClient {
                 secure: c.secure(),
             })
             .collect();
-        let body = resp
+        let received = resp
             .bytes()
             .await
             .map_err(|e| HttpError::Request(describe(&e)))?
             .to_vec();
         let total = start.elapsed();
+        let encoding = headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(CONTENT_ENCODING.as_str()))
+            .map(|(_, v)| v.clone());
+        let (body, wire_size) = match encoding.as_deref().and_then(|e| decode_body(&received, e)) {
+            Some(decoded) => (decoded, Some(received.len())),
+            None => (received, None),
+        };
+        let auto = sent_headers
+            .iter()
+            .map(|(k, _)| k.to_ascii_lowercase())
+            .filter(|k| !written.contains(k))
+            .fold(Vec::new(), |mut v, k| {
+                if !v.contains(&k) {
+                    v.push(k);
+                }
+                v
+            });
 
         Ok(ResponseData {
             status: status.as_u16(),
@@ -340,20 +382,129 @@ impl HttpClient {
             ttfb_ms: ttfb.as_secs_f64() * 1000.0,
             total_ms: total.as_secs_f64() * 1000.0,
             timing: Some(crate::timing::Timing::from_probe(&probe, ttfb, total, prepared.url.scheme() == "https")),
+            redirects: std::mem::take(&mut probe.redirects),
+            wire_size,
             sent: SentRequest {
                 method: prepared.method,
                 url: prepared.url.to_string(),
-                headers: prepared
-                    .headers
-                    .iter()
-                    .map(|(k, v)| (k.to_string(), String::from_utf8_lossy(v.as_bytes()).into_owned()))
-                    .collect(),
+                headers: sent_headers,
+                auto,
+                body: sent_body.shown,
+                body_len: sent_body.len,
             },
         })
     }
+
+    /// Headers as they leave: the request's own plus the ones the client
+    /// adds when sending (host, client name, accept, cookies, length).
+    fn final_headers(&self, r: &reqwest::Request, body: &SentBody) -> Vec<(String, String)> {
+        let url = r.url();
+        let has = |n: &HeaderName| r.headers().contains_key(n);
+        let mut out = Vec::new();
+        if let Some(host) = url.host_str() {
+            let host = match url.port() {
+                Some(p) => format!("{host}:{p}"),
+                None => host.to_string(),
+            };
+            out.push(("host".to_string(), host));
+        }
+        for (k, v) in r.headers() {
+            out.push((k.to_string(), String::from_utf8_lossy(v.as_bytes()).into_owned()));
+        }
+        if !has(&USER_AGENT) {
+            out.push((USER_AGENT.to_string(), concat!("Reqster/", env!("CARGO_PKG_VERSION")).to_string()));
+        }
+        if !has(&ACCEPT) {
+            out.push((ACCEPT.to_string(), "*/*".to_string()));
+        }
+        if self.use_cookies && !has(&COOKIE) {
+            if let Some(c) = reqwest::cookie::CookieStore::cookies(&*self.jar, url) {
+                out.push((COOKIE.to_string(), String::from_utf8_lossy(c.as_bytes()).into_owned()));
+            }
+        }
+        if body.present && !has(&CONTENT_LENGTH) {
+            out.push((CONTENT_LENGTH.to_string(), body.len.to_string()));
+        }
+        out
+    }
 }
 
-fn build_request(client: &reqwest::Client, prepared: &mut Prepared) -> Result<reqwest::RequestBuilder, HttpError> {
+/// Most of a sent body that is kept to show it.
+pub const SENT_BODY_LIMIT: usize = 1024 * 1024;
+
+/// The body of a request as it is shown after sending.
+#[derive(Default)]
+struct SentBody {
+    /// The request has a body (it can be empty).
+    present: bool,
+    /// What is shown: the bytes, cut at [`SENT_BODY_LIMIT`]; in a form,
+    /// binary files are replaced by a note.
+    shown: Vec<u8>,
+    /// Real length in bytes.
+    len: usize,
+}
+
+impl SentBody {
+    fn bytes(b: &[u8]) -> Self {
+        SentBody { present: true, shown: b[..b.len().min(SENT_BODY_LIMIT)].to_vec(), len: b.len() }
+    }
+}
+
+/// Names (in lowercase) of the headers the user wrote.
+fn written_header_names(req: &Request, scope: &VarScope) -> Vec<String> {
+    req.headers
+        .iter()
+        .filter(|h| h.enabled && !h.key.trim().is_empty())
+        .map(|h| scope.resolve(h.key.trim()).to_ascii_lowercase())
+        .collect()
+}
+
+/// Asks for a compressed response unless the user chose otherwise or asks
+/// for a range (a compressed range cannot be undone on its own).
+fn ask_compressed(h: &mut HeaderMap) {
+    if !h.contains_key(ACCEPT_ENCODING) && !h.contains_key(RANGE) {
+        h.insert(ACCEPT_ENCODING, HeaderValue::from_static(crate::auto_headers::ACCEPT_ENCODING));
+    }
+}
+
+/// Undoes `Content-Encoding` (applied left to right, so undone from the
+/// right). `None` if there is nothing to undo or an encoding is unknown or
+/// broken; then the body is kept as it came.
+pub fn decode_body(data: &[u8], encoding: &str) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let steps: Vec<String> = encoding
+        .split(',')
+        .map(|e| e.trim().to_ascii_lowercase())
+        .filter(|e| !e.is_empty() && e != "identity")
+        .collect();
+    if steps.is_empty() || data.is_empty() {
+        return None;
+    }
+    let mut cur = data.to_vec();
+    for e in steps.iter().rev() {
+        let mut out = Vec::new();
+        let ok = match e.as_str() {
+            "gzip" | "x-gzip" => flate2::read::MultiGzDecoder::new(&cur[..]).read_to_end(&mut out).is_ok(),
+            "deflate" => {
+                // Servers send zlib as the standard says, or bare deflate.
+                flate2::read::ZlibDecoder::new(&cur[..]).read_to_end(&mut out).is_ok() || {
+                    out.clear();
+                    flate2::read::DeflateDecoder::new(&cur[..]).read_to_end(&mut out).is_ok()
+                }
+            }
+            "br" => brotli::Decompressor::new(&cur[..], 8192).read_to_end(&mut out).is_ok(),
+            _ => false,
+        };
+        if !ok {
+            return None;
+        }
+        cur = out;
+    }
+    Some(cur)
+}
+
+/// The request ready to send, and its body as it is shown afterwards.
+fn build_request(client: &reqwest::Client, prepared: &mut Prepared) -> Result<(reqwest::RequestBuilder, SentBody), HttpError> {
     let method = reqwest::Method::from_bytes(prepared.method.as_bytes())
         .map_err(|_| HttpError::Request(t!("invalid method").into()))?;
     let mut rb = client.request(method, prepared.url.clone()).headers(prepared.headers.clone());
@@ -361,10 +512,14 @@ fn build_request(client: &reqwest::Client, prepared: &mut Prepared) -> Result<re
         rb = rb.basic_auth(u, Some(p));
     }
     Ok(match std::mem::replace(&mut prepared.body, PreparedBody::None) {
-        PreparedBody::None => rb,
-        PreparedBody::Bytes(b) => rb.body(b),
+        PreparedBody::None => (rb, SentBody::default()),
+        PreparedBody::Bytes(b) => {
+            let shown = SentBody::bytes(&b);
+            (rb.body(b), shown)
+        }
         PreparedBody::Multipart(parts) => {
             let mut form = reqwest::multipart::Form::new();
+            let shown = multipart_shown(form.boundary(), &parts);
             for p in parts {
                 form = match p {
                     MultipartPart::Text(k, v) => form.text(k, v),
@@ -373,7 +528,7 @@ fn build_request(client: &reqwest::Client, prepared: &mut Prepared) -> Result<re
                     }
                 };
             }
-            rb.multipart(form)
+            (rb.multipart(form), shown)
         }
     })
 }
@@ -398,7 +553,7 @@ impl HttpClient {
             }
         }
         let (_, stream_client) = self.clients_for(&prepared.url)?;
-        let rb = build_request(&stream_client, &mut prepared)?;
+        let (rb, _) = build_request(&stream_client, &mut prepared)?;
         rb.send().await.map_err(|e| HttpError::Request(describe(&e)))
     }
 }
@@ -418,14 +573,98 @@ pub struct CookieData {
     pub secure: bool,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+/// The request as it left.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SentRequest {
     pub method: String,
     pub url: String,
+    /// All the headers that went out, in order, the automatic ones included.
     pub headers: Vec<(String, String)>,
+    /// Names (in lowercase) of the headers the user did not write: added by
+    /// Reqster (auth, body type) or by the client (host, length, cookies).
+    pub auto: Vec<String>,
+    /// The body as it went, cut at [`SENT_BODY_LIMIT`]; in a form, binary
+    /// files are replaced by a note.
+    pub body: Vec<u8>,
+    /// Real length of the body in bytes.
+    pub body_len: usize,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+impl SentRequest {
+    /// The header was not written by the user.
+    pub fn is_auto(&self, name: &str) -> bool {
+        self.auto.iter().any(|a| a.eq_ignore_ascii_case(name))
+    }
+
+    /// Bytes of the request line and the headers, as HTTP/1.1 writes them.
+    pub fn head_size(&self) -> usize {
+        let line = self.method.len() + 1 + request_target(&self.url).len() + " HTTP/1.1\r\n".len();
+        line + headers_size(&self.headers) + 2
+    }
+
+    /// The body as text (a note if it is binary or was cut).
+    pub fn body_text(&self) -> String {
+        shown_body(&self.body, self.body_len)
+    }
+
+    /// The request written out as HTTP text: request line, headers, a
+    /// blank line and the body. HTTP/2 sends the same in binary frames.
+    /// `version` is the response's: HTTP/2 is kept, and anything else is
+    /// written as HTTP/1.1, which is what the client sends.
+    pub fn raw(&self, version: &str) -> String {
+        let version = if version.starts_with("HTTP/2") { version } else { "HTTP/1.1" };
+        let mut out = format!("{} {} {version}\n", self.method, request_target(&self.url));
+        for (k, v) in &self.headers {
+            out.push_str(&format!("{k}: {v}\n"));
+        }
+        out.push('\n');
+        out.push_str(&shown_body(&self.body, self.body_len));
+        out
+    }
+}
+
+/// Path and query of a URL, as it goes in the request line.
+fn request_target(url: &str) -> String {
+    match reqwest::Url::parse(url) {
+        Ok(u) => match u.query() {
+            Some(q) => format!("{}?{q}", u.path()),
+            None => u.path().to_string(),
+        },
+        Err(_) => url.to_string(),
+    }
+}
+
+/// Bytes of the header lines, each with its line end.
+fn headers_size(h: &[(String, String)]) -> usize {
+    h.iter().map(|(k, v)| k.len() + 2 + v.len() + 2).sum()
+}
+
+/// A body as text: as it is if it reads as text, or a note if not; with a
+/// note of what was left out.
+fn shown_body(body: &[u8], len: usize) -> String {
+    let mut out = match std::str::from_utf8(body) {
+        Ok(t) => t.to_string(),
+        // Cut in the middle of a character: keep what reads.
+        Err(e) if e.error_len().is_none() => String::from_utf8_lossy(&body[..e.valid_up_to()]).into_owned(),
+        Err(_) => return t!("[{size} of binary data]", size = crate::binary::human_bytes(len)).to_string(),
+    };
+    if len > body.len() {
+        out.push_str("\n\n");
+        out.push_str(&t!("… ({size} more not shown)", size = crate::binary::human_bytes(len - body.len())));
+    }
+    out
+}
+
+/// A redirect that was followed.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Redirect {
+    pub status: u16,
+    pub from: String,
+    pub to: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ResponseData {
     pub status: u16,
     pub status_text: String,
@@ -439,6 +678,13 @@ pub struct ResponseData {
     /// How long each part took. `None` for examples and old responses.
     #[serde(default)]
     pub timing: Option<crate::timing::Timing>,
+    /// Redirects followed before this response, in order.
+    #[serde(default)]
+    pub redirects: Vec<Redirect>,
+    /// Size of the body as it came, when it came compressed (`body` holds
+    /// it already undone).
+    #[serde(default)]
+    pub wire_size: Option<usize>,
     pub sent: SentRequest,
 }
 
@@ -481,9 +727,34 @@ impl ResponseData {
             sent: SentRequest {
                 method: req.method.as_str().to_string(),
                 url: req.url.clone(),
-                headers: Vec::new(),
+                ..Default::default()
             },
+            ..Default::default()
         }
+    }
+
+    /// Bytes of the status line and the headers, as HTTP/1.1 writes them.
+    pub fn head_size(&self) -> usize {
+        format!("HTTP/1.1 {} {}\r\n", self.status, self.status_text).len() + headers_size(&self.headers) + 2
+    }
+
+    /// The compression the body came in, if it came compressed.
+    pub fn encoding(&self) -> Option<&str> {
+        self.wire_size.and(self.header("content-encoding"))
+    }
+
+    /// The response written out as HTTP text: status line, headers as they
+    /// came, a blank line and the body (already uncompressed).
+    pub fn raw(&self) -> String {
+        let version = if self.http_version.is_empty() { "HTTP/1.1" } else { &self.http_version };
+        let mut out = format!("{version} {} {}\n", self.status, self.status_text);
+        for (k, v) in &self.headers {
+            out.push_str(&format!("{k}: {v}\n"));
+        }
+        out.push('\n');
+        let cut = self.body.len().min(SENT_BODY_LIMIT);
+        out.push_str(&shown_body(&self.body[..cut], self.body.len()));
+        out
     }
 
     pub fn header(&self, name: &str) -> Option<&str> {
@@ -557,6 +828,40 @@ impl ResponseData {
 enum MultipartPart {
     Text(String, String),
     File(String, String, Vec<u8>),
+}
+
+/// A form body written out as it goes on the wire, with files that are
+/// not text replaced by a note so it can be read.
+fn multipart_shown(boundary: &str, parts: &[MultipartPart]) -> SentBody {
+    let mut shown: Vec<u8> = Vec::new();
+    let mut len = 0usize;
+    let mut put = |shown: &mut Vec<u8>, real: usize, text: &[u8]| {
+        len += real;
+        if shown.len() < SENT_BODY_LIMIT {
+            shown.extend_from_slice(text);
+        }
+    };
+    for p in parts {
+        let (head, data): (String, &[u8]) = match p {
+            MultipartPart::Text(k, v) => (format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n"), v.as_bytes()),
+            MultipartPart::File(k, name, bytes) => (
+                format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"; filename=\"{name}\"\r\n\r\n"),
+                &bytes[..],
+            ),
+        };
+        put(&mut shown, head.len(), head.as_bytes());
+        if std::str::from_utf8(data).is_ok() {
+            put(&mut shown, data.len(), data);
+        } else {
+            let note = t!("[{size} of binary data]", size = crate::binary::human_bytes(data.len()));
+            put(&mut shown, data.len(), note.as_bytes());
+        }
+        put(&mut shown, 2, b"\r\n");
+    }
+    let end = format!("--{boundary}--\r\n");
+    put(&mut shown, end.len(), end.as_bytes());
+    shown.truncate(SENT_BODY_LIMIT);
+    SentBody { present: true, shown, len }
 }
 
 enum PreparedBody {
@@ -826,7 +1131,19 @@ mod tests {
                         .find(|l| l.to_ascii_lowercase().starts_with("authorization:"))
                         .map(|l| l[14..].trim().to_string())
                         .unwrap_or_default();
-                    let (status, extra, body) = if path.starts_with("/token") {
+                    if path.starts_with("/gz") {
+                        use std::io::Write as _;
+                        let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+                        enc.write_all(b"hello hello hello hello").unwrap();
+                        let gz = enc.finish().unwrap();
+                        let head = format!("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", gz.len());
+                        let _ = s.write_all(head.as_bytes()).await;
+                        let _ = s.write_all(&gz).await;
+                        return;
+                    }
+                    let (status, extra, body) = if path.starts_with("/redir") {
+                        ("307 Temporary Redirect", "Location: /api\r\n".to_string(), String::new())
+                    } else if path.starts_with("/token") {
                         ("200 OK", "Content-Type: application/json\r\n".to_string(), format!(r#"{{"access_token":"tok-{}","expires_in":3600}}"#, if auth.starts_with("Basic ") { "basic" } else { "body" }))
                     } else if path.starts_with("/dig") && !auth.starts_with("Digest ") {
                         ("401 Unauthorized", "WWW-Authenticate: Digest realm=\"r\", nonce=\"n1\", qop=\"auth\"\r\n".to_string(), String::new())
@@ -876,6 +1193,62 @@ mod tests {
         let r = client.send(&req, Some(&auth), &scope).await.unwrap();
         assert!(r.body_text().starts_with("AWS4-HMAC-SHA256 Credential=AK/"), "{}", r.body_text());
         assert!(r.body_text().contains("/us-east-2/execute-api/aws4_request, SignedHeaders=host;x-amz-date"));
+    }
+
+    #[tokio::test]
+    async fn sent_request_has_every_header_the_body_and_the_redirects() {
+        let base = test_server().await;
+        let client = HttpClient::new(&Settings::default()).unwrap().without_cookies();
+        let scope = VarScope::new();
+        let mut req = Request { method: crate::model::Method::Post, url: format!("{base}/redir"), ..Default::default() };
+        req.headers.push(crate::model::KeyValue::new("X-A", "1"));
+        req.body.mode = crate::model::BodyMode::Raw;
+        req.body.raw_lang = crate::model::RawLang::Json;
+        req.body.raw = "{\"a\": 1}".into();
+        let r = client.send(&req, None, &scope).await.unwrap();
+
+        assert_eq!(r.redirects.len(), 1);
+        assert_eq!(r.redirects[0].status, 307);
+        assert!(r.redirects[0].from.ends_with("/redir") && r.redirects[0].to.ends_with("/api"));
+        assert_eq!(r.sent.body, b"{\"a\": 1}");
+        assert_eq!(r.sent.body_len, 8);
+        let names: Vec<&str> = r.sent.headers.iter().map(|(k, _)| k.as_str()).collect();
+        for h in ["host", "x-a", "content-type", "accept-encoding", "user-agent", "accept", "content-length"] {
+            assert!(names.contains(&h), "{h} missing in {names:?}");
+        }
+        assert!(!r.sent.is_auto("X-A"));
+        assert!(r.sent.is_auto("content-length") && r.sent.is_auto("host"));
+        let raw = r.sent.raw(&r.http_version);
+        assert!(raw.starts_with("POST /redir HTTP/1.1\nhost: 127.0.0.1:"), "{raw}");
+        assert!(raw.ends_with("\n\n{\"a\": 1}"));
+    }
+
+    #[tokio::test]
+    async fn compressed_responses_are_undone_and_their_size_kept() {
+        let base = test_server().await;
+        let client = HttpClient::new(&Settings::default()).unwrap().without_cookies();
+        let req = Request { url: format!("{base}/gz"), ..Default::default() };
+        let r = client.send(&req, None, &VarScope::new()).await.unwrap();
+        assert_eq!(r.body, b"hello hello hello hello");
+        assert!(r.wire_size.is_some_and(|n| n > 0 && n != r.body.len()));
+        assert_eq!(r.encoding(), Some("gzip"));
+        assert!(r.raw().starts_with("HTTP/1.1 200 OK\ncontent-encoding: gzip\n"));
+    }
+
+    #[test]
+    fn decode_body_undoes_each_encoding() {
+        use std::io::Write as _;
+        let mut br = Vec::new();
+        {
+            let mut w = brotli::CompressorWriter::new(&mut br, 4096, 5, 22);
+            w.write_all(b"abc").unwrap();
+        }
+        assert_eq!(decode_body(&br, "br").as_deref(), Some(&b"abc"[..]));
+        let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        z.write_all(b"xyz").unwrap();
+        assert_eq!(decode_body(&z.finish().unwrap(), "deflate").as_deref(), Some(&b"xyz"[..]));
+        assert_eq!(decode_body(b"plain", "identity"), None);
+        assert_eq!(decode_body(b"plain", "gzip"), None);
     }
 
     #[tokio::test]

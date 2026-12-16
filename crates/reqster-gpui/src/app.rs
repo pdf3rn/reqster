@@ -237,6 +237,14 @@ pub struct Reqster {
     /// An OAuth 2.0 token is being requested.
     pub oauth_busy: bool,
     pub resp_body: Entity<EditorState>,
+    /// The request or the response written out as HTTP text (Raw).
+    pub raw_view: Entity<EditorState>,
+    /// The body that was sent, in the "Sent request" tab.
+    pub sent_body_view: Entity<EditorState>,
+    /// The response headers are shown as HTTP text instead of a table.
+    pub headers_raw: bool,
+    /// The sent request is shown as HTTP text instead of its details.
+    pub sent_raw: bool,
     /// Code generated in the "Generate code" dialog.
     pub code_view: Entity<EditorState>,
     pub code_lang: codegen::Lang,
@@ -424,6 +432,8 @@ impl Reqster {
         }
         let auth_inputs = crate::auth_ui::auth_inputs(window, cx);
         let resp_body = editor(window, cx, "json");
+        let raw_view = editor(window, cx, "text");
+        let sent_body_view = editor(window, cx, "json");
         let code_view = cx.new(|cx| {
             let mut s = EditorState::new(window, cx).language("bash");
             s.set_readonly(true, cx);
@@ -689,6 +699,10 @@ impl Reqster {
             cookie_form: None,
             oauth_busy: false,
             resp_body,
+            raw_view,
+            sent_body_view,
+            headers_raw: false,
+            sent_raw: false,
             code_view,
             code_lang,
             ws_msg,
@@ -905,6 +919,34 @@ impl Reqster {
             s.set_highlighter(lang, cx);
             s.set_value(text, window, cx);
         });
+        self.refresh_raw_views(window, cx);
+    }
+
+    /// Fills the Raw view and the sent body for the response shown, only
+    /// for the tab that is open.
+    pub fn refresh_raw_views(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(RespState::Ok(r)) = &self.tab().response else {
+            return;
+        };
+        let raw = match self.resp_section {
+            2 if self.headers_raw => Some(r.raw()),
+            4 if self.sent_raw => Some(r.sent.raw(&r.http_version)),
+            _ => None,
+        };
+        let body = (self.resp_section == 4 && !self.sent_raw && r.sent.body_len > 0).then(|| {
+            let ct = r.sent.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-type")).map(|(_, v)| v.to_ascii_lowercase()).unwrap_or_default();
+            let lang = if ct.contains("json") { "json" } else if ct.contains("xml") || ct.contains("html") { "html" } else { "text" };
+            (r.sent.body_text(), lang)
+        });
+        if let Some(raw) = raw {
+            self.raw_view.update(cx, |s, cx| s.set_value(raw, window, cx));
+        }
+        if let Some((text, lang)) = body {
+            self.sent_body_view.update(cx, |s, cx| {
+                s.set_highlighter(lang, cx);
+                s.set_value(text, window, cx);
+            });
+        }
     }
 
     /// Hints of the text boxes made when the app starts, set again in the

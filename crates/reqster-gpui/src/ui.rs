@@ -252,13 +252,7 @@ pub(crate) fn status_color(s: u16) -> Hsla {
 }
 
 pub(crate) fn human_size(n: usize) -> String {
-    if n < 1024 {
-        format!("{n} B")
-    } else if n < 1024 * 1024 {
-        format!("{:.1} KB", n as f64 / 1024.0)
-    } else {
-        format!("{:.2} MB", n as f64 / 1024.0 / 1024.0)
-    }
+    reqster_core::binary::human_bytes(n)
 }
 
 pub(crate) fn field_label(text: &'static str, cx: &App) -> Div {
@@ -1881,6 +1875,10 @@ impl Reqster {
         let keeps_cookies = t.coll.and_then(|c| self.ws.collection(c)).map_or(true, |c| c.keep_cookies);
         let sent = r.sent.clone();
         let final_url = r.final_url.clone();
+        let redirects = r.redirects.clone();
+        let resp_head = r.head_size();
+        let sent_head = r.sent.head_size();
+        let compressed = r.encoding().map(str::to_string).zip(r.wire_size);
         let (t_pass, t_fail, has_tests) = t
             .exchange
             .as_ref()
@@ -1889,7 +1887,13 @@ impl Reqster {
         let example = t.example_view.clone();
         let is_http = t.req.kind == RequestKind::Http;
         let timing = example.is_none().then(|| timing_button(r, cx));
-        let meta = if example.is_some() { vec![human_size(size)] } else { vec![human_size(size), r.http_version.clone()] };
+        let mut meta = vec![human_size(size)];
+        if let Some((enc, wire)) = &compressed {
+            meta.push(t!("{size} with {enc}", size = human_size(*wire), enc = enc).to_string());
+        }
+        if example.is_none() {
+            meta.push(r.http_version.clone());
+        }
         let is_json = r.syntax() == "json";
         let in_tree = tree_view.is_some();
         let is_html = r.is_html();
@@ -2050,7 +2054,7 @@ impl Reqster {
                 })
             });
 
-        let fills_body = self.resp_section == 0 && (in_tree || binary_view.is_some());
+        let fills_body = (self.resp_section == 0 && (in_tree || binary_view.is_some())) || matches!(self.resp_section, 2 | 4);
         let content: AnyElement = match self.resp_section {
             0 if binary_view.is_some() => binary_view.unwrap_or_else(|| div().into_any_element()),
             0 if in_tree => tree_view.unwrap_or_else(|| div().into_any_element()),
@@ -2060,7 +2064,23 @@ impl Reqster {
                 .child(Editor::new(&self.resp_body).readonly(true).h(relative(1.)))
                 .into_any_element(),
             1 => tests_view.unwrap_or_else(|| div().into_any_element()),
-            2 => kv_list("resp-h", headers, cx).into_any_element(),
+            2 => {
+                let raw = self.headers_raw;
+                let strip = self
+                    .raw_strip("hdr", raw, t!("Table"), t!("{n} headers, {size}", n = headers.len(), size = human_size(resp_head)).into(), cx)
+                    .into_any_element();
+                let view = if raw {
+                    div().size_full().child(Editor::new(&self.raw_view).readonly(true).h(relative(1.))).into_any_element()
+                } else {
+                    div()
+                        .id("resp-h-scroll")
+                        .size_full()
+                        .overflow_y_scrollbar()
+                        .child(kv_list_with("resp-h", headers, Vec::new(), false, cx))
+                        .into_any_element()
+                };
+                v_flex().size_full().child(strip).child(div().flex_1().min_h_0().child(view)).into_any_element()
+            }
             3 => {
                 let strip = h_flex()
                     .gap_2()
@@ -2112,12 +2132,84 @@ impl Reqster {
                 v_flex().size_full().child(strip).child(div().flex_1().min_h_0().child(list)).into_any_element()
             }
             _ => {
-                let mut rows = vec![(t!("Method").to_string(), sent.method), ("URL".to_string(), sent.url)];
-                if final_url != rows[1].1 {
-                    rows.push((t!("Final URL").into(), final_url));
-                }
-                rows.extend(sent.headers);
-                kv_list("resp-s", rows, cx).into_any_element()
+                let raw = self.sent_raw;
+                let info = if sent.body_len > 0 {
+                    t!("{head} of headers, {body} of body", head = human_size(sent_head), body = human_size(sent.body_len))
+                } else {
+                    t!("{head} of headers, no body", head = human_size(sent_head))
+                };
+                let strip = self.raw_strip("sent", raw, t!("Details"), info.into(), cx).into_any_element();
+                let view = if raw {
+                    div().size_full().child(Editor::new(&self.raw_view).readonly(true).h(relative(1.))).into_any_element()
+                } else {
+                    let heading = |text: SharedString| {
+                        h_flex().pt_3().pb_1().px_1().gap_2().text_meta().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(text)
+                    };
+                    let mut rows = vec![(t!("Method").to_string(), sent.method.clone()), ("URL".to_string(), sent.url.clone())];
+                    if final_url != sent.url {
+                        rows.push((t!("Final URL").into(), final_url));
+                    }
+                    let notes: Vec<Option<SharedString>> =
+                        sent.headers.iter().map(|(k, _)| sent.is_auto(k).then(|| SharedString::from(t!("auto")))).collect();
+                    let n_sent = sent.headers.len();
+                    let body_lines = sent.body_text().lines().count().clamp(1, 12);
+                    let mut col = v_flex()
+                        .pb_2()
+                        .pr_3()
+                        .child(kv_list_with("resp-s", rows, Vec::new(), false, cx))
+                        .child(
+                            heading(t!("Headers ({n})", n = n_sent).into()).child(div().flex_1()).child(
+                                crate::ui::btn("sent-headers-copy")
+                                    .icon(IconName::Copy)
+                                    .label(t!("Copy all"))
+                                    .xsmall()
+                                    .ghost()
+                                    .on_click(cx.listener(|this, _, w, cx| {
+                                        if let Some(RespState::Ok(r)) = &this.tab().response {
+                                            copy_text(kv_text(&r.sent.headers), t!("Copied.").into(), w, cx);
+                                        }
+                                    })),
+                            ),
+                        )
+                        .child(kv_list_with("resp-sh", sent.headers.clone(), notes, false, cx));
+                    if sent.body_len > 0 {
+                        col = col
+                            .child(
+                                heading(t!("Body ({size})", size = human_size(sent.body_len)).into()).child(div().flex_1()).child(
+                                    crate::ui::btn("sent-body-copy")
+                                        .icon(IconName::Copy)
+                                        .label(t!("Copy"))
+                                        .xsmall()
+                                        .ghost()
+                                        .on_click(cx.listener(|this, _, w, cx| {
+                                            if let Some(RespState::Ok(r)) = &this.tab().response {
+                                                copy_text(r.sent.body_text(), t!("Copied.").into(), w, cx);
+                                            }
+                                        })),
+                                ),
+                            )
+                            .child(
+                                div()
+                                    .h(px(body_lines as f32 * 19. + 20.))
+                                    .border_1()
+                                    .border_color(cx.theme().border)
+                                    .rounded_md()
+                                    .overflow_hidden()
+                                    .child(Editor::new(&self.sent_body_view).readonly(true).h(relative(1.))),
+                            );
+                    }
+                    if !redirects.is_empty() {
+                        let rows = redirects
+                            .iter()
+                            .map(|r| (format!("{} {}", r.status, reqster_core::model::reason_phrase(r.status)), format!("{}  →  {}", r.from, r.to)))
+                            .collect();
+                        col = col
+                            .child(heading(t!("Redirects ({n})", n = redirects.len()).into()))
+                            .child(kv_list_with("resp-sr", rows, Vec::new(), false, cx));
+                    }
+                    div().id("resp-s-scroll").size_full().overflow_y_scrollbar().child(col).into_any_element()
+                };
+                v_flex().size_full().child(strip).child(div().flex_1().min_h_0().child(view)).into_any_element()
             }
         };
         let n_headers = r.headers.len();
@@ -2130,8 +2222,9 @@ impl Reqster {
                     .underline()
                     .small()
                     .selected_index(self.resp_section)
-                    .on_click(cx.listener(|this, ix: &usize, _, cx| {
+                    .on_click(cx.listener(|this, ix: &usize, w, cx| {
                         this.resp_section = *ix;
+                        this.refresh_raw_views(w, cx);
                         cx.notify();
                     }))
                     .child(itab(Lucide::Braces, body_tab))
@@ -2145,6 +2238,81 @@ impl Reqster {
             } else {
                 div().id("resp-content").flex_1().min_h_0().pb_2().overflow_y_scrollbar().child(content).into_any_element()
             })
+    }
+}
+
+impl Reqster {
+    /// Bar over the headers or the sent request: what it holds on the left,
+    /// and the switch between the readable view and Raw, with Copy for Raw.
+    fn raw_strip(&self, id: &'static str, raw: bool, plain: &'static str, info: SharedString, cx: &mut Cx) -> Div {
+        let headers = id == "hdr";
+        let set = move |this: &mut Reqster, on: bool| {
+            if headers {
+                this.headers_raw = on;
+            } else {
+                this.sent_raw = on;
+            }
+        };
+        h_flex()
+            .gap_2()
+            .px_1()
+            .pb_1()
+            .text_meta()
+            .text_color(cx.theme().muted_foreground)
+            .child(info)
+            .child(div().flex_1())
+            // In the details of the sent request each part has its own Copy.
+            .when(raw || headers, |d| {
+                d.child(
+                    crate::ui::btn(SharedString::from(format!("{id}-raw-copy")))
+                        .icon(IconName::Copy)
+                        .label(if raw { t!("Copy") } else { t!("Copy all") })
+                        .xsmall()
+                        .ghost()
+                        .on_click(cx.listener(move |this, _, w, cx| {
+                            if let Some(RespState::Ok(r)) = &this.tab().response {
+                                let text = match (headers, raw) {
+                                    (true, true) => r.raw(),
+                                    (true, false) => kv_text(&r.headers),
+                                    _ => r.sent.raw(&r.http_version),
+                                };
+                                copy_text(text, t!("Copied.").into(), w, cx);
+                            }
+                        })),
+                )
+            })
+            .child(
+                h_flex()
+                    .gap_0p5()
+                    .p_0p5()
+                    .rounded_md()
+                    .bg(cx.theme().muted)
+                    .child(
+                        crate::ui::btn(SharedString::from(format!("{id}-plain")))
+                            .label(plain)
+                            .xsmall()
+                            .ghost()
+                            .selected(!raw)
+                            .on_click(cx.listener(move |this, _, w, cx| {
+                                set(this, false);
+                                this.refresh_raw_views(w, cx);
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        crate::ui::btn(SharedString::from(format!("{id}-raw")))
+                            .label(t!("Raw"))
+                            .xsmall()
+                            .ghost()
+                            .selected(raw)
+                            .tooltip(t!("As HTTP text, the way it travels"))
+                            .on_click(cx.listener(move |this, _, w, cx| {
+                                set(this, true);
+                                this.refresh_raw_views(w, cx);
+                                cx.notify();
+                            })),
+                    ),
+            )
     }
 }
 
@@ -2334,9 +2502,21 @@ pub(crate) fn kv_text(rows: &[(String, String)]) -> String {
 /// on hover, and its right click menu copies the name, the value,
 /// the row or the whole list.
 pub(crate) fn kv_list(id: &str, rows: Vec<(String, String)>, cx: &App) -> impl IntoElement {
+    kv_list_with(id, rows, Vec::new(), true, cx)
+}
+
+/// Like [`kv_list`], with a small note beside some names (`notes` goes by
+/// row) and the "Copy all" button only when `copy_all`.
+pub(crate) fn kv_list_with(
+    id: &str,
+    rows: Vec<(String, String)>,
+    notes: Vec<Option<SharedString>>,
+    copy_all: bool,
+    cx: &App,
+) -> impl IntoElement {
     let theme = cx.theme();
     let all: Rc<String> = Rc::new(kv_text(&rows));
-    let head = (!rows.is_empty()).then(|| {
+    let head = (copy_all && !rows.is_empty()).then(|| {
         let all = all.clone();
         h_flex().justify_end().pb_1().child(
             crate::ui::btn(SharedString::from(format!("{id}-copy-all")))
@@ -2350,11 +2530,13 @@ pub(crate) fn kv_list(id: &str, rows: Vec<(String, String)>, cx: &App) -> impl I
     let hover = theme.list_hover;
     let border = theme.border;
     let muted = theme.muted_foreground;
+    let tag_bg = theme.muted;
     v_flex()
         .id(SharedString::from(id.to_string()))
         .py_1()
         .children(head)
         .children(rows.into_iter().enumerate().map(move |(ix, (k, v))| {
+            let note = notes.get(ix).cloned().flatten();
             let group = SharedString::from(format!("{id}-row-{ix}"));
             let (k2, v2, all2) = (k.clone(), v.clone(), all.clone());
             let v_btn = v.clone();
@@ -2369,7 +2551,27 @@ pub(crate) fn kv_list(id: &str, rows: Vec<(String, String)>, cx: &App) -> impl I
                 .border_b_1()
                 .border_color(border)
                 .hover(|d| d.bg(hover))
-                .child(div().w(px(220.)).flex_shrink_0().font_weight(FontWeight::SEMIBOLD).child(k))
+                .child(
+                    h_flex()
+                        .w(px(220.))
+                        .flex_shrink_0()
+                        .items_start()
+                        .gap_1p5()
+                        .child(div().min_w_0().font_weight(FontWeight::SEMIBOLD).child(k))
+                        .when_some(note, |d, n| {
+                            d.child(
+                                div()
+                                    .flex_none()
+                                    .mt(px(1.))
+                                    .px_1()
+                                    .rounded_sm()
+                                    .bg(tag_bg)
+                                    .text_meta()
+                                    .text_color(muted)
+                                    .child(n),
+                            )
+                        }),
+                )
                 .child(div().flex_1().min_w_0().text_color(muted).child(v))
                 .child(
                     div().flex_none().invisible().group_hover(group.clone(), |d| d.visible()).child(

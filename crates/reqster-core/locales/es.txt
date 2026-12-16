@@ -3734,3 +3734,39 @@ Las usan las peticiones y no tienen valor. Marcá las que querés agregar.
 
 {places} and {n} more
 {places} y {n} más
+
+[{size} of binary data]
+[{size} de datos binarios]
+
+… ({size} more not shown)
+… ({size} más sin mostrar)
+
+As HTTP text, the way it travels
+Como texto HTTP, tal como viaja
+
+Body ({size})
+Cuerpo ({size})
+
+Details
+Detalles
+
+Redirects ({n})
+Redirecciones ({n})
+
+Table
+Tabla
+
+auto
+auto
+
+{head} of headers, no body
+{head} de encabezados, sin cuerpo
+
+{head} of headers, {body} of body
+{head} de encabezados, {body} de cuerpo
+
+{n} headers, {size}
+{n} encabezados, {size}
+
+{size} with {enc}
+{size} con {enc}

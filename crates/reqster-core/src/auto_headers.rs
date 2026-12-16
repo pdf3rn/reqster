@@ -7,8 +7,7 @@
 
 use crate::model::{BodyMode, Request};
 
-/// Value reqwest sends in `Accept-Encoding` with the gzip, brotli and
-/// deflate features on.
+/// Value sent in `Accept-Encoding`: the encodings Reqster can undo.
 pub const ACCEPT_ENCODING: &str = "gzip, br, deflate";
 
 /// One automatic header as the editor shows it.
