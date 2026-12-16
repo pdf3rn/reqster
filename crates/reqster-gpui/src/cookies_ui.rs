@@ -116,7 +116,7 @@ impl Reqster {
                                         w,
                                         cx,
                                         t!("Delete all cookies?").into(),
-                                        t!("Sites will treat the next requests as new visits, so you may need to log in again.").into(),
+                                        t!("You may need to sign in again on those sites.").into(),
                                         t!("Delete all"),
                                         |this, w, cx| {
                                             reqster_core::cookies::global().clear();
@@ -274,10 +274,7 @@ impl Reqster {
             .collect();
         let off: Vec<String> = self.ws.collections.iter().filter(|c| !c.keep_cookies).map(|c| c.name.clone()).collect();
 
-        let mut body = v_flex().gap_3().child(field_label(
-            t!("They never go to a Git repo."),
-            cx,
-        ));
+        let mut body = v_flex().gap_3();
         if !off.is_empty() {
             body = body.child(
                 h_flex()
@@ -285,7 +282,7 @@ impl Reqster {
                     .text_meta()
                     .text_color(muted)
                     .child(gpui_kit::component::Icon::new(Lucide::CircleSlash).xsmall())
-                    .child(t!("Not used by: {list}. Turn it on in each collection's menu.", list = off.join(", "))),
+                    .child(t!("Off in: {list}.", list = off.join(", "))),
             );
         }
         if editing.is_some() {

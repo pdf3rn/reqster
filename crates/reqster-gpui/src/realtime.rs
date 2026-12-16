@@ -361,7 +361,7 @@ impl Reqster {
             (t.req.clone(), t.coll, t.uid)
         };
         if req.grpc.use_reflection && req.url.trim().is_empty() {
-            window.toast(t!("Type the server address (for example localhost:50051)."), cx);
+            window.toast(t!("Type the server address."), cx);
             return;
         }
         let auth = self.effective_auth_for(&req, coll);
@@ -459,7 +459,7 @@ impl Reqster {
             (t.req.clone(), t.coll, t.uid)
         };
         if req.url.trim().is_empty() {
-            window.toast(t!("Type the server address (for example localhost:50051)."), cx);
+            window.toast(t!("Type the server address."), cx);
             return;
         }
         if req.grpc.method.trim().is_empty() {

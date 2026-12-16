@@ -62,7 +62,6 @@ impl Reqster {
             .outline()
             .dropdown_caret(true)
             .disabled(sources.is_empty())
-            .tooltip(t!("Adds the variables of another environment that this list does not have."))
             .dropdown_menu(move |mut menu, _, _| {
                 for (src, name) in &sources {
                     let src = *src;
@@ -83,8 +82,7 @@ impl Reqster {
                     .label(t!("Add missing ones"))
                     .small()
                     .ghost()
-                    .dropdown_caret(true)
-                    .tooltip(t!("Pick which variables the requests use with no value to add, empty.")),
+                    .dropdown_caret(true),
             )
             .content(move |_, _, cx| missing_list(&v, only, target, cx));
         h_flex().gap_2().child(copy).child(add).into_any_element()

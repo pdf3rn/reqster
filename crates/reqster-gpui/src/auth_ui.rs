@@ -304,7 +304,7 @@ impl Reqster {
                                     this.load_auth_editors(window, cx);
                                     window.toast(t!("Token obtained. Click Save to keep it."), cx);
                                 }
-                                _ => window.toast(t!("Token obtained (valid while the app is open)."), cx),
+                                _ => window.toast(t!("Token obtained."), cx),
                             }
                             cx.notify();
                             return;
@@ -323,7 +323,7 @@ impl Reqster {
                         let msg = if own {
                             t!("Token obtained. Save the request to keep it.")
                         } else {
-                            t!("Token obtained for the inherited authorization (valid while the app is open).")
+                            t!("Token obtained.")
                         };
                         window.toast(msg, cx);
                     }
@@ -378,11 +378,7 @@ impl Reqster {
     /// is open, the fields belong to that dialog.
     pub(crate) fn render_request_auth(&mut self, cx: &mut Cx) -> AnyElement {
         if self.auth_target.is_some() {
-            return div()
-                .text_body()
-                .text_color(cx.theme().muted_foreground)
-                .child(t!("Editing the authorization of a collection or folder."))
-                .into_any_element();
+            return div().into_any_element();
         }
         self.render_auth_panel(cx).into_any_element()
     }
@@ -450,36 +446,16 @@ impl Reqster {
                 if let Auth::OAuth2(o) = &parent {
                     if !o.grant.is_automatic() {
                         col = col.child(
-                            h_flex().gap_2().child(self.token_button(cx)).child(note(
-                                t!("The token stays in memory while the app is open.").into(),
-                            )),
+                            h_flex().gap_2().child(self.token_button(cx)),
                         );
                     }
                 }
                 col.into_any_element()
             }
-            Auth::None => note(
-                match editing {
-                    Some((_, None)) => t!("The collection's requests send no authentication, except those that define their own."),
-                    Some(_) => t!("This folder's requests send no authentication, except those that define their own."),
-                    None => t!("This request sends no authentication."),
-                }
-                .into(),
-            )
-            .into_any_element(),
-            Auth::Bearer { .. } => v_flex()
-                .gap_3()
-                .child(self.field("token", cx))
-                .child(note(t!("Sent as Authorization: Bearer <token>.").into()))
-                .into_any_element(),
+            Auth::None => note(t!("No authentication.").into()).into_any_element(),
+            Auth::Bearer { .. } => self.field("token", cx).into_any_element(),
             Auth::Basic { .. } => self.pair("username", "password", cx).into_any_element(),
-            Auth::Digest { .. } => v_flex()
-                .gap_3()
-                .child(self.pair("username", "password", cx))
-                .child(note(
-                    t!("The first send gets the server's challenge and the request is repeated signed (MD5 or SHA-256).").into(),
-                ))
-                .into_any_element(),
+            Auth::Digest { .. } => self.pair("username", "password", cx).into_any_element(),
             Auth::ApiKey { location, .. } => {
                 let location = *location;
                 v_flex()
@@ -506,7 +482,6 @@ impl Reqster {
                 .child(self.pair("access_key", "secret_key", cx))
                 .child(self.pair("region", "service", cx))
                 .child(self.field("session_token", cx))
-                .child(note(t!("Signs with AWS Signature Version 4 when sending, including the body.").into()))
                 .into_any_element(),
             Auth::OAuth2(o) => self.render_oauth(o.clone(), cx).into_any_element(),
         };

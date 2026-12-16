@@ -206,15 +206,11 @@ impl Reqster {
             },
             CollSection::Auth => v_flex()
                 .gap_3()
-                .child(div().text_meta().text_color(muted).child(t!("For requests set to 'Inherit from parent'.")))
                 .child(self.render_auth_panel(cx))
                 .into_any_element(),
             CollSection::Variables => v_flex()
                 .gap_2()
-                .child(div().text_meta().text_color(muted).child(match dlg.folder {
-                    None => t!("Use them as {{name}}. The folders and the environment can override them."),
-                    Some(_) => t!("Use them as {{name}} in this folder. They override the collection's; the environment overrides them."),
-                }))
+                .child(div().text_meta().text_color(muted).child(t!("Use them as {{name}}.")))
                 .child(self.vars_tools(&cx.entity().downgrade(), crate::vars_ui::VarsFor::Collection(dlg.cid)))
                 .child(self.dlg_kv.clone())
                 .into_any_element(),
@@ -278,7 +274,7 @@ impl Reqster {
             .child(group(
                 vec![row(
                     t!("Save cookies"),
-                    Some(t!("Cookies from responses are kept and sent again, outside the repository.")),
+                    None,
                     cookies,
                     cx,
                 )],

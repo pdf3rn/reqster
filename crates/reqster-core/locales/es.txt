@@ -898,9 +898,6 @@ Renombrar
 Delete
 Borrar
 
-Press an example to view it in the response panel.
-Tocá un ejemplo para verlo en el panel de respuesta.
-
 # graphql_ui
 Type the GraphQL server URL.
 Escribí la URL del servidor GraphQL.
@@ -910,9 +907,6 @@ El servidor respondió {status} {text}.
 
 The schema read was cancelled.
 Se canceló la lectura del esquema.
-
-Schema: {n} types. Ctrl+Space shows suggestions.
-Esquema: {n} tipos. Ctrl+Espacio muestra sugerencias.
 
 No schema: load it to autocomplete fields and arguments.
 Sin esquema: cargalo para autocompletar campos y argumentos.
@@ -1462,9 +1456,6 @@ sin valor
 In this request
 En esta petición
 
-It uses no variables. Type {{name}} in the URL, the headers or the body.
-No usa variables. Escribí {{nombre}} en la dirección, los encabezados o el cuerpo.
-
 Define it in an environment
 Definila en un entorno
 
@@ -1473,9 +1464,6 @@ Todavía no tiene variables.
 
 Environment
 Entorno
-
-No environment is active. Pick one at the top right.
-No hay un entorno activo. Elegí uno arriba a la derecha.
 
 Variables in use
 Variables en uso
@@ -1571,9 +1559,6 @@ Conectando…
 You are not listening yet
 Todavía no estás escuchando
 
-Click Listen. The events the server sends show up here, in order.
-Tocá Escuchar. Los eventos que mande el servidor aparecen acá, en orden.
-
 No open connection
 Sin conexión abierta
 
@@ -1621,9 +1606,6 @@ Armar ejemplo
 
 Fills the message with every field of the method
 Completa el mensaje con todos los campos del método
-
-This method takes several messages: write a JSON array, each element is sent separately.
-Este método recibe varios mensajes: escribí un arreglo JSON, cada elemento se manda por separado.
 
 Metadata sent with the call (keys ending in -bin go in base64)
 Metadatos que se envían con la llamada (las claves terminadas en -bin van en base64)
@@ -1715,9 +1697,6 @@ El mensaje está vacío.
 
 Messages copied.
 Mensajes copiados.
-
-Type the server address (for example localhost:50051).
-Escribí la dirección del servidor (por ejemplo localhost:50051).
 
 Load the methods to build the example.
 Cargá los métodos para armar el ejemplo.
@@ -1826,9 +1805,6 @@ Renombrar espacio
 Type a name.
 Escribí un nombre.
 
-It starts empty, with its own collections, environments and history.
-Empieza vacío, con sus propias colecciones, entornos e historial.
-
 OK
 Aceptar
 
@@ -1858,9 +1834,6 @@ Dirección del repo (https, ssh o una carpeta)
 
 Branch
 Rama
-
-Sync on its own, when saving changes and every two minutes
-Sincronizar solo, al guardar cambios y cada dos minutos
 
 Keep mine
 Quedarme con lo mío
@@ -1965,17 +1938,8 @@ Se abrió el navegador para iniciar sesión.
 Token obtained. Click Save to keep it.
 Token obtenido. Tocá Guardar para conservarlo.
 
-Token obtained (valid while the app is open).
-Token obtenido (vale mientras la app está abierta).
-
 Token obtained. Save the request to keep it.
 Token obtenido. Guardá la petición para conservarlo.
-
-Token obtained for the inherited authorization (valid while the app is open).
-Token obtenido para la autorización heredada (vale mientras la app está abierta).
-
-Editing the authorization of a collection or folder.
-Editando la autorización de una colección o carpeta.
 
 Uses the one from '{name}': {kind}.
 Se usa la de «{name}»: {kind}.
@@ -1986,32 +1950,11 @@ Se usa la del padre: {kind}.
 Edit
 Editar
 
-The token stays in memory while the app is open.
-El token queda en memoria mientras la app está abierta.
-
-The collection's requests send no authentication, except those that define their own.
-Las peticiones de la colección no envían autenticación, salvo las que definan la suya.
-
-This folder's requests send no authentication, except those that define their own.
-Las peticiones de esta carpeta no envían autenticación, salvo las que definan la suya.
-
-This request sends no authentication.
-Esta petición no envía autenticación.
-
-Sent as Authorization: Bearer <token>.
-Se envía como Authorization: Bearer <token>.
-
-The first send gets the server's challenge and the request is repeated signed (MD5 or SHA-256).
-El primer envío recibe el desafío del servidor y la petición se repite firmada (MD5 o SHA-256).
-
 Send in
 Enviar en
 
 Query params
 Query params
-
-Signs with AWS Signature Version 4 when sending, including the body.
-Firma con AWS Signature Version 4 al enviar, con el cuerpo incluido.
 
 Type
 Tipo
@@ -2365,9 +2308,6 @@ Renombrar ejemplo
 Generate code
 Generar código
 
-With the active environment's variables filled in and the authorization included.
-Con las variables del entorno activo ya reemplazadas y la autorización incluida.
-
 Save to file…
 Guardar en archivo…
 
@@ -2671,9 +2611,6 @@ Ningún ejemplo guardado coincide con {m} {p}
 Mock server stopped.
 Servidor de prueba detenido.
 
-This collection has no saved response examples yet. Save a response as an example first.
-Esta colección todavía no tiene ejemplos de respuesta. Guardá primero una respuesta como ejemplo.
-
 Mock server at {url} with {n} routes. The address was copied.
 Servidor de prueba en {url} con {n} rutas. Se copió la dirección.
 
@@ -2819,9 +2756,6 @@ Payload de autenticación (JSON que se envía al unirse al namespace)
 
 Update subscriptions
 Actualizar suscripciones
-
-MQTT uses the username and password of Basic auth, or the ones in the URL.
-MQTT usa el usuario y la contraseña de Basic auth, o los de la URL.
 
 Connection ({n})
 Conexión ({n})
@@ -3006,12 +2940,6 @@ El vault actual queda guardado como copia, pero la app no puede abrirlo sin su c
 Start
 Empezar
 
-The key that opens it is in your system's keychain.
-La clave que lo abre está en el llavero del sistema.
-
-The key that opens it is in a file only your user can read, next to the vault.
-La clave que lo abre está en un archivo que solo tu usuario puede leer, junto al vault.
-
 Vault
 Vault
 
@@ -3069,16 +2997,10 @@ No se pudo guardar en el vault: {e}
 Not in the vault
 No está en el vault
 
-Enter saves it in the vault, only on this computer.
-Enter lo guarda en el vault, solo en esta compu.
-
 vault
 vault
 
 # Missing values before sending
-Vault secrets are saved only on this computer.
-Los secretos del vault se guardan solo en esta compu.
-
 This request uses {what} with nothing to fill them with. It would be sent with them written as they are.
 Esta petición usa {what} sin valor. Se enviaría con esos nombres escritos tal cual.
 
@@ -3113,9 +3035,6 @@ Borrar todas
 Delete all cookies?
 ¿Borrar todas las cookies?
 
-Sites will treat the next requests as new visits, so you may need to log in again.
-Los sitios van a tomar las próximas peticiones como visitas nuevas, así que quizás tengas que volver a iniciar sesión.
-
 Add cookie
 Agregar cookie
 
@@ -3139,9 +3058,6 @@ También para sus subdominios
 
 Only over HTTPS (Secure)
 Solo por HTTPS (Secure)
-
-Not used by: {list}. Turn it on in each collection's menu.
-No las usan: {list}. Se activa en el menú de cada colección.
 
 No cookies yet. They appear here when a response sets one.
 Todavía no hay cookies. Aparecen acá cuando una respuesta manda una.
@@ -3190,9 +3106,6 @@ Vence el {date}
 Paste a collection, an environment, an OpenAPI spec or a cURL command
 Pegá una colección, un entorno, una especificación OpenAPI o un comando cURL
 
-For requests set to 'Inherit from parent'.
-Para las peticiones con «Heredar del padre».
-
 Keys with a password have to come in a PFX.
 Las claves con contraseña tienen que venir en un PFX.
 
@@ -3201,9 +3114,6 @@ Las claves con contraseña tienen que venir en un PFX.
 
 '{name}' no longer saves cookies.
 «{name}» ya no guarda cookies.
-
-They never go to a Git repo.
-Nunca van a un repo de Git.
 
 Secrets are not included.
 Los secretos no se incluyen.
@@ -3231,9 +3141,6 @@ Corren antes que los scripts de cada petición.
 
 You can get it back with Ctrl+Shift+T while the app is open.
 La podés recuperar con Ctrl+Shift+T mientras la app esté abierta.
-
-If it is open, the tab stays as a detached request.
-Si está abierta, la pestaña queda como petición suelta.
 
 {n} variables have no value
 {n} variables sin valor
@@ -3324,9 +3231,6 @@ Desactivalo para no enviarlo
 Turn on to send it
 Activalo para enviarlo
 
-Always sent. Add a header with the same name to replace it.
-Se envía siempre. Agregá un encabezado con el mismo nombre para reemplazarlo.
-
 Replaced by your header
 Lo reemplaza tu encabezado
 
@@ -3350,9 +3254,6 @@ Colección
 
 Collection settings…
 Ajustes de la colección…
-
-Cookies from responses are kept and sent again, outside the repository.
-Las cookies de las respuestas se guardan y se vuelven a enviar, fuera del repositorio.
 
 … (only the first {size} are shown; save it to a file to see all of it)
 … (solo se muestran los primeros {size}; guardala en un archivo para verla completa)
@@ -3399,12 +3300,6 @@ Carpeta
 Folder description (Markdown)
 Descripción de la carpeta (Markdown)
 
-Use them as {{name}} in this folder. They override the collection's; the environment overrides them.
-Usalas como {{name}} en esta carpeta. Pisan las de la colección; las del entorno pisan a estas.
-
-Use them as {{name}}. The folders and the environment can override them.
-Usalas como {{name}}. Las carpetas y el entorno pueden pisarlas.
-
 Folder settings…
 Ajustes de la carpeta…
 
@@ -3437,9 +3332,6 @@ Se copió 1 variable.
 
 Add missing ones
 Agregar las que faltan
-
-Adds the variables of another environment that this list does not have.
-Agrega las variables de otro entorno que esta lista no tiene.
 
 Adds, empty, the variables the requests use that have no value.
 Agrega vacías las variables que usan las peticiones y no tienen valor.
@@ -3573,9 +3465,6 @@ Vuelve a como está en el repo.
 It is deleted, since it is not in the repo.
 Se borra, porque no está en el repo.
 
-It starts from what you have now, and this space syncs with it from then on.
-Arranca con lo que tenés ahora, y desde ahí este espacio se sincroniza con ella.
-
 Location
 Ubicación
 
@@ -3641,9 +3530,6 @@ Subí o descartá tus cambios antes de cambiar de rama.
 
 Upload {n} changes
 Subir {n} cambios
-
-Used when you leave the message empty. {changes} is the list of changes; you can also use {count}, {space} and {date}.
-Se usa cuando dejás el mensaje vacío. {changes} es la lista de cambios; también podés usar {count}, {space} y {date}.
 
 not pulled yet
 sin traer
@@ -3726,9 +3612,6 @@ Agregala al vault
 Add {n}
 Agregar {n}
 
-Pick which variables the requests use with no value to add, empty.
-Elegí cuáles de las variables sin valor que usan las peticiones agregar, vacías.
-
 Used by the requests with no value. Tick the ones to add.
 Las usan las peticiones y no tienen valor. Marcá las que querés agregar.
 
@@ -3783,3 +3666,53 @@ la carpeta
 the request
 la petición
 
+No authentication.
+Sin autenticación.
+
+Token obtained.
+Token obtenido.
+
+Off in: {list}.
+Apagadas en: {list}.
+
+You may need to sign in again on those sites.
+Puede que tengas que volver a iniciar sesión en esos sitios.
+
+{n} types
+{n} tipos
+
+Save a response as an example first.
+Primero guardá una respuesta como ejemplo.
+
+Type the server address.
+Escribí la dirección del servidor.
+
+It starts from what you have now.
+Parte de lo que tenés ahora.
+
+For an empty message. Fields: {changes}, {count}, {space}, {date}.
+Para un mensaje vacío. Campos: {changes}, {count}, {space}, {date}.
+
+Sync automatically
+Sincronizar solo
+
+Sent automatically.
+Se envía solo.
+
+No environment active.
+Ningún entorno activo.
+
+No variables.
+Sin variables.
+
+Events show up here.
+Los eventos aparecen acá.
+
+MQTT uses Basic auth or the URL's credentials.
+MQTT usa la autenticación Basic o los datos de la URL.
+
+Write a JSON array: each element is one message.
+Escribí un arreglo JSON: cada elemento es un mensaje.
+
+Enter saves it in the vault.
+Enter lo guarda en el vault.

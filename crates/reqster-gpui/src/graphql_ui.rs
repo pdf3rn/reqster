@@ -160,7 +160,7 @@ impl Reqster {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
         let (dot, text) = match (&schema, &error) {
-            (Some(s), _) => (crate::palette::green(), t!("Schema: {n} types. Ctrl+Space shows suggestions.", n = s.user_type_count())),
+            (Some(s), _) => (crate::palette::green(), t!("{n} types", n = s.user_type_count())),
             (None, Some(e)) => (theme.danger, e.clone()),
             (None, None) => (muted, t!("No schema: load it to autocomplete fields and arguments.").to_string()),
         };

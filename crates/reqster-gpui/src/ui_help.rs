@@ -85,7 +85,7 @@ pub(crate) fn confirm_danger(
         a.confirm()
             .width(px(440.))
             .title(title.clone())
-            .description(description.clone())
+            .when(!description.is_empty(), |a| a.description(description.clone()))
             .ok_text(ok)
             .ok_variant(ButtonVariant::Danger)
             .cancel_text(t!("Cancel"))
@@ -246,7 +246,7 @@ impl Reqster {
             window,
             cx,
             t!("Delete the request '{name}'?", name = it.name()),
-            t!("If it is open, the tab stays as a detached request.").into(),
+            String::new(),
             t!("Delete"),
             move |this, w, cx| this.delete_item(cid, rid, w, cx),
         );
@@ -333,7 +333,7 @@ impl Reqster {
             let mut body = v_flex().child(heading(t!("In this request").to_uppercase()));
             if used.is_empty() {
                 body = body.child(
-                    div().py_1().text_color(muted).child(t!("It uses no variables. Type {{name}} in the URL, the headers or the body.")),
+                    div().py_1().text_color(muted).child(t!("No variables.")),
                 );
             }
             for (n, o) in &used {
@@ -356,7 +356,7 @@ impl Reqster {
                 None => {
                     body = body
                         .child(heading(t!("Environment").to_uppercase()))
-                        .child(div().py_1().text_color(muted).child(t!("No environment is active. Pick one at the top right.")));
+                        .child(div().py_1().text_color(muted).child(t!("No environment active.")));
                 }
             }
             let globals_set: Vec<&KeyValue> = globals.iter().filter(|k| !k.key.is_empty()).collect();

@@ -1606,7 +1606,7 @@ impl Reqster {
                     .justify_center()
                     .text_color(muted.opacity(0.7))
                     .child(Icon::new(Lucide::Lock).xsmall())
-                    .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Always sent. Add a header with the same name to replace it.")).build(w, cx))
+                    .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Sent automatically.")).build(w, cx))
                     .into_any_element()
             };
             let note = if h.replaced {
@@ -2780,12 +2780,6 @@ impl Reqster {
                 .child(
                     v_flex()
                         .gap_2()
-                        .child(
-                            div()
-                                .text_meta()
-                                .text_color(theme.muted_foreground)
-                                .child(t!("With the active environment's variables filled in and the authorization included.")),
-                        )
                         .child(
                             h_flex()
                                 .gap_3()

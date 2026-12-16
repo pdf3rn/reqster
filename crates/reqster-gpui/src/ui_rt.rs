@@ -263,7 +263,7 @@ impl Reqster {
             Headers => self.headers.clone().into_any_element(),
             Auth => {
                 let note = (kind == RequestKind::Mqtt).then(|| {
-                    div().text_meta().text_color(muted).child(t!("MQTT uses the username and password of Basic auth, or the ones in the URL."))
+                    div().text_meta().text_color(muted).child(t!("MQTT uses Basic auth or the URL's credentials."))
                 });
                 v_flex().gap_2().children(note).child(self.render_auth_panel(cx)).into_any_element()
             }
@@ -349,7 +349,7 @@ impl Reqster {
                 empty_state(
                     IconName::Network,
                     t!("You are not listening yet"),
-                    t!("Click Listen. The events the server sends show up here, in order."),
+                    t!("Events show up here."),
                     Some("Ctrl+Enter"),
                     cx,
                 )
@@ -496,7 +496,7 @@ impl Reqster {
                     )
                     .when(client_stream, |d| {
                         d.child(field_label_owned(
-                            t!("This method takes several messages: write a JSON array, each element is sent separately.").into(),
+                            t!("Write a JSON array: each element is one message.").into(),
                             muted,
                         ))
                     })

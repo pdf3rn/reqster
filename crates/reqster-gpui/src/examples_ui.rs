@@ -233,12 +233,6 @@ impl Reqster {
         }
         v_flex()
             .gap_2()
-            .child(
-                div()
-                    .text_meta()
-                    .text_color(muted)
-                    .child(t!("Press an example to view it in the response panel.")),
-            )
             .child(list)
             .into_any_element()
     }

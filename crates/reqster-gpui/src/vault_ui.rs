@@ -19,7 +19,7 @@ use gpui_kit::*;
 use reqster_core::credentials::{self, Found};
 use reqster_core::gitsync::{Content, Prefer};
 use reqster_core::model::{Item, KeyValue};
-use reqster_core::vault::{self, KeyPlace, Secret};
+use reqster_core::vault::{self, Secret};
 use reqster_core::t;
 
 use crate::app::*;
@@ -53,12 +53,12 @@ impl Reqster {
         let kv = self.vault_kv.clone();
         window.open_dialog(cx, move |d, _, cx| {
             let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
-            let (error, place) = {
+            let error = {
                 let v = vault::global().read().unwrap_or_else(|e| e.into_inner());
-                (v.error().map(str::to_string), v.key_place())
+                v.error().map(str::to_string)
             };
             let theme = cx.theme();
-            let (muted, danger, border) = (theme.muted_foreground, theme.danger, theme.border);
+            let danger = theme.danger;
             let mut body = v_flex().gap_2().child(field_label(
                 t!("Use them as {{vault:name}}. They never go to a Git repo."),
                 cx,
@@ -104,24 +104,6 @@ impl Reqster {
                     .when(error.is_some(), |d| d.opacity(0.5))
                     .child(kv.clone()),
             );
-            let place_text = match place {
-                Some(KeyPlace::Keychain) => Some(t!("The key that opens it is in your system's keychain.")),
-                Some(KeyPlace::File) => Some(t!("The key that opens it is in a file only your user can read, next to the vault.")),
-                None => None,
-            };
-            if let Some(text) = place_text {
-                body = body.child(
-                    h_flex()
-                        .gap_2()
-                        .pt_2()
-                        .border_t_1()
-                        .border_color(border)
-                        .text_meta()
-                        .text_color(muted)
-                        .child(gpui_kit::component::Icon::new(Lucide::KeyRound).xsmall())
-                        .child(text),
-                );
-            }
             let blocked = error.is_some();
             let view2 = view.clone();
             d.title(t!("Vault"))

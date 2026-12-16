@@ -246,7 +246,7 @@ impl Reqster {
                                 .pt_1()
                                 .text_meta()
                                 .text_color(cx.theme().muted_foreground)
-                                .child(t!("It starts from what you have now, and this space syncs with it from then on.")),
+                                .child(t!("It starts from what you have now.")),
                         ),
                 )
                 .footer(crate::ui::footer(&view, t!("Create"), move |this, w, cx| f(this, w, cx)))

@@ -26,7 +26,7 @@ impl Reqster {
         let table = MockTable::from_collection(c);
         if table.is_empty() {
             window.toast(
-                t!("This collection has no saved response examples yet. Save a response as an example first."),
+                t!("Save a response as an example first."),
                 cx,
             );
             return;

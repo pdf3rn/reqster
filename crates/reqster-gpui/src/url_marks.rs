@@ -267,15 +267,11 @@ impl Reqster {
             first.update(cx, |s, cx| s.focus(window, cx));
         }
         let has_vars = missing.iter().any(|m| m.kind == UrlTokenKind::Variable && !m.name.starts_with(reqster_core::vault::PREFIX));
-        let has_vault = missing.iter().any(|m| m.name.starts_with(reqster_core::vault::PREFIX));
         let has_paths = missing.iter().any(|m| m.kind == UrlTokenKind::PathVariable);
         self.fill_place = Some(self.default_place());
         let mut notes: Vec<String> = Vec::new();
         if has_paths {
             notes.push(t!("Path variables are saved in this request.").to_string());
-        }
-        if has_vault {
-            notes.push(t!("Vault secrets are saved only on this computer.").to_string());
         }
         if send {
             let what = if missing.len() == 1 { t!("1 variable").to_string() } else { t!("{n} variables", n = missing.len()) };
@@ -698,7 +694,7 @@ impl Reqster {
                 VarSource::Missing if name.starts_with(reqster_core::vault::PREFIX) => (
                     format!("{{{{{}}}}}", name),
                     t!("Not in the vault").to_string(),
-                    t!("Enter saves it in the vault, only on this computer.").to_string(),
+                    t!("Enter saves it in the vault.").to_string(),
                     true,
                     palette::red(),
                 ),

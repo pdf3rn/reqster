@@ -304,16 +304,7 @@ impl Reqster {
                     v_flex()
                         .gap_1()
                         .child(field_label(t!("Name"), cx))
-                        .child(Input::new(&name))
-                        .when(matches!(kind, SpaceDialog::New), |el| {
-                            el.child(
-                                div()
-                                    .pt_1()
-                                    .text_meta()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(t!("It starts empty, with its own collections, environments and history.")),
-                            )
-                        }),
+                        .child(Input::new(&name)),
                 )
                 .footer(crate::ui::footer(&view, t!("OK"), move |this, w, cx| f(this, w, cx)))
         });
@@ -400,12 +391,12 @@ impl Reqster {
                     div()
                         .text_meta()
                         .text_color(muted)
-                        .child(t!("Used when you leave the message empty. {changes} is the list of changes; you can also use {count}, {space} and {date}.")),
+                        .child(t!("For an empty message. Fields: {changes}, {count}, {space}, {date}.")),
                 )
                 .child(
                     Checkbox::new("git-auto")
                         .cursor_pointer()
-                        .label(t!("Sync on its own, when saving changes and every two minutes"))
+                        .label(t!("Sync automatically"))
                         .checked(auto)
                         .on_click({
                             let v = view.clone();
