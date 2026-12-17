@@ -45,7 +45,7 @@ impl Reqster {
             v.reload();
             v.secrets()
                 .iter()
-                .map(|s| KeyValue { enabled: true, key: s.name.clone(), value: s.value.clone(), description: String::new(), secret: true })
+                .map(|s| KeyValue { enabled: true, key: s.name.clone(), value: s.value.clone(), description: String::new(), secret: true, sealed: String::new() })
                 .collect()
         };
         self.vault_kv.update(cx, |e, cx| e.reset(&rows, window, cx));

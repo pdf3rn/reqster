@@ -483,13 +483,14 @@ fn operation(spec: &Spec, path: &str, method: &str, op: &Value, shared: &[&Value
                 value: spec.param_example(p),
                 description: desc,
                 secret: false,
+                sealed: String::new(),
             }),
             "header" => {
                 let lower = name.to_ascii_lowercase();
                 if lower == "accept" || lower == "content-type" || lower == "authorization" {
                     continue;
                 }
-                req.headers.push(KeyValue { enabled: true, key: name, value: spec.param_example(p), description: desc, secret: false })
+                req.headers.push(KeyValue { enabled: true, key: name, value: spec.param_example(p), description: desc, secret: false, sealed: String::new() })
             }
             "path" => path_vals.push((name, spec.param_example(p), desc)),
             "body" => {
@@ -539,6 +540,7 @@ fn operation(spec: &Spec, path: &str, method: &str, op: &Value, shared: &[&Value
                     value: spec.param_example(p),
                     description: st(p.get("description")),
                     secret: false,
+                    sealed: String::new(),
                 })
                 .collect();
         }

@@ -300,8 +300,11 @@ pub struct VarSnapshot {
     /// Variables of the request's folders, outer first. Scripts can read
     /// them but not change them.
     pub folders: Vec<KeyValue>,
-    /// `None` if there is no active environment.
+    /// Shared variables of the active environment; `None` if there is no
+    /// active environment.
     pub environment: Option<Vec<KeyValue>>,
+    /// Variables of the active environment for this collection.
+    pub env_section: Vec<KeyValue>,
     pub environment_name: String,
     /// Row of the data file for the current iteration (`rq.iterationData`).
     pub data: Vec<(String, String)>,
@@ -315,18 +318,7 @@ fn enabled_pairs(kvs: &[KeyValue]) -> Vec<(String, String)> {
         .collect()
 }
 
-fn set_kv(list: &mut Vec<KeyValue>, key: &str, value: Option<&str>) {
-    match value {
-        Some(v) => match list.iter_mut().find(|k| k.key == key) {
-            Some(k) => {
-                k.value = v.to_string();
-                k.enabled = true;
-            }
-            None => list.push(KeyValue::new(key, v)),
-        },
-        None => list.retain(|k| k.key != key),
-    }
-}
+use crate::model::set_kv;
 
 impl VarSnapshot {
     pub fn from_workspace(ws: &Workspace, collection: Option<uuid::Uuid>) -> Self {
@@ -339,6 +331,7 @@ impl VarSnapshot {
                 .unwrap_or_default(),
             folders: Vec::new(),
             environment: env.map(|e| e.variables.clone()),
+            env_section: env.zip(collection).and_then(|(e, c)| e.section(c)).cloned().unwrap_or_default(),
             environment_name: env.map(|e| e.name.clone()).unwrap_or_default(),
             data: Vec::new(),
             locals: Vec::new(),
@@ -352,13 +345,15 @@ impl VarSnapshot {
         s
     }
 
-    /// Scope to resolve `{{var}}`: vault, globals < collection < folders <
-    /// environment < iteration data < locals.
+    /// Scope to resolve `{{var}}`: vault, globals < environment (shared,
+    /// then for the collection) < collection < folders < iteration data <
+    /// locals.
     pub fn scope(&self) -> VarScope {
-        let mut s = VarScope::new().with_vault().layer(&self.globals).layer(&self.collection).layer(&self.folders);
+        let mut s = VarScope::new().with_vault().layer(&self.globals);
         if let Some(env) = &self.environment {
-            s = s.layer(env);
+            s = s.layer(env).layer(&self.env_section);
         }
+        s = s.layer(&self.collection).layer(&self.folders);
         for (k, v) in self.data.iter().chain(&self.locals) {
             s.set(k.clone(), v.clone());
         }
@@ -374,7 +369,14 @@ impl VarSnapshot {
                 VarTarget::Globals => set_kv(&mut self.globals, &c.key, c.value.as_deref()),
                 VarTarget::Collection => set_kv(&mut self.collection, &c.key, c.value.as_deref()),
                 VarTarget::Environment => match &mut self.environment {
-                    Some(env) => set_kv(env, &c.key, c.value.as_deref()),
+                    Some(env) => {
+                        let in_section = self.env_section.iter().any(|k| k.key == c.key);
+                        if in_section || !env.iter().any(|k| k.key == c.key) {
+                            set_kv(&mut self.env_section, &c.key, c.value.as_deref());
+                        } else {
+                            set_kv(env, &c.key, c.value.as_deref());
+                        }
+                    }
                     None => {
                         let w = crate::t!(
                             "There is no active environment, so '{key}' was not saved in the environment.",
@@ -402,17 +404,20 @@ impl VarSnapshot {
 pub fn apply_to_workspace(ws: &mut Workspace, collection: Option<uuid::Uuid>, changes: &[VarChange]) -> usize {
     let mut n = 0;
     for c in changes {
+        if c.scope == VarTarget::Environment {
+            let id = ws.active_environment;
+            if let Some(e) = id.and_then(|id| ws.environments.iter_mut().find(|e| e.id == id)) {
+                e.set_for(collection, &c.key, c.value.as_deref());
+                n += 1;
+            }
+            continue;
+        }
         let target: Option<&mut Vec<KeyValue>> = match c.scope {
             VarTarget::Globals => Some(&mut ws.globals),
             VarTarget::Collection => collection
                 .and_then(|id| ws.collection_mut(id))
                 .map(|c| &mut c.variables),
-            VarTarget::Environment => {
-                let id = ws.active_environment;
-                id.and_then(|id| ws.environments.iter_mut().find(|e| e.id == id))
-                    .map(|e| &mut e.variables)
-            }
-            VarTarget::Local => None,
+            VarTarget::Environment | VarTarget::Local => None,
         };
         if let Some(list) = target {
             set_kv(list, &c.key, c.value.as_deref());
@@ -567,7 +572,18 @@ fn run_here(
         "iteration": iteration,
         "globals": enabled_pairs(&vars.globals),
         "collection": enabled_pairs(&vars.collection),
-        "environment": vars.environment.as_deref().map(enabled_pairs).unwrap_or_default(),
+        "environment": vars
+            .environment
+            .as_deref()
+            .map(|env| {
+                let mut all = enabled_pairs(env);
+                for (k, v) in enabled_pairs(&vars.env_section) {
+                    all.retain(|(x, _)| x != &k);
+                    all.push((k, v));
+                }
+                all
+            })
+            .unwrap_or_default(),
         "hasEnvironment": vars.environment.is_some(),
         "environmentName": vars.environment_name,
         "locals": vars.locals,

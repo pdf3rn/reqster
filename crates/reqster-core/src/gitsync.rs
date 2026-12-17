@@ -162,19 +162,48 @@ fn with_identity<'a>(id: &'a [String], args: &[&'a str]) -> Vec<&'a str> {
 
 use crate::repo_files as files;
 
-fn blank_secrets(kvs: &mut [KeyValue]) {
-    for k in kvs.iter_mut().filter(|k| k.secret) {
-        k.value.clear();
+/// Every list of variables in the content, named as
+/// [`crate::model::var_lists_mut`] names them.
+fn content_var_lists_mut(c: &mut Content, f: &mut dyn FnMut(String, &mut Vec<KeyValue>)) {
+    f("g".into(), &mut c.globals);
+    for e in &mut c.environments {
+        f(format!("e:{}", e.id), &mut e.variables);
+        for s in &mut e.collections {
+            f(format!("e:{}:{}", e.id, s.collection), &mut s.variables);
+        }
+    }
+    for col in &mut c.collections {
+        crate::model::collection_var_lists_mut(col, f);
     }
 }
 
-fn restore_secrets(kvs: &mut [KeyValue], local: Option<&[KeyValue]>) {
-    let Some(local) = local else { return };
-    for k in kvs.iter_mut().filter(|k| k.secret && k.value.is_empty()) {
-        if let Some(l) = local.iter().find(|l| l.key == k.key && l.secret) {
-            k.value = l.value.clone();
+/// Secret values never go to the repo, not even sealed.
+fn blank_secrets(c: &mut Content) {
+    content_var_lists_mut(c, &mut |_, l| {
+        for k in l.iter_mut() {
+            k.sealed.clear();
+            if k.secret {
+                k.value.clear();
+            }
         }
-    }
+    });
+}
+
+/// Puts back the secret values this machine had, in the same places.
+fn restore_secrets(c: &mut Content, local: &Content) {
+    let mut had: HashMap<(String, String), String> = HashMap::new();
+    content_var_lists_mut(&mut local.clone(), &mut |place, l| {
+        for k in l.iter().filter(|k| k.secret) {
+            had.insert((place.clone(), k.key.clone()), k.value.clone());
+        }
+    });
+    content_var_lists_mut(c, &mut |place, l| {
+        for k in l.iter_mut().filter(|k| k.secret && k.value.is_empty()) {
+            if let Some(v) = had.get(&(place.clone(), k.key.clone())) {
+                k.value = v.clone();
+            }
+        }
+    });
 }
 
 fn io(e: std::io::Error) -> SyncError {
@@ -200,14 +229,10 @@ fn walk(root: &Path, dir: &Path, out: &mut HashMap<String, Vec<u8>>) {
 /// changes nothing.
 fn write_files(dir: &Path, c: &Content) -> R<()> {
     let mut c = c.clone();
+    blank_secrets(&mut c);
     for col in &mut c.collections {
-        blank_secrets(&mut col.variables);
         crate::credentials::blank_oauth_tokens(col);
     }
-    for env in &mut c.environments {
-        blank_secrets(&mut env.variables);
-    }
-    blank_secrets(&mut c.globals);
     let rendered = files::render(&c).map_err(SyncError::Other)?;
 
     let mut old: HashMap<String, Vec<u8>> = HashMap::new();
@@ -248,19 +273,15 @@ fn write_files(dir: &Path, c: &Content) -> R<()> {
 /// Reads the repo content, in the local order when possible, and with the
 /// secret values this machine had.
 fn read_files(dir: &Path, local: &Content) -> R<Content> {
-    let Content { mut collections, mut environments, mut globals } = files::read_all(dir).map_err(SyncError::Other)?;
+    let Content { mut collections, environments, globals } = files::read_all(dir).map_err(SyncError::Other)?;
     for c in &mut collections {
-        let lc = local.collections.iter().find(|x| x.id == c.id);
-        restore_secrets(&mut c.variables, lc.map(|x| x.variables.as_slice()));
-        if let Some(lc) = lc {
+        if let Some(lc) = local.collections.iter().find(|x| x.id == c.id) {
             crate::credentials::restore_oauth_tokens(c, lc);
         }
     }
-    for e in &mut environments {
-        let l = local.environments.iter().find(|x| x.id == e.id).map(|x| x.variables.as_slice());
-        restore_secrets(&mut e.variables, l);
-    }
-    restore_secrets(&mut globals, Some(&local.globals));
+    let mut read = Content { collections, environments, globals };
+    restore_secrets(&mut read, local);
+    let Content { mut collections, mut environments, globals } = read;
     let pos_c = |id: Uuid| local.collections.iter().position(|c| c.id == id).unwrap_or(usize::MAX);
     collections.sort_by(|a, b| pos_c(a.id).cmp(&pos_c(b.id)).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
     let pos_e = |id: Uuid| local.environments.iter().position(|e| e.id == id).unwrap_or(usize::MAX);

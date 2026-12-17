@@ -278,6 +278,7 @@ impl KvEditor {
                 value: r.value.read(cx).value().to_string(),
                 description: r.description.clone(),
                 secret: r.secret,
+                sealed: String::new(),
             })
             .collect()
     }
@@ -561,6 +562,7 @@ impl Render for KvEditor {
         let fixed = self.fixed_keys;
         let last = if fixed { usize::MAX } else { self.rows.len().saturating_sub(1) };
         let muted = cx.theme().muted_foreground;
+        let warning = cx.theme().warning;
         let variables = self.variables;
         let vault = self.vault;
         let id = self.id.clone();
@@ -629,6 +631,7 @@ impl Render for KvEditor {
                 let id = id.clone();
                 let secret = row.secret;
                 let enabled = row.enabled;
+                let key_text = row.key.read(cx).value().to_string();
                 row_els.push(
                     h_flex()
                         .gap_2()
@@ -684,17 +687,21 @@ impl Render for KvEditor {
                             }))
                         })
                         .when(variables && !vault, |d| {
+                            let looks_secret = !secret && reqster_core::credentials::is_sensitive_name(&key_text);
                             d.child(div().w(px(24.)).when(ix != last, |d| {
                                 d.child(
                                     crate::ui::btn(SharedString::from(format!("{id}-sec-{ix}")))
-                                        .icon(if secret { Lucide::Lock } else { Lucide::LockOpen })
+                                        .icon(if secret { Lucide::KeyRound } else { Lucide::Earth })
                                         .ghost()
                                         .xsmall()
                                         .selected(secret)
+                                        .when(looks_secret, |b| b.text_color(warning))
                                         .tooltip(if secret {
-                                            t!("Secret: the value is hidden. Click to make it normal")
+                                            t!("Secret: kept encrypted on this computer, never goes to the repo. Click to make it public.")
+                                        } else if looks_secret {
+                                            t!("Public, but the name looks like a credential. Click to make it secret.")
                                         } else {
-                                            t!("Mark as secret to hide the value")
+                                            t!("Public: goes to the repo with the rest. Click to make it secret.")
                                         })
                                         .on_click(cx.listener(move |this, _, w, cx| this.set_secret(ix, !secret, w, cx))),
                                 )

@@ -1435,9 +1435,6 @@ Delete the environment '{name}'?
 Its {n} variables are deleted. If you want to keep them, export it first.
 Se borran sus {n} variables. Si querés guardarlas, exportalo antes.
 
-•••••• (secret)
-•••••• (secreta)
-
 Environment '{name}'
 Entorno «{name}»
 
@@ -1450,23 +1447,8 @@ Globales
 (empty)
 (vacía)
 
-no value
-sin valor
-
-In this request
-En esta petición
-
-Define it in an environment
-Definila en un entorno
-
-It has no variables yet.
-Todavía no tiene variables.
-
 Environment
 Entorno
-
-Variables in use
-Variables en uso
 
 Edit environment
 Editar entorno
@@ -1479,9 +1461,6 @@ Cerrar
 
 Keyboard shortcuts
 Atajos de teclado
-
-turned off
-desactivada
 
 # # ui_rt.rs
 Send
@@ -3603,12 +3582,6 @@ Importar…
 New collection…
 Nueva colección…
 
-Variables in use…
-Variables en uso…
-
-Add it to the vault
-Agregala al vault
-
 Add {n}
 Agregar {n}
 
@@ -3699,12 +3672,6 @@ Sincronizar solo
 Sent automatically.
 Se envía solo.
 
-No environment active.
-Ningún entorno activo.
-
-No variables.
-Sin variables.
-
 Events show up here.
 Los eventos aparecen acá.
 
@@ -3716,3 +3683,57 @@ Escribí un arreglo JSON: cada elemento es un mensaje.
 
 Enter saves it in the vault.
 Enter lo guarda en el vault.
+
+Public, but the name looks like a credential. Click to make it secret.
+Pública, pero el nombre parece una credencial. Clic para hacerla secreta.
+
+Public: goes to the repo with the rest. Click to make it secret.
+Pública: va al repo con el resto. Clic para hacerla secreta.
+
+Secret: kept encrypted on this computer, never goes to the repo. Click to make it public.
+Secreta: se guarda cifrada en esta computadora y nunca va al repo. Clic para hacerla pública.
+
+A new value on each send
+Un valor nuevo en cada envío
+
+Also in {place}, not used: {value}
+También en {place}, sin usar: {value}
+
+Comes from
+Viene de
+
+Not in the vault yet
+Todavía no está en el vault
+
+Request variables
+Variables de la petición
+
+Request variables…
+Variables de la petición…
+
+This request uses no variables.
+Esta petición no usa variables.
+
+{place} has it too and wins: {value}
+{place} también la tiene y gana: {value}
+
+Every collection sees these.
+Todas las colecciones ven estas.
+
+Only the requests of '{name}' see these, and they win over the shared ones.
+Solo las peticiones de '{name}' ven estas, y ganan sobre las compartidas.
+
+Environment '{name}' for '{collection}'
+Entorno '{name}' para '{collection}'
+
+Only for
+Solo para
+
+Shared
+Compartidas
+
+{n} secret values could not be opened: the vault key is not on this computer. They are kept as they were.
+{n} valores secretos no se pudieron abrir: la llave del vault no está en esta computadora. Se guardan como estaban.
+
+Saving takes it out of {place}
+Al guardar se quita de {place}

@@ -61,6 +61,7 @@ fn kv_list(v: Option<&Value>) -> Vec<KeyValue> {
                     value: s(e.get("value")),
                     description: description(e.get("description")),
                     secret: e.get("type").and_then(|t| t.as_str()) == Some("secret"),
+                    sealed: String::new(),
                 })
                 .collect()
         })
@@ -72,6 +73,7 @@ pub fn environment_from_value(v: &Value) -> Environment {
         id: uuid::Uuid::new_v4(),
         name: s(v.get("name")),
         variables: kv_list(v.get("values")),
+        collections: Vec::new(),
         color: None,
     }
 }

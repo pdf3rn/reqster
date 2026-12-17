@@ -53,6 +53,7 @@ pub fn from_text(text: &str, previous: &[KeyValue]) -> Vec<KeyValue> {
             value,
             description: prev.map(|p| p.description.clone()).unwrap_or_default(),
             secret: prev.map(|p| p.secret).unwrap_or(false),
+            sealed: prev.map(|p| p.sealed.clone()).unwrap_or_default(),
         });
     }
     out

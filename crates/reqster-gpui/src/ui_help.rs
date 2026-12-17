@@ -4,19 +4,17 @@ use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use std::rc::Rc;
 
-use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
     ActiveTheme as _, Sizable as _, WindowExt as _,
     button::{ButtonVariant, ButtonVariants as _},
     h_flex,
     kbd::Kbd,
-    scroll::ScrollableElement as _,
     v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use reqster_core::i18n::tr;
-use reqster_core::{Item, KeyValue, t, tk};
+use reqster_core::{Item, t, tk};
 use uuid::Uuid;
 
 use crate::app::*;
@@ -264,151 +262,6 @@ impl Reqster {
             t!("Delete"),
             move |this, _, cx| this.delete_env(id, cx),
         );
-    }
-
-    // ---------- variables in use ----------
-
-    /// Where a variable is defined, in the priority order used when sending.
-    fn var_origin(&self, coll: Option<Uuid>, name: &str) -> Option<(String, String)> {
-        let find = |kvs: &[KeyValue]| {
-            kvs.iter()
-                .rev()
-                .find(|k| k.enabled && k.key == name)
-                .map(|k| if k.secret { t!("•••••• (secret)").to_string() } else { k.value.clone() })
-        };
-        if let Some(secret) = name.strip_prefix(reqster_core::vault::PREFIX) {
-            let v = reqster_core::vault::global().read().unwrap_or_else(|e| e.into_inner());
-            return v.get(secret).map(|_| (t!("•••••• (secret)").to_string(), t!("Vault").to_string()));
-        }
-        if let Some(env) = self.ws.active_env() {
-            if let Some(v) = find(&env.variables) {
-                return Some((v, t!("Environment '{name}'", name = env.name)));
-            }
-        }
-        if let Some(c) = coll.and_then(|id| self.ws.collection(id)) {
-            if let Some(v) = find(&c.variables) {
-                return Some((v, t!("Collection '{name}'", name = c.name)));
-            }
-        }
-        find(&self.ws.globals).map(|v| (v, t!("Globals").to_string()))
-    }
-
-    pub fn open_vars_dialog(&mut self, window: &mut Window, cx: &mut Cx) {
-        let coll = self.tab().coll;
-        let used: Vec<(String, Option<(String, String)>)> = self
-            .tab()
-            .req
-            .variable_names()
-            .into_iter()
-            .map(|n| {
-                let o = self.var_origin(coll, &n);
-                (n, o)
-            })
-            .collect();
-        let env = self.ws.active_env().map(|e| (e.id, e.name.clone(), e.variables.clone()));
-        let globals = self.ws.globals.clone();
-        let coll_name = coll.and_then(|c| self.ws.collection(c)).map(|c| c.name.clone());
-        let view = cx.entity().downgrade();
-        window.open_dialog(cx, move |d, _, cx| {
-            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
-            let theme = cx.theme();
-            let (muted, danger, border, mono) = (theme.muted_foreground, theme.danger, theme.border, theme.mono_font_family.clone());
-            let row = |name: String, value: Option<String>, origin: String| {
-                h_flex()
-                    .gap_3()
-                    .py(px(5.))
-                    .text_body()
-                    .border_b_1()
-                    .border_color(border)
-                    .child(div().w(px(150.)).flex_none().font_family(mono.clone()).truncate().child(name))
-                    .child(match value {
-                        Some(v) if v.is_empty() => div().flex_1().min_w_0().text_color(muted).child(t!("(empty)")),
-                        Some(v) => div().flex_1().min_w_0().font_family(mono.clone()).truncate().child(v),
-                        None => div().flex_1().min_w_0().text_color(danger).child(t!("no value")),
-                    })
-                    .child(div().w(px(150.)).flex_none().text_meta().text_color(muted).truncate().child(origin))
-            };
-            let heading = |t: String| div().pt_3().pb_1().text_meta().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(t);
-
-            let mut body = v_flex().child(heading(t!("In this request").to_uppercase()));
-            if used.is_empty() {
-                body = body.child(
-                    div().py_1().text_color(muted).child(t!("No variables.")),
-                );
-            }
-            for (n, o) in &used {
-                body = match o {
-                    Some((v, origin)) => body.child(row(n.clone(), Some(v.clone()), origin.clone())),
-                    None if n.starts_with(reqster_core::vault::PREFIX) => body.child(row(n.clone(), None, t!("Add it to the vault").into())),
-                    None => body.child(row(n.clone(), None, t!("Define it in an environment").into())),
-                };
-            }
-            match &env {
-                Some((_, name, vars)) => {
-                    body = body.child(heading(t!("Environment '{name}'", name = name).to_uppercase()));
-                    if vars.iter().all(|k| k.key.is_empty()) {
-                        body = body.child(div().py_1().text_color(muted).child(t!("It has no variables yet.")));
-                    }
-                    for k in vars.iter().filter(|k| !k.key.is_empty()) {
-                        body = body.child(row(k.key.clone(), Some(k.value.clone()), if k.enabled { String::new() } else { t!("turned off").into() }));
-                    }
-                }
-                None => {
-                    body = body
-                        .child(heading(t!("Environment").to_uppercase()))
-                        .child(div().py_1().text_color(muted).child(t!("No environment active.")));
-                }
-            }
-            let globals_set: Vec<&KeyValue> = globals.iter().filter(|k| !k.key.is_empty()).collect();
-            if !globals_set.is_empty() {
-                body = body.child(heading(t!("Globals").to_uppercase()));
-                for k in globals_set {
-                    body = body.child(row(k.key.clone(), Some(k.value.clone()), if k.enabled { String::new() } else { t!("turned off").into() }));
-                }
-            }
-
-            let (v1, v2, v3, v4) = (view.clone(), view.clone(), view.clone(), view.clone());
-            let uses_vault = used.iter().any(|(n, _)| n.starts_with(reqster_core::vault::PREFIX));
-            let env_id = env.as_ref().map(|e| e.0);
-            d.title(t!("Variables in use"))
-                .w(px(640.))
-                .child(
-                    div()
-                        .id("vars-scroll")
-                        .max_h(px(420.))
-                        .overflow_y_scrollbar()
-                        .child(body),
-                )
-                .footer(
-                    h_flex()
-                        .w_full()
-                        .gap_2()
-                        .when_some(env_id, |f, id| {
-                            f.child(crate::ui::btn("vars-env").label(t!("Edit environment")).primary().on_click(move |_, w, cx| {
-                                w.close_dialog(cx);
-                                let _ = v1.update(cx, |this, cx| this.open_env_dialog(EnvTarget::Env(id), w, cx));
-                            }))
-                        })
-                        .when_some(coll.zip(coll_name.clone()), |f, (cid, _)| {
-                            f.child(crate::ui::btn("vars-coll").label(t!("Collection variables")).on_click(move |_, w, cx| {
-                                w.close_dialog(cx);
-                                let _ = v2.update(cx, |this, cx| this.open_collection_dialog(cid, crate::coll_ui::CollSection::Variables, w, cx));
-                            }))
-                        })
-                        .child(crate::ui::btn("vars-globals").label(t!("Globals")).on_click(move |_, w, cx| {
-                            w.close_dialog(cx);
-                            let _ = v3.update(cx, |this, cx| this.open_env_dialog(EnvTarget::Globals, w, cx));
-                        }))
-                        .when(uses_vault, |f| {
-                            f.child(crate::ui::btn("vars-vault").icon(Lucide::KeyRound).label(t!("Vault")).on_click(move |_, w, cx| {
-                                w.close_dialog(cx);
-                                let _ = v4.update(cx, |this, cx| this.open_vault_dialog(w, cx));
-                            }))
-                        })
-                        .child(div().flex_1())
-                        .child(crate::ui::btn("vars-close").label(t!("Close")).on_click(|_, w, cx| w.close_dialog(cx))),
-                )
-        });
     }
 
     // ---------- shortcuts ----------

@@ -47,11 +47,49 @@ pub fn backup_dir(path: &Path) -> PathBuf {
     dir
 }
 
-fn parse(s: &str) -> std::io::Result<Workspace> {
+fn parse_raw(s: &str) -> std::io::Result<Workspace> {
     let mut ws: Workspace =
         serde_json::from_str(s).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     ws.ensure_unique_ids();
     Ok(ws)
+}
+
+fn parse(s: &str) -> std::io::Result<Workspace> {
+    Ok(parse_closed(s)?.0)
+}
+
+/// The workspace, and how many secret values could not be opened.
+fn parse_closed(s: &str) -> std::io::Result<(Workspace, usize)> {
+    let mut ws = parse_raw(s)?;
+    let closed = open_secrets(&mut ws);
+    Ok((ws, closed))
+}
+
+/// Opens the secret values with the vault's key. Returns how many stayed
+/// closed.
+fn open_secrets(ws: &mut Workspace) -> usize {
+    if !crate::secrets::any(ws) {
+        return 0;
+    }
+    let mut closed = 0;
+    crate::model::var_lists(ws, &mut |_, l| closed += l.iter().filter(|k| !k.sealed.is_empty()).count());
+    if closed == 0 {
+        return 0;
+    }
+    let key = crate::vault::global().write().unwrap_or_else(|e| e.into_inner()).value_key();
+    match key {
+        Ok(k) => crate::secrets::open(ws, &k),
+        Err(_) => closed,
+    }
+}
+
+fn closed_notice(n: usize) -> Option<String> {
+    (n > 0).then(|| {
+        crate::t!(
+            "{n} secret values could not be opened: the vault key is not on this computer. They are kept as they were.",
+            n = n
+        )
+    })
 }
 
 fn file_name(p: &Path) -> String {
@@ -99,8 +137,11 @@ pub fn load_or_recover(path: &Path) -> Loaded {
             };
         }
     };
-    let err = match parse(&text) {
-        Ok(ws) => return Loaded { workspace: ws, notice: None, writable: true },
+    let err = match parse_closed(&text) {
+        Ok((ws, closed)) => {
+            let notice = closed_notice(closed);
+            return Loaded { workspace: ws, notice, writable: true };
+        }
         Err(e) => e,
     };
 
@@ -183,12 +224,27 @@ fn rotate_backup(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// The bytes of the file: secret values sealed with the vault's key. If the
+/// key cannot be had, they are written as they are, as before there was a
+/// vault, so nothing is lost.
+fn to_disk(path: &Path, ws: &Workspace) -> std::io::Result<Vec<u8>> {
+    if crate::secrets::any(ws) {
+        let key = crate::vault::global().write().unwrap_or_else(|e| e.into_inner()).value_key();
+        if let Ok(key) = key {
+            let on_disk = || std::fs::read_to_string(path).ok().and_then(|s| parse_raw(&s).ok());
+            let sealed = crate::secrets::seal(ws, &key, &on_disk);
+            return serde_json::to_vec_pretty(&sealed).map_err(std::io::Error::other);
+        }
+    }
+    serde_json::to_vec_pretty(ws).map_err(std::io::Error::other)
+}
+
 /// Atomic write: first to a .tmp (with fsync) and then renamed.
 pub fn save(path: &Path, ws: &Workspace) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let data = serde_json::to_vec_pretty(ws).map_err(std::io::Error::other)?;
+    let data = to_disk(path, ws)?;
     // If the content did not change, there is no need to write.
     if std::fs::read(path).is_ok_and(|old| old == data) {
         return Ok(());

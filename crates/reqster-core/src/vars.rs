@@ -1,5 +1,6 @@
-//! Replaces `{{name}}` variables with this priority order:
-//! environment > folders (inner first) > collection > globals. An empty
+//! Replaces `{{name}}` variables with this priority order, from the request
+//! up: folders (inner first) > collection > environment for that collection
+//! > environment shared by every collection > globals. An empty
 //! value does not hide the value of a lower level. Also dynamic variables like
 //! `{{$guid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}` and `{{$randomInt}}`.
 
@@ -52,15 +53,22 @@ impl VarScope {
         self
     }
 
-    /// Scope for a request: vault, globals < collection < active environment.
+    /// Scope for a request outside a folder.
     pub fn for_request(ws: &Workspace, collection: Option<uuid::Uuid>) -> Self {
         Self::for_item(ws, collection, None)
     }
 
-    /// Scope for a saved request: vault, globals < collection < its folders
-    /// (outer first) < active environment.
+    /// Scope for a saved request: vault, globals < active environment
+    /// (shared, then its section for the collection) < collection < its
+    /// folders (outer first).
     pub fn for_item(ws: &Workspace, collection: Option<uuid::Uuid>, item: Option<uuid::Uuid>) -> Self {
         let mut s = VarScope::new().with_vault().layer(&ws.globals);
+        if let Some(env) = ws.active_env() {
+            s = s.layer(&env.variables);
+            if let Some(sec) = collection.and_then(|c| env.section(c)) {
+                s = s.layer(sec);
+            }
+        }
         if let Some(c) = collection.and_then(|id| ws.collection(id)) {
             s = s.layer(&c.variables);
             if let Some(item) = item {
@@ -68,9 +76,6 @@ impl VarScope {
                     s = s.layer(&f.variables);
                 }
             }
-        }
-        if let Some(env) = ws.active_env() {
-            s = s.layer(&env.variables);
         }
         s
     }
@@ -232,9 +237,6 @@ pub fn suggestions(ws: &Workspace, collection: Option<uuid::Uuid>, item: Option<
             out.push(VarSuggestion { name: kv.key.clone(), preview, origin });
         }
     };
-    if let Some(env) = ws.active_env() {
-        push(&env.variables, VarOrigin::Environment);
-    }
     if let Some(c) = collection.and_then(|id| ws.collection(id)) {
         if let Some(item) = item {
             for f in c.folder_chain(item).into_iter().rev() {
@@ -242,6 +244,12 @@ pub fn suggestions(ws: &Workspace, collection: Option<uuid::Uuid>, item: Option<
             }
         }
         push(&c.variables, VarOrigin::Collection);
+    }
+    if let Some(env) = ws.active_env() {
+        if let Some(sec) = collection.and_then(|c| env.section(c)) {
+            push(sec, VarOrigin::Environment);
+        }
+        push(&env.variables, VarOrigin::Environment);
     }
     push(&ws.globals, VarOrigin::Global);
     out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
@@ -298,7 +306,10 @@ pub fn filter_suggestions<'a>(all: &'a [VarSuggestion], partial: &str) -> Vec<&'
 /// A list of variables a value can be read from or saved in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VarPlace {
+    /// Shared by every collection.
     Environment(uuid::Uuid),
+    /// The environment's variables for one collection.
+    EnvCollection(uuid::Uuid, uuid::Uuid),
     Folder(uuid::Uuid, uuid::Uuid),
     Collection(uuid::Uuid),
     Globals,
@@ -308,6 +319,7 @@ impl VarPlace {
     pub fn list<'a>(&self, ws: &'a Workspace) -> Option<&'a Vec<KeyValue>> {
         match *self {
             VarPlace::Environment(id) => ws.environments.iter().find(|e| e.id == id).map(|e| &e.variables),
+            VarPlace::EnvCollection(id, cid) => ws.environments.iter().find(|e| e.id == id)?.section(cid),
             VarPlace::Folder(cid, fid) => match ws.collection(cid)?.find(fid)? {
                 crate::model::Item::Folder(f) => Some(&f.variables),
                 _ => None,
@@ -320,6 +332,12 @@ impl VarPlace {
     pub fn list_mut<'a>(&self, ws: &'a mut Workspace) -> Option<&'a mut Vec<KeyValue>> {
         match *self {
             VarPlace::Environment(id) => ws.environments.iter_mut().find(|e| e.id == id).map(|e| &mut e.variables),
+            VarPlace::EnvCollection(id, cid) => {
+                if ws.collection(cid).is_none() {
+                    return None;
+                }
+                ws.environments.iter_mut().find(|e| e.id == id).map(|e| e.section_mut(cid))
+            }
             VarPlace::Folder(cid, fid) => ws.collection_mut(cid)?.folder_mut(fid).map(|f| &mut f.variables),
             VarPlace::Collection(cid) => ws.collection_mut(cid).map(|c| &mut c.variables),
             VarPlace::Globals => Some(&mut ws.globals),
@@ -332,6 +350,11 @@ impl VarPlace {
             VarPlace::Environment(id) => {
                 let n = ws.environments.iter().find(|e| e.id == id).map(|e| e.name.as_str()).unwrap_or("");
                 crate::t!("Environment '{name}'", name = n)
+            }
+            VarPlace::EnvCollection(id, cid) => {
+                let n = ws.environments.iter().find(|e| e.id == id).map(|e| e.name.as_str()).unwrap_or("");
+                let c = ws.collection(cid).map(|c| c.name.as_str()).unwrap_or("");
+                crate::t!("Environment '{name}' for '{collection}'", name = n, collection = c)
             }
             VarPlace::Folder(cid, fid) => {
                 let n = ws.collection(cid).and_then(|c| c.find(fid)).map(|i| i.name().to_string()).unwrap_or_default();
@@ -368,21 +391,129 @@ impl VarPlace {
     }
 }
 
+impl VarPlace {
+    /// Removes `name` from here. Returns whether something was removed.
+    pub fn remove(&self, ws: &mut Workspace, name: &str) -> bool {
+        let Some(list) = self.list_mut(ws) else { return false };
+        let before = list.len();
+        list.retain(|k| k.key != name);
+        before != list.len()
+    }
+
+    /// Writes `name` here with its value and whether it is secret.
+    pub fn put(&self, ws: &mut Workspace, name: &str, value: &str, secret: bool) -> bool {
+        if !self.set(ws, name, value) {
+            return false;
+        }
+        if let Some(k) = self.list_mut(ws).and_then(|l| l.iter_mut().rev().find(|k| k.key == name)) {
+            if k.secret != secret {
+                k.secret = secret;
+                k.sealed.clear();
+            }
+        }
+        true
+    }
+}
+
+/// What kind of variable a row of the request's table is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReqVarKind {
+    /// Written in one of the places a request reads from (or nowhere yet).
+    Normal,
+    /// `{{vault:name}}`.
+    Vault,
+    /// `{{$guid}}` and the like.
+    Dynamic,
+}
+
+/// A variable a request uses, where its value comes from and the places
+/// it is also written in but loses.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReqVar {
+    pub name: String,
+    pub kind: ReqVarKind,
+    /// Where the value comes from; `None` if it has none.
+    pub place: Option<VarPlace>,
+    pub value: String,
+    pub secret: bool,
+    /// Places that also have it, with their value and whether it is secret,
+    /// from the one that would win next.
+    pub hidden: Vec<(VarPlace, String, bool)>,
+    /// Not in the request itself but inside the value of another variable.
+    pub nested: bool,
+}
+
+/// The variables a request uses (`names`, in order), and the ones their
+/// values use in turn.
+pub fn request_vars(ws: &Workspace, collection: Option<uuid::Uuid>, item: Option<uuid::Uuid>, names: Vec<String>) -> Vec<ReqVar> {
+    let ps = places(ws, collection, item);
+    let mut out: Vec<ReqVar> = Vec::new();
+    for name in names {
+        push_req_var(ws, &ps, name, false, &mut out);
+    }
+    out
+}
+
+/// Adds `name` to the rows, then the variables its value uses right after it.
+fn push_req_var(ws: &Workspace, ps: &[VarPlace], name: String, nested: bool, out: &mut Vec<ReqVar>) {
+    if out.len() >= 200 || out.iter().any(|v| v.name == name) {
+        return;
+    }
+    if name.starts_with('$') {
+        out.push(ReqVar { name, kind: ReqVarKind::Dynamic, place: None, value: String::new(), secret: false, hidden: Vec::new(), nested });
+        return;
+    }
+    if let Some(sec) = name.strip_prefix(crate::vault::PREFIX) {
+        let value = crate::vault::global().read().unwrap_or_else(|e| e.into_inner()).get(sec).unwrap_or_default().to_string();
+        out.push(ReqVar { place: None, secret: true, kind: ReqVarKind::Vault, value, hidden: Vec::new(), name, nested });
+        return;
+    }
+    let place = used_place(ws, ps, &name);
+    let (value, secret) = place.and_then(|p| p.entry(ws, &name)).map(|k| (k.value.clone(), k.secret)).unwrap_or_default();
+    let hidden = ps
+        .iter()
+        .filter(|p| Some(**p) != place)
+        .filter_map(|p| p.entry(ws, &name).map(|k| (*p, k.value.clone(), k.secret)))
+        .collect();
+    let inner = names_in(&value);
+    out.push(ReqVar { name, kind: ReqVarKind::Normal, place, value, secret, hidden, nested });
+    for n in inner {
+        push_req_var(ws, ps, n, true, out);
+    }
+}
+
+/// Where to write a variable that has no value yet: the active environment
+/// for the collection, else the collection, else the globals.
+pub fn default_place(ws: &Workspace, collection: Option<uuid::Uuid>) -> VarPlace {
+    let coll = collection.filter(|c| ws.collection(*c).is_some());
+    match (ws.active_env(), coll) {
+        (Some(e), Some(c)) => VarPlace::EnvCollection(e.id, c),
+        (None, Some(c)) => VarPlace::Collection(c),
+        (Some(e), None) => VarPlace::Environment(e.id),
+        (None, None) => VarPlace::Globals,
+    }
+}
+
 /// Places a request can read variables from, from the one that wins to the
-/// one that loses: active environment, its folders (inner first), its
-/// collection and the globals.
+/// one that loses: its folders (inner first), its collection, the active
+/// environment for that collection, the environment's shared variables and
+/// the globals.
 pub fn places(ws: &Workspace, collection: Option<uuid::Uuid>, item: Option<uuid::Uuid>) -> Vec<VarPlace> {
     let mut out = Vec::new();
-    if let Some(env) = ws.active_env() {
-        out.push(VarPlace::Environment(env.id));
-    }
-    if let Some(c) = collection.and_then(|id| ws.collection(id)) {
+    let coll = collection.and_then(|id| ws.collection(id));
+    if let Some(c) = coll {
         if let Some(item) = item {
             for f in c.folder_chain(item).into_iter().rev() {
                 out.push(VarPlace::Folder(c.id, f.id));
             }
         }
         out.push(VarPlace::Collection(c.id));
+    }
+    if let Some(env) = ws.active_env() {
+        if let Some(c) = coll {
+            out.push(VarPlace::EnvCollection(env.id, c.id));
+        }
+        out.push(VarPlace::Environment(env.id));
     }
     out.push(VarPlace::Globals);
     out
@@ -477,8 +608,8 @@ mod tests {
     #[test]
     fn suggestions_mask_secrets_and_keep_priority() {
         let mut ws = Workspace::default();
-        ws.globals.push(KeyValue { enabled: true, key: "host".into(), value: "g".into(), description: String::new(), secret: false });
-        ws.globals.push(KeyValue { enabled: true, key: "token".into(), value: "abc".into(), description: String::new(), secret: true });
+        ws.globals.push(KeyValue::new("host", "g"));
+        ws.globals.push(KeyValue { secret: true, ..KeyValue::new("token", "abc") });
         let all = suggestions(&ws, None, None);
         let host = all.iter().find(|s| s.name == "host").unwrap();
         assert_eq!(host.origin, VarOrigin::Global);
@@ -500,7 +631,7 @@ mod tests {
     }
 
     #[test]
-    fn folders_sit_between_collection_and_environment() {
+    fn folders_win_then_collection_then_environment() {
         use crate::model::{Collection, Environment, Folder, Item, Request};
         let mut ws = Workspace::default();
         let mut c = Collection::new("C");
@@ -526,16 +657,54 @@ mod tests {
 
         let mut env = Environment::new("Dev");
         env.variables.push(KeyValue::new("host", "env.io"));
+        env.variables.push(KeyValue::new("base", "shared"));
+        env.variables.push(KeyValue::new("only", "shared"));
+        env.section_mut(cid).push(KeyValue::new("base", "for-c"));
         ws.active_environment = Some(env.id);
         let eid = env.id;
         ws.environments.push(env);
         let ps = places(&ws, Some(cid), Some(rid));
         assert_eq!(
             ps,
-            vec![VarPlace::Environment(eid), VarPlace::Folder(cid, iid), VarPlace::Folder(cid, oid), VarPlace::Collection(cid), VarPlace::Globals]
+            vec![
+                VarPlace::Folder(cid, iid),
+                VarPlace::Folder(cid, oid),
+                VarPlace::Collection(cid),
+                VarPlace::EnvCollection(eid, cid),
+                VarPlace::Environment(eid),
+                VarPlace::Globals
+            ]
         );
-        assert_eq!(used_place(&ws, &ps, "host"), Some(VarPlace::Environment(eid)));
+        assert_eq!(used_place(&ws, &ps, "host"), Some(VarPlace::Folder(cid, oid)));
         assert_eq!(used_place(&ws, &ps, "v"), Some(VarPlace::Folder(cid, iid)));
+        assert_eq!(used_place(&ws, &ps, "base"), Some(VarPlace::EnvCollection(eid, cid)));
+        let s = VarScope::for_item(&ws, Some(cid), Some(rid));
+        assert_eq!(s.resolve("{{host}} {{base}} {{only}}"), "outer.io for-c shared");
+        // Another collection only sees the shared value.
+        let other = crate::model::Collection::new("D");
+        let did = other.id;
+        ws.collections.push(other);
+        assert_eq!(VarScope::for_item(&ws, Some(did), None).resolve("{{base}}"), "shared");
+        assert!(VarPlace::EnvCollection(eid, did).set(&mut ws, "base", "for-d"));
+        assert_eq!(VarScope::for_item(&ws, Some(did), None).resolve("{{base}}"), "for-d");
+        assert_eq!(VarScope::for_item(&ws, Some(cid), None).resolve("{{base}}"), "for-c");
+
+        // The request's table: where each comes from and what it hides.
+        let names = vec!["host".to_string(), "base".to_string(), "nope".to_string(), "$guid".to_string()];
+        let rows = request_vars(&ws, Some(cid), Some(rid), names);
+        assert_eq!(rows[0].place, Some(VarPlace::Folder(cid, oid)));
+        assert_eq!(rows[0].hidden, vec![(VarPlace::Collection(cid), "coll.io".to_string(), false), (VarPlace::Environment(eid), "env.io".to_string(), false)]);
+        assert_eq!(rows[1].value, "for-c");
+        assert_eq!(rows[2].place, None);
+        assert_eq!(rows[3].kind, ReqVarKind::Dynamic);
+        assert_eq!(default_place(&ws, Some(cid)), VarPlace::EnvCollection(eid, cid));
+        // Moving one: out of the collection and into the environment, secret.
+        assert!(VarPlace::Collection(cid).remove(&mut ws, "host"));
+        assert!(VarPlace::Environment(eid).put(&mut ws, "nested", "{{host}}/x", true));
+        let rows = request_vars(&ws, Some(cid), Some(rid), vec!["nested".into()]);
+        assert!(rows[0].secret);
+        assert_eq!(rows[1].name, "host");
+        assert!(rows[1].nested);
         assert!(VarPlace::Folder(cid, oid).set(&mut ws, "token", "abc"));
         assert_eq!(VarScope::for_item(&ws, Some(cid), Some(rid)).resolve("{{token}}"), "abc");
         assert!(used_without_value(&ws, None).is_empty());

@@ -6,6 +6,7 @@
 mod app;
 mod file_dialog;
 mod vars_ui;
+mod reqvars_ui;
 mod breadcrumb;
 mod cookies_ui;
 mod tree_ui;

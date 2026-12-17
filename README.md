@@ -89,9 +89,16 @@ while the headers table suggests values for `Accept`:
 - Tabs: an orange dot for unsaved changes, a warning when closing one with
   changes, middle click to close, a menu to close the others or the ones to
   the right, duplicate a tab and reopen the last closed one (Ctrl+Shift+T).
-- The eye button at the top right shows the variables the request uses,
-  with their value and where it comes from (environment, collection or
-  globals), and marks the ones without a value.
+- "Request variables" in the request's "..." menu lists every variable it
+  uses, also the ones inside other values, with where each comes from. The
+  value, the place and the secret mark can be changed right there.
+- Variables are read from the request's folders first (the inner one
+  wins), then its collection, then the active environment's part for that
+  collection, then the environment's shared part, then the globals. An
+  environment can hold a value per collection, like a different `baseUrl`
+  for each API.
+- Each variable has a globe (public) or a key (secret). Secret values are
+  saved encrypted with the vault key and never go to the synced repo.
 - Help with every keyboard shortcut (Ctrl+/ or the keyboard button).
 - The mouse cursor shows the hand on everything that can be pressed
   (buttons, tabs, checkboxes and menus) and the text cursor in fields.

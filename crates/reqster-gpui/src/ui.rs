@@ -687,10 +687,6 @@ impl Reqster {
                         }
                         menu.separator()
                             .item(
-                                PopupMenuItem::new(t!("Variables in use…")).icon(Lucide::Braces)
-                                    .on_click(act(&view, |this, w, cx| this.open_vars_dialog(w, cx))),
-                            )
-                            .item(
                                 PopupMenuItem::new(t!("New environment…")).icon(IconName::Plus)
                                     .on_click(act(&view, |this, w, cx| this.open_env_dialog(EnvTarget::New, w, cx))),
                             )
@@ -1453,7 +1449,9 @@ impl Reqster {
                             .icon(IconName::Ellipsis)
                             .ghost()
                             .dropdown_menu(move |menu, _, _| {
-                                let menu = menu.item(PopupMenuItem::new(t!("Save as…")).icon(Lucide::Save).on_click(act(&v, |this, w, cx| this.open_save_dialog(w, cx))));
+                                let menu = menu
+                                    .item(PopupMenuItem::new(t!("Save as…")).icon(Lucide::Save).on_click(act(&v, |this, w, cx| this.open_save_dialog(w, cx))))
+                                    .item(PopupMenuItem::new(t!("Request variables…")).icon(Lucide::Braces).on_click(act(&v, |this, w, cx| this.open_vars_dialog(w, cx))));
                                 if matches!(kind, RequestKind::Http | RequestKind::Sse) {
                                     menu.item(PopupMenuItem::new(t!("Copy as cURL")).icon(IconName::SquareTerminal).on_click(act(&v, |this, w, cx| this.copy_curl(w, cx))))
                                 } else {
@@ -2481,8 +2479,8 @@ const PRE_SNIPPETS: &[(&str, &str)] = &[
     (tk!("Save the current time in a variable"), "rq.variables.set(\"now\", new Date().toISOString());"),
     (tk!("Add a header"), "rq.request.headers.upsert({ key: \"X-Request-Id\", value: String(Date.now()) });"),
     (tk!("Log the URL to the console"), "console.log(rq.request.url.toString());"),
-    (tk!("Sign the body with HMAC SHA-256"), "const CryptoJS = require(\"crypto-js\");\nconst body = rq.request.body ? rq.request.body.toString() : \"\";\nconst signature = CryptoJS.HmacSHA256(body, rq.environment.get(\"secret\")).toString(CryptoJS.enc.Hex);\npm.request.headers.upsert({ key: \"X-Signature\", value: signature });"),
-    (tk!("Save tomorrow's date with moment"), "const moment = require(\"moment\");\npm.variables.set(\"tomorrow\", moment().add(1, \"day\").format(\"YYYY-MM-DD\"));"),
+    (tk!("Sign the body with HMAC SHA-256"), "const CryptoJS = require(\"crypto-js\");\nconst body = rq.request.body ? rq.request.body.toString() : \"\";\nconst signature = CryptoJS.HmacSHA256(body, rq.environment.get(\"secret\")).toString(CryptoJS.enc.Hex);\nrq.request.headers.upsert({ key: \"X-Signature\", value: signature });"),
+    (tk!("Save tomorrow's date with moment"), "const moment = require(\"moment\");\nrq.variables.set(\"tomorrow\", moment().add(1, \"day\").format(\"YYYY-MM-DD\"));"),
 ];
 
 const TEST_SNIPPETS: &[(&str, &str)] = &[
@@ -2491,8 +2489,8 @@ const TEST_SNIPPETS: &[(&str, &str)] = &[
     (tk!("A JSON field has a value"), "rq.test(\"Field id is 1\", function () {\n    const data = rq.response.json();\n    rq.expect(data.id).to.eql(1);\n});"),
     (tk!("The body contains some text"), "rq.test(\"Body contains 'ok'\", function () {\n    rq.expect(rq.response.text()).to.include(\"ok\");\n});"),
     (tk!("A header is present"), "rq.test(\"Responds with Content-Type\", function () {\n    rq.response.to.have.header(\"Content-Type\");\n});"),
-    (tk!("Save a field to the environment"), "const data = rq.response.json();\npm.environment.set(\"token\", data.token);"),
-    (tk!("Check the body against a JSON schema"), "const tv4 = require(\"tv4\");\nconst schema = { type: \"object\", required: [\"id\"] };\npm.test(\"Body matches the schema\", function () {\n    rq.expect(tv4.validate(rq.response.json(), schema)).to.be.true;\n});"),
+    (tk!("Save a field to the environment"), "const data = rq.response.json();\nrq.environment.set(\"token\", data.token);"),
+    (tk!("Check the body against a JSON schema"), "const tv4 = require(\"tv4\");\nconst schema = { type: \"object\", required: [\"id\"] };\nrq.test(\"Body matches the schema\", function () {\n    rq.expect(tv4.validate(rq.response.json(), schema)).to.be.true;\n});"),
 ];
 
 /// Copies text and says what was copied.
@@ -2894,13 +2892,24 @@ impl Reqster {
     }
 
     pub fn open_env_dialog(&mut self, target: EnvTarget, window: &mut Window, cx: &mut Cx) {
-        let (name, vars) = self.env_vars(target);
+        self.open_env_dialog_at(target, None, window, cx);
+    }
+
+    /// Opens the environment dialog on one of its parts: the shared
+    /// variables (`None`) or the ones for a collection.
+    pub fn open_env_dialog_at(&mut self, target: EnvTarget, section: Option<Uuid>, window: &mut Window, cx: &mut Cx) {
+        let (name, mut vars) = self.env_vars(target);
         self.dlg_env = target;
+        self.start_env_parts(section);
+        if section.is_some() {
+            vars = self.env_part_rows(section);
+        }
         self.dlg_env_color = match target {
             EnvTarget::Env(id) => self.ws.environments.iter().find(|e| e.id == id).and_then(|e| e.color.clone()),
             _ => None,
         };
         let with_color = matches!(target, EnvTarget::New | EnvTarget::Env(_));
+        let with_parts = with_color && !self.ws.collections.is_empty();
         self.dlg_name.update(cx, |s, cx| s.set_value(name, window, cx));
         self.dlg_kv.update(cx, |e, cx| e.reset(&vars, window, cx));
         let title = match target {
@@ -2914,7 +2923,7 @@ impl Reqster {
         window.open_dialog(cx, move |d, _, cx| {
             let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
             d.title(title)
-                .w(px(860.))
+                .w(px(if with_parts { 1000. } else { 860. }))
                 .child(
                     v_flex()
                         .gap_2()
@@ -2932,28 +2941,70 @@ impl Reqster {
                                     .child(v_flex().gap_1().child(field_label(t!("Color"), cx)).child(env_swatches(&view, picked, cx))),
                             )
                         })
-                        .child(
-                            h_flex()
-                                .justify_between()
-                                .items_end()
-                                .child(field_label(t!("Use them as {{name}}."), cx))
-                                .when_some(view.upgrade(), |d, v| {
-                                    let for_ = match target {
-                                        EnvTarget::Env(id) => crate::vars_ui::VarsFor::Env(Some(id)),
-                                        EnvTarget::CollectionVars(id) => crate::vars_ui::VarsFor::Collection(id),
-                                        _ => crate::vars_ui::VarsFor::Env(None),
-                                    };
-                                    d.child(v.read(cx).vars_tools(&view, for_))
-                                }),
-                        )
-                        .child(div().id("env-kv").max_h(px(420.)).overflow_y_scrollbar().pr_3().child(kv.clone())),
+                        .child({
+                            let part = view.upgrade().and_then(|v| v.read(cx).dlg_env_section);
+                            let part_name = part
+                                .and_then(|c| view.upgrade().and_then(|v| v.read(cx).ws.collection(c).map(|c| c.name.clone())))
+                                .unwrap_or_default();
+                            let hint = if !with_parts {
+                                t!("Use them as {{name}}.").to_string()
+                            } else if part.is_some() {
+                                t!("Only the requests of '{name}' see these, and they win over the shared ones.", name = part_name)
+                            } else {
+                                t!("Every collection sees these.").to_string()
+                            };
+                            let table = v_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .gap_2()
+                                .child(
+                                    h_flex()
+                                        .justify_between()
+                                        .items_end()
+                                        .gap_3()
+                                        .child(div().text_meta().text_color(cx.theme().muted_foreground).child(hint))
+                                        .when_some(view.upgrade(), |d, v| {
+                                            let for_ = match target {
+                                                EnvTarget::Env(id) => crate::vars_ui::VarsFor::Env(Some(id)),
+                                                EnvTarget::CollectionVars(id) => crate::vars_ui::VarsFor::Collection(id),
+                                                _ => crate::vars_ui::VarsFor::Env(None),
+                                            };
+                                            d.child(v.read(cx).vars_tools(&view, for_))
+                                        }),
+                                )
+                                .child(div().id("env-kv").max_h(px(420.)).overflow_y_scrollbar().pr_3().child(kv.clone()));
+                            match view.upgrade() {
+                                Some(v) if with_parts => h_flex()
+                                    .w_full()
+                                    .items_start()
+                                    .gap_4()
+                                    .child(v.read(cx).env_parts_nav(&view, cx))
+                                    .child(table)
+                                    .into_any_element(),
+                                _ => table.into_any_element(),
+                            }
+                        }),
                 )
                 .footer(footer(&view, t!("Save"), |this, _, cx| {
                     let n = this.dlg_name.read(cx).value().to_string();
-                    let vars = this.dlg_kv.read(cx).rows(cx);
                     let target = this.dlg_env;
+                    let parts = matches!(target, EnvTarget::New | EnvTarget::Env(_));
+                    let vars = if !parts || this.dlg_env_section.is_none() {
+                        this.dlg_kv.read(cx).rows(cx)
+                    } else {
+                        this.env_part_rows(None)
+                    };
                     let color = this.dlg_env_color.clone();
                     this.save_env(target, n, vars, cx);
+                    let id = match target {
+                        EnvTarget::Env(id) => Some(id),
+                        EnvTarget::New => this.ws.environments.last().map(|e| e.id),
+                        _ => None,
+                    };
+                    if let Some(id) = id {
+                        this.save_env_parts(id, cx);
+                        this.persist();
+                    }
                     let env = match target {
                         EnvTarget::Env(id) => this.ws.environments.iter_mut().find(|e| e.id == id),
                         EnvTarget::New => this.ws.environments.last_mut(),

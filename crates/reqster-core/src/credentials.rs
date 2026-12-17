@@ -158,9 +158,15 @@ fn visit_items(items: &mut [Item], path: &str, f: &mut Visit) {
 }
 
 fn visit(c: &mut Content, f: &mut Visit) {
+    let names: Vec<(uuid::Uuid, String)> = c.collections.iter().map(|x| (x.id, x.name.clone())).collect();
     for env in c.environments.iter_mut() {
         let place = env.name.clone();
         visit_kvs(&mut env.variables, &place, crate::tk!("Variable"), "", true, f);
+        for s in env.collections.iter_mut() {
+            let coll = names.iter().find(|(id, _)| *id == s.collection).map(|(_, n)| n.as_str()).unwrap_or("");
+            let place = format!("{} \u{b7} {coll}", env.name);
+            visit_kvs(&mut s.variables, &place, crate::tk!("Variable"), "", true, f);
+        }
     }
     visit_kvs(&mut c.globals, crate::t!("Global variables"), crate::tk!("Variable"), "", true, f);
     for col in c.collections.iter_mut() {

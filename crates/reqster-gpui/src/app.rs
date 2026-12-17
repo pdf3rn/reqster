@@ -284,6 +284,11 @@ pub struct Reqster {
     pub dlg_env: EnvTarget,
     /// Color picked in the environment dialog.
     pub dlg_env_color: Option<String>,
+    /// Part of the environment being edited: `None` for the shared
+    /// variables, or a collection.
+    pub dlg_env_section: Option<Uuid>,
+    /// Rows of the other parts, kept while switching between them.
+    pub dlg_env_drafts: Vec<(Option<Uuid>, Vec<KeyValue>)>,
     pub dlg_flag_a: bool,
     /// Text boxes of the settings dialog.
     pub set_in: crate::settings_ui::SettingsInputs,
@@ -312,6 +317,8 @@ pub struct Reqster {
     pub url_pop_edit: Option<String>,
     /// Where the missing-values dialog saves the variables.
     pub fill_place: Option<reqster_core::vars::VarPlace>,
+    /// Rows of the request variables dialog while it is open.
+    pub dlg_reqvars: Vec<crate::reqvars_ui::ReqVarRow>,
     pub url_pop_input: Entity<InputState>,
 
     pub runner: Option<Runner>,
@@ -729,6 +736,8 @@ impl Reqster {
             dlg_coll: None,
             dlg_env: EnvTarget::New,
             dlg_env_color: None,
+            dlg_env_section: None,
+            dlg_env_drafts: Vec::new(),
             dlg_flag_a: false,
             set_in,
             set_section: 0,
@@ -746,6 +755,7 @@ impl Reqster {
             url_pop_place: None,
             url_pop_edit: None,
             fill_place: None,
+            dlg_reqvars: Vec::new(),
             url_pop_input,
             runner: None,
             spaces,
@@ -1184,7 +1194,7 @@ impl Reqster {
         self.client.cookies_if(keep)
     }
 
-    fn effective_auth(&self, req: &Request, coll: Option<Uuid>) -> Auth {
+    pub(crate) fn effective_auth(&self, req: &Request, coll: Option<Uuid>) -> Auth {
         match &req.auth {
             Auth::Inherit => coll
                 .and_then(|c| self.ws.collection(c))
@@ -2334,5 +2344,5 @@ fn field_to_kv(f: &FormField) -> KeyValue {
         FormFieldKind::File => format!("@{}", f.value),
         FormFieldKind::Text => f.value.clone(),
     };
-    KeyValue { enabled: f.enabled, key: f.key.clone(), value, description: String::new(), secret: false }
+    KeyValue { enabled: f.enabled, key: f.key.clone(), value, description: String::new(), secret: false, sealed: String::new() }
 }

@@ -274,12 +274,12 @@ enum Cmd {
 }
 
 fn load_env(path: &Option<String>) -> Result<Vec<KeyValue>> {
-    Ok(load_env_named(path)?.1)
+    Ok(load_env_named(path)?.variables)
 }
 
-/// Name and variables of the requested environment.
-fn load_env_named(path: &Option<String>) -> Result<(String, Vec<KeyValue>)> {
-    let Some(p) = path else { return Ok((String::new(), Vec::new())) };
+/// The requested environment (an empty one with no name if none).
+fn load_env_named(path: &Option<String>) -> Result<reqster_core::Environment> {
+    let Some(p) = path else { return Ok(reqster_core::Environment::new("")) };
     if !std::path::Path::new(p).exists() {
         // Not a file: look for it among the environments saved in the app.
         let ws = store::load(&store::workspace_path())?;
@@ -287,12 +287,11 @@ fn load_env_named(path: &Option<String>) -> Result<(String, Vec<KeyValue>)> {
             .environments
             .into_iter()
             .find(|e| e.name.eq_ignore_ascii_case(p))
-            .map(|e| (e.name, e.variables))
             .with_context(|| t!("no file or saved environment named '{p}'", p = p));
     }
     let text = std::fs::read_to_string(p).with_context(|| t!("could not read {p}", p = p))?;
     match interchange::import(&text)? {
-        interchange::Imported::Environment(e) => Ok((e.name, e.variables)),
+        interchange::Imported::Environment(e) => Ok(e),
         _ => bail!(t!("{p} is not a JSON environment", p = p)),
     }
 }
@@ -589,7 +588,7 @@ async fn run(cli: Cli) -> Result<bool> {
                     if d.trim_start().starts_with(['{', '[']) { RawLang::Json } else { RawLang::Text };
                 req.body.raw = d;
             }
-            let snap = snapshot(&env, &vars, Vec::new())?;
+            let snap = snapshot(&env, &vars, Vec::new(), None)?;
             print!("{}", codegen::generate(lang, &req, &req.auth, &snap.scope()));
             Ok(true)
         }
@@ -611,7 +610,7 @@ async fn run(cli: Cli) -> Result<bool> {
             if let Some(p) = test_script {
                 req.scripts.tests = std::fs::read_to_string(&p).with_context(|| t!("could not read {p}", p = p))?;
             }
-            let mut snap = snapshot(&env, &vars, Vec::new())?;
+            let mut snap = snapshot(&env, &vars, Vec::new(), None)?;
             let auth = req.auth.clone();
             let ex = script::execute(&client, &req, &auth, &[], &mut snap, 0).await;
             print_logs(&ex, 0);
@@ -682,7 +681,7 @@ async fn run(cli: Cli) -> Result<bool> {
                     if d.trim_start().starts_with(['{', '[']) { RawLang::Json } else { RawLang::Text };
                 req.body.raw = d;
             }
-            let snap = snapshot(&env, &vars, Vec::new())?;
+            let snap = snapshot(&env, &vars, Vec::new(), None)?;
             run_sse(client, req, snap.scope(), wait, max).await
         }
         Cmd::Grpc { target, method, data, headers, protos, import_paths, describe, env, vars } => {
@@ -749,7 +748,7 @@ async fn run(cli: Cli) -> Result<bool> {
                 None => Vec::new(),
             };
             let rounds = if rows.is_empty() { iterations.max(1) } else { rows.len() };
-            let mut snap = snapshot(&env, &vars, c.variables.clone())?;
+            let mut snap = snapshot(&env, &vars, c.variables.clone(), Some(c.id))?;
             let requests = c.requests();
             eprintln!(
                 "▶ {} ({}{})\n",
@@ -869,6 +868,10 @@ async fn run(cli: Cli) -> Result<bool> {
                 let name = if snap.environment_name.is_empty() { "Reqster".to_string() } else { snap.environment_name.clone() };
                 let mut e = reqster_core::Environment::new(name);
                 e.variables = snap.environment.clone().unwrap_or_default();
+                for k in &snap.env_section {
+                    e.variables.retain(|x| x.key != k.key);
+                    e.variables.push(k.clone());
+                }
                 std::fs::write(&p, interchange::export_environment(&e)).with_context(|| t!("could not write {p}", p = p))?;
                 eprintln!("{}", t!("Environment saved to {p}", p = p));
             }
@@ -879,12 +882,13 @@ async fn run(cli: Cli) -> Result<bool> {
 
 /// Variables for the scripts: the requested environment (or an empty one), the
 /// collection's, and the `--var` ones, which override all of them.
-fn snapshot(env: &Option<String>, vars: &[String], collection: Vec<KeyValue>) -> Result<script::VarSnapshot> {
-    let (name, variables) = load_env_named(env)?;
+fn snapshot(env: &Option<String>, vars: &[String], collection: Vec<KeyValue>, collection_id: Option<reqster_core::uuid::Uuid>) -> Result<script::VarSnapshot> {
+    let e = load_env_named(env)?;
     Ok(script::VarSnapshot {
         collection,
-        environment: Some(variables),
-        environment_name: name,
+        env_section: collection_id.and_then(|c| e.section(c)).cloned().unwrap_or_default(),
+        environment: Some(e.variables),
+        environment_name: e.name,
         locals: parse_vars(vars).into_iter().map(|k| (k.key, k.value)).collect(),
         ..Default::default()
     })

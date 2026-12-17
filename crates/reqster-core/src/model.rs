@@ -65,9 +65,14 @@ pub struct KeyValue {
     pub value: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
-    /// Secret variable: the value is hidden on screen.
+    /// Secret variable: the value is hidden on screen, kept encrypted on
+    /// this computer and never written to a synced repo.
     #[serde(default, skip_serializing_if = "is_false")]
     pub secret: bool,
+    /// On disk, the value of a secret variable, encrypted with the vault's
+    /// key. In memory it is only kept while it could not be opened.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sealed: String,
 }
 
 fn yes() -> bool {
@@ -86,6 +91,7 @@ impl KeyValue {
             value: value.into(),
             description: String::new(),
             secret: false,
+            sealed: String::new(),
         }
     }
 
@@ -916,8 +922,8 @@ pub struct Folder {
     pub auth: Auth,
     #[serde(default, skip_serializing_if = "Scripts::is_empty")]
     pub scripts: Scripts,
-    /// Variables for the requests inside the folder. They win over the
-    /// collection's and lose to the environment's.
+    /// Variables for the requests inside the folder. They win over every
+    /// other place: the inner folder first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub variables: Vec<KeyValue>,
 }
@@ -1278,8 +1284,13 @@ pub struct Environment {
     #[serde(default = "Uuid::new_v4")]
     pub id: Uuid,
     pub name: String,
+    /// Variables every collection sees with this environment.
     #[serde(default)]
     pub variables: Vec<KeyValue>,
+    /// Variables of this environment for one collection alone. They win
+    /// over the shared ones.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub collections: Vec<EnvSection>,
     /// Color that marks the environment (one of [`Environment::COLORS`]),
     /// so a production one can stand out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1295,9 +1306,132 @@ impl Environment {
             id: Uuid::new_v4(),
             name: name.into(),
             variables: Vec::new(),
+            collections: Vec::new(),
             color: None,
         }
     }
+
+    /// Variables of this environment for one collection, if it has any.
+    pub fn section(&self, collection: Uuid) -> Option<&Vec<KeyValue>> {
+        self.collections.iter().find(|s| s.collection == collection).map(|s| &s.variables)
+    }
+
+    /// Variables of this environment for one collection, made if missing.
+    pub fn section_mut(&mut self, collection: Uuid) -> &mut Vec<KeyValue> {
+        let ix = match self.collections.iter().position(|s| s.collection == collection) {
+            Some(ix) => ix,
+            None => {
+                self.collections.push(EnvSection { collection, variables: Vec::new() });
+                self.collections.len() - 1
+            }
+        };
+        &mut self.collections[ix].variables
+    }
+
+    /// Drops the sections that are empty or whose collection is gone.
+    pub fn tidy_sections(&mut self, collections: &[Uuid]) {
+        self.collections
+            .retain(|s| collections.contains(&s.collection) && s.variables.iter().any(|k| !k.is_blank()));
+    }
+
+    /// The enabled value of `key` for a collection: its section first, then
+    /// the shared variables.
+    pub fn value_for(&self, collection: Option<Uuid>, key: &str) -> Option<&KeyValue> {
+        collection
+            .and_then(|c| self.section(c))
+            .and_then(|l| l.iter().rev().find(|k| k.enabled && k.key == key))
+            .or_else(|| self.variables.iter().rev().find(|k| k.enabled && k.key == key))
+    }
+
+    /// Sets or removes `key` the way a script does: where it already is
+    /// (the collection's section first), otherwise in the collection's
+    /// section, or in the shared ones when there is no collection.
+    pub fn set_for(&mut self, collection: Option<Uuid>, key: &str, value: Option<&str>) {
+        let in_section = collection.is_some_and(|c| self.section(c).is_some_and(|l| l.iter().any(|k| k.key == key)));
+        let in_shared = self.variables.iter().any(|k| k.key == key);
+        let list = match collection {
+            Some(c) if in_section || !in_shared => self.section_mut(c),
+            _ => &mut self.variables,
+        };
+        set_kv(list, key, value);
+    }
+}
+
+/// Variables of an environment for one collection.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct EnvSection {
+    pub collection: Uuid,
+    #[serde(default)]
+    pub variables: Vec<KeyValue>,
+}
+
+/// Sets `key` in a list (the existing entry, or a new one at the end), or
+/// removes it with `None`.
+pub fn set_kv(list: &mut Vec<KeyValue>, key: &str, value: Option<&str>) {
+    match value {
+        Some(v) => match list.iter_mut().find(|k| k.key == key) {
+            Some(k) => {
+                k.value = v.to_string();
+                k.enabled = true;
+            }
+            None => list.push(KeyValue::new(key, v)),
+        },
+        None => list.retain(|k| k.key != key),
+    }
+}
+
+/// Which list of variables, with a key that stays the same between saves:
+/// `g` (globals), `e:<id>` (environment, shared), `e:<id>:<collection>`,
+/// `c:<id>` (collection) and `f:<id>` (folder).
+pub fn var_lists_mut(ws: &mut Workspace, f: &mut dyn FnMut(String, &mut Vec<KeyValue>)) {
+    f("g".into(), &mut ws.globals);
+    for e in &mut ws.environments {
+        f(format!("e:{}", e.id), &mut e.variables);
+        for s in &mut e.collections {
+            f(format!("e:{}:{}", e.id, s.collection), &mut s.variables);
+        }
+    }
+    for c in &mut ws.collections {
+        collection_var_lists_mut(c, f);
+    }
+}
+
+/// Like [`var_lists_mut`], to read.
+pub fn var_lists(ws: &Workspace, f: &mut dyn FnMut(String, &[KeyValue])) {
+    fn items(list: &[Item], f: &mut dyn FnMut(String, &[KeyValue])) {
+        for it in list {
+            if let Item::Folder(fo) = it {
+                f(format!("f:{}", fo.id), &fo.variables);
+                items(&fo.items, f);
+            }
+        }
+    }
+    f("g".into(), &ws.globals);
+    for e in &ws.environments {
+        f(format!("e:{}", e.id), &e.variables);
+        for s in &e.collections {
+            f(format!("e:{}:{}", e.id, s.collection), &s.variables);
+        }
+    }
+    for c in &ws.collections {
+        f(format!("c:{}", c.id), &c.variables);
+        items(&c.items, f);
+    }
+}
+
+/// The lists of variables of a collection and its folders, as
+/// [`var_lists_mut`] names them.
+pub fn collection_var_lists_mut(c: &mut Collection, f: &mut dyn FnMut(String, &mut Vec<KeyValue>)) {
+    fn items(list: &mut [Item], f: &mut dyn FnMut(String, &mut Vec<KeyValue>)) {
+        for it in list {
+            if let Item::Folder(fo) = it {
+                f(format!("f:{}", fo.id), &mut fo.variables);
+                items(&mut fo.items, f);
+            }
+        }
+    }
+    f(format!("c:{}", c.id), &mut c.variables);
+    items(&mut c.items, f);
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

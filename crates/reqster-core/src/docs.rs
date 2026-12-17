@@ -549,6 +549,7 @@ pub fn collection_html(c: &Collection) -> String {
                         value: if f.kind == FormFieldKind::File { t!("file {path}", path = f.value) } else { f.value.clone() },
                         description: String::new(),
                         secret: false,
+                        sealed: String::new(),
                     })
                     .collect();
                 let refs: Vec<&KeyValue> = rows.iter().collect();

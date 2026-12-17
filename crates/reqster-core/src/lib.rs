@@ -40,9 +40,11 @@ pub mod tls;
 pub mod urlparts;
 pub mod vars;
 pub mod vault;
+pub mod secrets;
 pub mod credentials;
 pub mod ws;
 
+pub use uuid;
 pub use http::{HttpClient, HttpError, ResponseData};
 pub use model::*;
 pub use vars::VarScope;

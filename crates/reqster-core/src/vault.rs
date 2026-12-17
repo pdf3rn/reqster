@@ -2,6 +2,9 @@
 //! in requests as `{{vault:name}}`. They are never written to a workspace
 //! file, so they never reach a synced Git repo or an export.
 //!
+//! The vault's key also encrypts the values of secret variables, which are
+//! written to the workspace file only that way (see [`seal_value`]).
+//!
 //! The vault file is encrypted with ChaCha20-Poly1305. Its key is kept in
 //! the system keychain (Windows Credential Manager, macOS Keychain, the
 //! Secret Service on Linux). On a system without a keychain the key goes to
@@ -48,7 +51,7 @@ struct Sealed {
     data: String,
 }
 
-type Key32 = [u8; 32];
+pub type Key32 = [u8; 32];
 
 fn b64() -> base64::engine::GeneralPurpose {
     base64::engine::general_purpose::STANDARD
@@ -189,11 +192,15 @@ pub struct Vault {
     /// Why the vault could not be opened. While set, nothing is saved over it.
     error: Option<String>,
     place: Option<KeyPlace>,
+    /// The key, once read or made.
+    key: Option<Key32>,
+    /// Why the key could not be read or made, so it is not tried again.
+    key_error: Option<String>,
 }
 
 impl Vault {
     pub fn open_at(dir: &Path, store: KeyStore) -> Self {
-        let mut v = Vault { dir: dir.to_path_buf(), store, secrets: Vec::new(), error: None, place: None };
+        let mut v = Vault { dir: dir.to_path_buf(), store, secrets: Vec::new(), error: None, place: None, key: None, key_error: None };
         v.reload();
         v
     }
@@ -211,6 +218,7 @@ impl Vault {
                 Ok(s) => {
                     self.secrets = s;
                     self.place = Some(place);
+                    self.key = Some(key);
                 }
                 Err(e) => self.error = Some(e),
             },
@@ -263,7 +271,33 @@ impl Vault {
         write_private(&self.dir.join(FILE), &seal(&key, &clean)).map_err(|e| t!("Could not save the vault: {e}", e = e).to_string())?;
         self.secrets = clean;
         self.place = Some(place);
+        self.key = Some(key);
         Ok(place)
+    }
+
+    /// The key that encrypts secret variables: the vault's own, made now if
+    /// there is none yet.
+    pub fn value_key(&mut self) -> Result<Key32, String> {
+        if let Some(k) = self.key {
+            return Ok(k);
+        }
+        if let Some(e) = &self.key_error {
+            return Err(e.clone());
+        }
+        let found = read_key(&self.dir, self.store).and_then(|k| match k {
+            Some(k) => Ok(k),
+            None => new_key(&self.dir, self.store),
+        });
+        let (key, place) = match found {
+            Ok(k) => k,
+            Err(e) => {
+                self.key_error = Some(e.clone());
+                return Err(e);
+            }
+        };
+        self.place.get_or_insert(place);
+        self.key = Some(key);
+        Ok(key)
     }
 
     /// Adds or changes one secret.
@@ -284,7 +318,11 @@ impl Vault {
             let aside = self.dir.join(format!("vault-{}.json.old", chrono::Local::now().format("%Y%m%d-%H%M%S")));
             std::fs::rename(&file, &aside).map_err(|e| e.to_string())?;
         }
-        let _ = std::fs::remove_file(self.dir.join(KEY_FILE));
+        // The key stays when it can be read: secret variables use it too.
+        if read_key(&self.dir, self.store).is_err() {
+            let _ = std::fs::remove_file(self.dir.join(KEY_FILE));
+            self.key = None;
+        }
         self.secrets.clear();
         self.error = None;
         self.place = None;
@@ -312,6 +350,30 @@ pub fn global() -> &'static RwLock<Vault> {
 pub fn variables() -> Vec<(String, String)> {
     let v = global().read().unwrap_or_else(|e| e.into_inner());
     v.secrets().iter().map(|s| (format!("{PREFIX}{}", s.name), s.value.clone())).collect()
+}
+
+/// What a sealed value starts with.
+const SEALED: &str = "rqs1:";
+
+/// Encrypts the value of a secret variable with the vault's key.
+pub fn seal_value(key: &Key32, value: &str) -> String {
+    let cipher = ChaCha20Poly1305::new(Key::from_slice(key));
+    let nonce = ChaCha20Poly1305::generate_nonce(&mut OsRng);
+    let data = cipher.encrypt(&nonce, value.as_bytes()).unwrap_or_default();
+    let mut all = nonce.to_vec();
+    all.extend(data);
+    format!("{SEALED}{}", b64().encode(all))
+}
+
+/// Opens what [`seal_value`] made. `None` with another key or a changed text.
+pub fn open_value(key: &Key32, sealed: &str) -> Option<String> {
+    let all = b64().decode(sealed.strip_prefix(SEALED)?).ok()?;
+    if all.len() < 12 {
+        return None;
+    }
+    let (nonce, data) = all.split_at(12);
+    let cipher = ChaCha20Poly1305::new(Key::from_slice(key));
+    String::from_utf8(cipher.decrypt(Nonce::from_slice(nonce), data).ok()?).ok()
 }
 
 /// Turns any text into a vault name: lowercase words joined with `-`.
@@ -368,6 +430,21 @@ mod tests {
         locked.start_over().unwrap();
         locked.set("x", "y").unwrap();
         assert_eq!(Vault::open_at(&dir, KeyStore::FileOnly).get("x"), Some("y"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn seals_single_values() {
+        let key = [3u8; 32];
+        let s = seal_value(&key, "p4ss");
+        assert!(!s.contains("p4ss"));
+        assert_eq!(open_value(&key, &s).as_deref(), Some("p4ss"));
+        assert_eq!(open_value(&[4u8; 32], &s), None);
+        assert_eq!(open_value(&key, "plain"), None);
+        let dir = tmp();
+        let mut v = Vault::open_at(&dir, KeyStore::FileOnly);
+        let k = v.value_key().unwrap();
+        assert_eq!(Vault::open_at(&dir, KeyStore::FileOnly).value_key().unwrap(), k);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

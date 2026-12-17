@@ -1,6 +1,7 @@
 //! Tools above a list of variables being edited: copy the ones of another
 //! environment, and add, empty, the ones the requests use that have no
-//! value yet.
+//! value yet. Also the parts of an environment: the variables every
+//! collection shares, and the ones for each collection.
 
 use crate::toast::Toast as _;
 use gpui_kit::assets::IconName as Lucide;
@@ -13,6 +14,8 @@ use gpui_kit::component::{
 };
 use crate::palette::TextScale as _;
 use gpui_kit::*;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::component::Icon;
 use reqster_core::model::KeyValue;
 use reqster_core::{t, vars};
 use uuid::Uuid;
@@ -43,11 +46,12 @@ impl Reqster {
             VarsFor::Env(id) => id,
             VarsFor::Collection(_) => None,
         };
+        let section = self.dlg_env_section;
         let mut sources: Vec<(CopyFrom, String)> = self
             .ws
             .environments
             .iter()
-            .filter(|e| Some(e.id) != own && !e.variables.is_empty())
+            .filter(|e| Some(e.id) != own && env_part(e, section).is_some_and(|l| !l.is_empty()))
             .map(|e| (CopyFrom::Env(e.id), e.name.clone()))
             .collect();
         let editing_globals = matches!(self.dlg_env, crate::app::EnvTarget::Globals) && matches!(target, VarsFor::Env(None));
@@ -71,7 +75,7 @@ impl Reqster {
             });
         let only = match target {
             VarsFor::Collection(cid) => Some(cid),
-            VarsFor::Env(_) => None,
+            VarsFor::Env(_) => section,
         };
         let v = view.clone();
         let add = Popover::new("vars-used-pop")
@@ -90,7 +94,13 @@ impl Reqster {
 
     fn copy_vars_from(&mut self, src: CopyFrom, window: &mut Window, cx: &mut Context<Self>) {
         let from: Vec<KeyValue> = match src {
-            CopyFrom::Env(id) => self.ws.environments.iter().find(|e| e.id == id).map(|e| e.variables.clone()).unwrap_or_default(),
+            CopyFrom::Env(id) => self
+                .ws
+                .environments
+                .iter()
+                .find(|e| e.id == id)
+                .and_then(|e| env_part(e, self.dlg_env_section).cloned())
+                .unwrap_or_default(),
             CopyFrom::Globals => self.ws.globals.clone(),
         };
         let mut rows = self.dlg_kv.read(cx).rows(cx);
@@ -125,6 +135,112 @@ impl Reqster {
         self.dlg_kv.update(cx, |e, cx| e.reset(&rows, window, cx));
         let msg = if n == 1 { t!("1 variable added. Fill in its value.").to_string() } else { t!("{n} variables added. Fill in their values.", n = n) };
         window.toast(msg, cx);
+    }
+}
+
+/// The shared variables of an environment, or its ones for a collection.
+fn env_part(e: &reqster_core::model::Environment, section: Option<Uuid>) -> Option<&Vec<KeyValue>> {
+    match section {
+        None => Some(&e.variables),
+        Some(c) => e.section(c),
+    }
+}
+
+impl Reqster {
+    /// Rows of a part of the environment being edited: what was typed there
+    /// before switching away, or what is saved.
+    pub fn env_part_rows(&self, section: Option<Uuid>) -> Vec<KeyValue> {
+        if let Some((_, rows)) = self.dlg_env_drafts.iter().find(|(s, _)| *s == section) {
+            return rows.clone();
+        }
+        let id = match self.dlg_env {
+            crate::app::EnvTarget::Env(id) => id,
+            _ => return Vec::new(),
+        };
+        self.ws.environments.iter().find(|e| e.id == id).and_then(|e| env_part(e, section).cloned()).unwrap_or_default()
+    }
+
+    fn keep_env_draft(&mut self, cx: &App) {
+        let rows = self.dlg_kv.read(cx).rows(cx);
+        let section = self.dlg_env_section;
+        self.dlg_env_drafts.retain(|(s, _)| *s != section);
+        self.dlg_env_drafts.push((section, rows));
+    }
+
+    /// Shows another part of the environment in the table.
+    pub fn switch_env_section(&mut self, section: Option<Uuid>, window: &mut Window, cx: &mut Context<Self>) {
+        if section == self.dlg_env_section {
+            return;
+        }
+        self.keep_env_draft(cx);
+        self.dlg_env_section = section;
+        let rows = self.env_part_rows(section);
+        self.dlg_kv.update(cx, |e, cx| e.reset(&rows, window, cx));
+        cx.notify();
+    }
+
+    /// Starts editing an environment on one of its parts.
+    pub fn start_env_parts(&mut self, section: Option<Uuid>) {
+        self.dlg_env_drafts.clear();
+        self.dlg_env_section = section;
+    }
+
+    /// Writes every part that was edited to the environment `id`.
+    pub fn save_env_parts(&mut self, id: Uuid, cx: &App) {
+        self.keep_env_draft(cx);
+        let drafts = std::mem::take(&mut self.dlg_env_drafts);
+        let colls: Vec<Uuid> = self.ws.collections.iter().map(|c| c.id).collect();
+        let Some(e) = self.ws.environments.iter_mut().find(|e| e.id == id) else { return };
+        for (section, rows) in drafts {
+            match section {
+                None => e.variables = rows,
+                Some(c) => *e.section_mut(c) = rows,
+            }
+        }
+        e.tidy_sections(&colls);
+    }
+
+    /// The list of parts at the left of the environment dialog.
+    pub fn env_parts_nav(&self, view: &WeakEntity<Reqster>, cx: &App) -> AnyElement {
+        let theme = cx.theme();
+        let (active, hover, fg, muted) = (theme.list_active, theme.list_hover, theme.foreground, theme.muted_foreground);
+        let count = |section: Option<Uuid>| -> usize {
+            if section == self.dlg_env_section {
+                return self.dlg_kv.read(cx).rows(cx).len();
+            }
+            self.env_part_rows(section).iter().filter(|k| !k.is_blank()).count()
+        };
+        let item = |ix: usize, section: Option<Uuid>, icon: Lucide, name: String| {
+            let on = section == self.dlg_env_section;
+            let n = count(section);
+            let v = view.clone();
+            h_flex()
+                .id(("env-part", ix))
+                .h(px(30.))
+                .px_2()
+                .gap_2()
+                .rounded(px(6.))
+                .text_body()
+                .text_color(fg)
+                .when(on, |d| d.bg(active).font_weight(FontWeight::MEDIUM))
+                .when(!on, |d| d.cursor_pointer().hover(move |d| d.bg(hover)))
+                .child(Icon::new(icon).small().text_color(muted))
+                .child(div().flex_1().min_w_0().truncate().child(name))
+                .when(n > 0, |d| d.child(div().text_meta().text_color(muted).child(n.to_string())))
+                .on_click(move |_, w, cx| {
+                    let _ = v.update(cx, |this, cx| this.switch_env_section(section, w, cx));
+                })
+        };
+        let mut nav = v_flex()
+            .w(px(200.))
+            .flex_none()
+            .gap(px(2.))
+            .child(item(0, None, Lucide::Layers, t!("Shared").to_string()))
+            .child(div().px_2().pt_3().pb_1().text_meta().text_color(muted).child(t!("Only for")));
+        for (ix, c) in self.ws.collections.iter().enumerate() {
+            nav = nav.child(item(ix + 1, Some(c.id), Lucide::Library, c.name.clone()));
+        }
+        div().id("env-parts").w(px(200.)).flex_none().max_h(px(470.)).overflow_y_scrollbar().child(nav).into_any_element()
     }
 }
 

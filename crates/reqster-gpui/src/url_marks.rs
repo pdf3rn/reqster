@@ -157,16 +157,11 @@ impl Reqster {
     }
 
     /// Where a new value goes unless another place is picked: the active
-    /// environment, otherwise the request's collection, otherwise the
-    /// globals.
+    /// environment for the collection, otherwise the collection, otherwise
+    /// the globals.
     fn default_place(&self) -> VarPlace {
-        let places = self.var_places();
-        places
-            .iter()
-            .copied()
-            .find(|p| matches!(p, VarPlace::Environment(_)))
-            .or_else(|| places.iter().copied().find(|p| matches!(p, VarPlace::Collection(_))))
-            .unwrap_or(VarPlace::Globals)
+        let place = vars::default_place(&self.ws, self.tab().coll);
+        if self.var_places().contains(&place) { place } else { VarPlace::Globals }
     }
 
     /// The place the missing-values dialog saves to.
