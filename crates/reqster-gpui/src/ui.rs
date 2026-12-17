@@ -699,7 +699,7 @@ impl Reqster {
             .child(div().w(px(4.)))
             .child(
                 crate::ui::btn("top-vault")
-                    .icon(Lucide::LockKeyhole)
+                    .icon(Lucide::KeyRound)
                     .small()
                     .ghost()
                     .tooltip(t!("Vault"))
