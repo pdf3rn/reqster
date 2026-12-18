@@ -104,6 +104,9 @@ while the headers table suggests values for `Accept`:
 - Each list has search, a counter, a bulk edit button and "Add": a new
   variable, the ones the requests use with no value (tick the ones you
   want) or a copy from another environment or the globals.
+- To move a variable, drag the handle that shows at the left of its row
+  onto another place in the menu. If that place already has the name with
+  another value, it asks before replacing it.
 - Variables are read from the request's folders first (the inner one
   wins), then its collection, then the active environment's part for that
   collection, then the environment's shared part, then the globals. An

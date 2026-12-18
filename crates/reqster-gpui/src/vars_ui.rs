@@ -25,7 +25,9 @@ use reqster_core::vars::{self, VarPlace};
 use uuid::Uuid;
 
 use crate::app::Reqster;
+use crate::kv::DragVar;
 use crate::ui::act;
+use crate::ui_help::confirm_danger;
 
 type Cx<'a> = Context<'a, Reqster>;
 
@@ -422,6 +424,7 @@ impl Reqster {
         let Some(d) = &self.vdlg else { return div().into_any_element() };
         let theme = cx.theme();
         let (active, hover, fg, muted, border) = (theme.list_active, theme.list_hover, theme.foreground, theme.muted_foreground, theme.border);
+        let drop_bg = crate::palette::blue().opacity(0.22);
         let count = |p: VarPlace| -> usize {
             if d.view == VarsView::Place(p) {
                 return self.dlg_kv.read(cx).rows(cx).iter().filter(|k| !k.key.trim().is_empty()).count();
@@ -441,6 +444,17 @@ impl Reqster {
                 .text_color(fg)
                 .when(on, |d| d.bg(active).font_weight(FontWeight::MEDIUM))
                 .when(!on, |d| d.cursor_pointer().hover(move |d| d.bg(hover)))
+                .when_some(match to {
+                    VarsView::Place(p) if !on => Some(p),
+                    _ => None,
+                }, |d, p| {
+                    let v = view.clone();
+                    d.drag_over::<DragVar>(move |s, _, _, _| s.bg(drop_bg))
+                        .on_drop(move |dv: &DragVar, w, cx| {
+                            let dv = dv.clone();
+                            let _ = v.update(cx, |this, cx| this.vars_drop_on(p, dv, w, cx));
+                        })
+                })
                 .child(Icon::new(icon).small().text_color(color))
                 .child(div().flex_1().min_w_0().truncate().child(name))
                 .children(badge)
@@ -665,6 +679,56 @@ impl Reqster {
             (n, k) => t!("{n} copied; {k} were already here and kept their value.", n = n, k = k),
         };
         window.toast(msg, cx);
+        cx.notify();
+    }
+
+    /// A row dropped on another place in the menu. When that place already
+    /// has the name with another value, asks before replacing it.
+    fn vars_drop_on(&mut self, to: VarPlace, dv: DragVar, window: &mut Window, cx: &mut Cx) {
+        let Some(VarsView::Place(from)) = self.vdlg.as_ref().map(|d| d.view) else { return };
+        if from == to || dv.kv.key.trim().is_empty() {
+            return;
+        }
+        self.vars_stash(cx);
+        let Some(d) = &self.vdlg else { return };
+        let kv = dv.kv;
+        let there = to.list(&d.draft).and_then(|l| l.iter().find(|k| k.key == kv.key)).cloned();
+        match there {
+            Some(t) if t.value != kv.value || t.secret != kv.secret => {
+                let place = to.label(&d.draft);
+                confirm_danger(
+                    cx.entity().downgrade(),
+                    window,
+                    cx,
+                    t!("{place} already has {name}", place = place, name = kv.key.clone()),
+                    t!("Replace it with the one you are moving, or cancel to leave both as they are.").to_string(),
+                    t!("Replace"),
+                    move |this, w, cx| this.vars_move(from, to, kv.clone(), w, cx),
+                );
+            }
+            _ => self.vars_move(from, to, kv, window, cx),
+        }
+    }
+
+    /// Takes the variable out of one place and puts it in another, where it
+    /// replaces one of the same name.
+    fn vars_move(&mut self, from: VarPlace, to: VarPlace, kv: KeyValue, window: &mut Window, cx: &mut Cx) {
+        let Some(d) = &mut self.vdlg else { return };
+        if let Some(src) = from.list_mut(&mut d.draft) {
+            let at = src.iter().position(|k| k.key == kv.key && k.value == kv.value).or_else(|| src.iter().position(|k| k.key == kv.key));
+            if let Some(i) = at {
+                src.remove(i);
+            }
+        }
+        if let Some(dst) = to.list_mut(&mut d.draft) {
+            match dst.iter_mut().find(|k| k.key == kv.key) {
+                Some(k) => *k = kv.clone(),
+                None => dst.push(kv.clone()),
+            }
+        }
+        let place = to.label(&d.draft);
+        self.vars_load(window, cx);
+        window.toast(t!("Moved {name} to {place}", name = kv.key, place = place), cx);
         cx.notify();
     }
 

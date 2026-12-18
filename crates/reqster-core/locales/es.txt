@@ -3800,3 +3800,19 @@ ganan sobre el entorno
 
 with any environment; every other place wins over these
 con cualquier entorno; los demás lugares ganan sobre estas
+
+Drag to another place
+Arrastrala a otro lugar
+
+Moved {name} to {place}
+{name} pasó a {place}
+
+Replace
+Reemplazar
+
+Replace it with the one you are moving, or cancel to leave both as they are.
+Reemplazala por la que estás moviendo, o cancelá para dejar las dos como están.
+
+{place} already has {name}
+{place} ya tiene {name}
+

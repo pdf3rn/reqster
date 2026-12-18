@@ -460,7 +460,7 @@ impl Reqster {
                 .rows(12)
                 .placeholder(t!("Paste a collection, an environment, an OpenAPI spec or a cURL command"))
         });
-        let dlg_kv = cx.new(|cx| KvEditor::new("dlgkv", t!("Variable"), t!("Value"), window, cx).for_variables(window, cx).outer_bar());
+        let dlg_kv = cx.new(|cx| KvEditor::new("dlgkv", t!("Variable"), t!("Value"), window, cx).for_variables(window, cx).outer_bar().movable());
         let vault_kv = cx.new(|cx| KvEditor::new("vaultkv", t!("Name"), t!("Value"), window, cx).for_vault(window, cx));
 
         let url_pop_input = input(window, cx, t!("Enter a value"));

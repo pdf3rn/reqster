@@ -8,7 +8,7 @@ use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
-    ActiveTheme as _, IconName, Sizable as _,
+    ActiveTheme as _, Icon, IconName, Sizable as _,
     button::ButtonVariants as _,
     checkbox::Checkbox,
     h_flex,
@@ -35,6 +35,37 @@ struct HintMatch {
 
 pub enum KvEvent {
     Changed,
+}
+
+/// A variable being dragged out of the table by its handle, to another
+/// place. It is also drawn as the label that follows the pointer.
+#[derive(Clone)]
+pub struct DragVar {
+    pub kv: KeyValue,
+    /// Where the handle was grabbed; the label keeps that offset.
+    pub grab: Point<Pixels>,
+}
+
+impl Render for DragVar {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let pill = h_flex()
+            .gap_2()
+            .h(px(28.))
+            .px_3()
+            .max_w(px(260.))
+            .rounded(px(5.))
+            .bg(theme.popover)
+            .border_1()
+            .border_color(theme.border)
+            .shadow_md()
+            .text_body()
+            .text_color(theme.foreground)
+            .child(Icon::new(Lucide::GripVertical).small().text_color(theme.muted_foreground))
+            .child(div().truncate().child(self.kv.key.clone()))
+            .when(self.kv.secret, |d| d.child(Icon::new(Lucide::Lock).small().text_color(crate::palette::amber())));
+        div().pl(self.grab.x).pt(self.grab.y).child(pill)
+    }
 }
 
 struct Row {
@@ -78,6 +109,8 @@ pub struct KvEditor {
     /// Names that win over a variable of the same name elsewhere, with
     /// the tag to show beside them (like "overrides Shared").
     overrides: (Vec<String>, SharedString),
+    /// Rows show a handle on hover to drag them to another place.
+    movable: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -109,6 +142,7 @@ impl KvEditor {
             bulk_base: Vec::new(),
             outer_bar: false,
             overrides: (Vec::new(), SharedString::default()),
+            movable: false,
             _subs: Vec::new(),
         };
         this.push_row(None, window, cx);
@@ -146,6 +180,12 @@ impl KvEditor {
     /// shows the table.
     pub fn outer_bar(mut self) -> Self {
         self.outer_bar = true;
+        self
+    }
+
+    /// Each row gets a handle, shown on hover, to drag it elsewhere.
+    pub fn movable(mut self) -> Self {
+        self.movable = true;
         self
     }
 
@@ -645,6 +685,7 @@ impl Render for KvEditor {
                 .px_1()
                 .text_meta()
                 .text_color(muted)
+                .when(self.movable && !fixed && !vault, |d| d.child(div().w(px(14.)).flex_none()))
                 .child(div().w(px(20.)))
                 .child(div().flex_1().child(self.key_ph.clone()))
                 .child(value_head)
@@ -669,11 +710,38 @@ impl Render for KvEditor {
                 let secret = row.secret;
                 let enabled = row.enabled;
                 let key_text = row.key.read(cx).value().to_string();
+                let grip = (self.movable && !fixed && !vault).then(|| {
+                    let cell = div().id(SharedString::from(format!("{id}-grip-{ix}"))).w(px(14.)).flex_none().h(px(24.)).flex().items_center().justify_center();
+                    if ix == last || key_text.trim().is_empty() {
+                        return cell;
+                    }
+                    let drag = DragVar {
+                        kv: KeyValue {
+                            enabled,
+                            key: key_text.clone(),
+                            value: row.value.read(cx).value().to_string(),
+                            description: row.description.clone(),
+                            secret,
+                            sealed: String::new(),
+                        },
+                        grab: Point::default(),
+                    };
+                    cell.cursor(CursorStyle::OpenHand)
+                        .opacity(0.)
+                        .group_hover(SharedString::from(format!("{id}-row-{ix}")), |s| s.opacity(1.))
+                        .child(Icon::new(Lucide::GripVertical).xsmall().text_color(muted))
+                        .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Drag to another place")).build(w, cx))
+                        .on_drag(drag, |d, grab, _, cx| {
+                            let d = DragVar { grab, ..d.clone() };
+                            cx.new(|_| d)
+                        })
+                });
                 row_els.push(
                     h_flex()
                         .group(SharedString::from(format!("{id}-row-{ix}")))
                         .gap_2()
                         .w_full()
+                        .children(grip)
                         .when(fixed || vault, |d| d.child(div().w(px(20.))))
                         .when(!fixed && !vault, |d| {
                             d.child(
