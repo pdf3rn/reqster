@@ -304,6 +304,13 @@ pub struct Reqster {
     /// Variable inside the hovered one that the card is showing instead,
     /// when its value is made of other variables.
     pub url_pop_edit: Option<String>,
+    /// Whether the card keeps the variable secret.
+    pub url_pop_secret: bool,
+    /// What the card showed when it opened (place, value, secret), to save
+    /// only what changed when it closes.
+    pub url_pop_orig: Option<(Option<reqster_core::vars::VarPlace>, String, bool)>,
+    /// The card's list of places is open.
+    pub url_pop_menu: bool,
     /// Where the missing-values dialog saves the variables.
     pub fill_place: Option<reqster_core::vars::VarPlace>,
     /// Rows of the request variables dialog while it is open.
@@ -766,6 +773,9 @@ impl Reqster {
             url_pop: None,
             url_pop_place: None,
             url_pop_edit: None,
+            url_pop_secret: false,
+            url_pop_orig: None,
+            url_pop_menu: false,
             fill_place: None,
             dlg_reqvars: Vec::new(),
             vdlg: None,

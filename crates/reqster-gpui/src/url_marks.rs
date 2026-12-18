@@ -466,6 +466,7 @@ impl Reqster {
             Some(tok) => {
                 let pop = UrlPop { kind: tok.kind, name: tok.name, range: tok.range };
                 if self.url_pop.as_ref() != Some(&pop) {
+                    self.commit_url_pop(window, cx);
                     self.open_url_pop(pop, window, cx);
                 }
             }
@@ -479,6 +480,7 @@ impl Reqster {
                     pos.y >= b.origin.y && pos.x >= b.origin.x - px(12.) && pos.x <= b.origin.x + b.size.width + px(12.)
                 });
                 if !keep {
+                    self.commit_url_pop(window, cx);
                     self.url_pop = None;
                     cx.notify();
                 }
@@ -516,6 +518,7 @@ impl Reqster {
     /// Shows in the card a variable used inside the hovered one, or the
     /// hovered one again with `None`.
     fn follow_url_pop(&mut self, inner: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.commit_url_pop(window, cx);
         self.url_pop_edit = inner;
         self.load_url_pop(window, cx);
     }
@@ -524,7 +527,8 @@ impl Reqster {
         let Some(pop) = self.url_pop.clone() else { return };
         let name = self.url_pop_name().unwrap_or_default();
         let places = self.var_places();
-        self.url_pop_place = Some(vars::used_place(&self.ws, &places, &name).unwrap_or_else(|| self.default_place()));
+        let from = vars::used_place(&self.ws, &places, &name).filter(|p| p.entry(&self.ws, &name).is_some());
+        self.url_pop_place = Some(from.unwrap_or_else(|| self.default_place()));
         let (value, secret) = match pop.kind {
             UrlTokenKind::Variable => match self.var_source(&name) {
                 VarSource::Defined { value, secret, .. } => (value, secret),
@@ -535,6 +539,9 @@ impl Reqster {
                 false,
             ),
         };
+        self.url_pop_secret = secret;
+        self.url_pop_menu = false;
+        self.url_pop_orig = Some((from, value.clone(), secret));
         self.url_pop_input.update(cx, |s, cx| {
             s.set_masked(secret, window, cx);
             s.set_value(value, window, cx);
@@ -542,32 +549,41 @@ impl Reqster {
         cx.notify();
     }
 
-    /// Shows in the card the value `place` has for the variable, so it can
-    /// be read or changed there.
+    /// Moves the card's variable to `place`. When that place already has
+    /// it, its value and secret mark show up instead of the typed ones.
     fn pick_url_pop_place(&mut self, place: VarPlace, window: &mut Window, cx: &mut Context<Self>) {
         let Some(name) = self.url_pop_name() else { return };
-        let (value, secret) = place.entry(&self.ws, &name).map(|k| (k.value.clone(), k.secret)).unwrap_or_default();
         self.url_pop_place = Some(place);
-        self.url_pop_input.update(cx, |s, cx| {
-            s.set_masked(secret, window, cx);
-            s.set_value(value, window, cx);
-            s.focus(window, cx);
-        });
+        self.url_pop_menu = false;
+        if let Some(k) = place.entry(&self.ws, &name) {
+            let (value, secret) = (k.value.clone(), k.secret);
+            self.url_pop_secret = secret;
+            self.url_pop_input.update(cx, |s, cx| {
+                s.set_masked(secret, window, cx);
+                s.set_value(value, window, cx);
+            });
+        }
+        self.url_pop_input.update(cx, |s, cx| s.focus(window, cx));
         cx.notify();
     }
 
-    pub fn close_url_pop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.url_pop.take().is_some() {
-            if self.url_pop_input.read(cx).focus_handle(cx).is_focused(window) {
-                self.url.update(cx, |s, cx| s.focus(window, cx));
-            }
-            cx.notify();
-        }
+    fn toggle_url_pop_menu(&mut self, cx: &mut Context<Self>) {
+        self.url_pop_menu = !self.url_pop_menu;
+        cx.notify();
     }
 
-    /// Saves the value typed in the card where the variable lives.
-    pub fn save_url_pop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn toggle_url_pop_secret(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.url_pop_secret = !self.url_pop_secret;
+        let secret = self.url_pop_secret;
+        self.url_pop_input.update(cx, |s, cx| s.set_masked(secret, window, cx));
+        cx.notify();
+    }
+
+    /// Saves what changed in the card: the value, the secret mark and the
+    /// place (a new place takes the variable out of the old one).
+    fn commit_url_pop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(pop) = self.url_pop.clone() else { return };
+        let Some((from, old_value, old_secret)) = self.url_pop_orig.take() else { return };
         let value = self.url_pop_input.read(cx).value().to_string();
         match pop.kind {
             UrlTokenKind::Variable => {
@@ -575,13 +591,37 @@ impl Reqster {
                 if matches!(self.var_source(&name), VarSource::Dynamic(_)) {
                     return;
                 }
-                let place = self.url_pop_place.unwrap_or_else(|| self.default_place());
-                if let Some(e) = self.save_var_value(&name, &value, place) {
+                if name.starts_with(reqster_core::vault::PREFIX) {
+                    if value != old_value {
+                        let place = self.default_place();
+                        if let Some(e) = self.save_var_value(&name, &value, place) {
+                            window.toast(e, cx);
+                        }
+                    }
+                    return;
+                }
+                let target = self.url_pop_place.unwrap_or_else(|| self.default_place());
+                let secret = self.url_pop_secret;
+                let same = from == Some(target) && value == old_value && secret == old_secret;
+                let nothing = from.is_none() && value.is_empty() && !secret;
+                if same || nothing {
+                    return;
+                }
+                if let Some(f) = from.filter(|f| *f != target) {
+                    f.remove(&mut self.ws, &name);
+                }
+                if !target.put(&mut self.ws, &name, &value, secret) {
+                    let e = t!("Could not save it: {place} no longer exists.", place = target.label(&self.ws));
                     window.toast(e, cx);
+                    return;
                 }
                 self.persist();
+                self.refresh_url_marks(cx);
             }
             UrlTokenKind::PathVariable => {
+                if value == old_value {
+                    return;
+                }
                 let tab = self.tab_mut();
                 if let Some(v) = tab.req.path_vars.iter_mut().find(|v| v.key == pop.name) {
                     v.value = value;
@@ -590,8 +630,31 @@ impl Reqster {
                 }
                 let pv = self.tab().req.path_vars.clone();
                 self.path_vars.update(cx, |e, cx| e.set_rows(&pv, window, cx));
+                self.refresh_url_marks(cx);
             }
         }
+        cx.notify();
+    }
+
+    /// Closes the card and saves what changed in it.
+    pub fn close_url_pop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.commit_url_pop(window, cx);
+        self.drop_url_pop(window, cx);
+    }
+
+    /// Closes the card without saving (Escape).
+    fn drop_url_pop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.url_pop_orig = None;
+        if self.url_pop.take().is_some() {
+            if self.url_pop_input.read(cx).focus_handle(cx).is_focused(window) {
+                self.url.update(cx, |s, cx| s.focus(window, cx));
+            }
+            cx.notify();
+        }
+    }
+
+    /// Enter in the card's field: saves and closes.
+    pub fn save_url_pop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_url_pop(window, cx);
     }
 
@@ -706,55 +769,109 @@ impl Reqster {
                 )
             }
         };
-        // Plain variables: every place it can live in, with its value there.
+        // Plain variables: the place chip, its list and the secret lock,
+        // like in the Variables dialog.
         let is_plain = pop.kind == UrlTokenKind::Variable
             && !name.starts_with(reqster_core::vault::PREFIX)
             && !matches!(self.var_source(&name), VarSource::Dynamic(_));
-        let places_el = is_plain.then(|| {
-            let all = self.var_places();
-            let used = vars::used_place(&self.ws, &all, &name).filter(|p| p.entry(&self.ws, &name).is_some_and(|k| !k.value.is_empty()));
-            let picked = self.url_pop_place;
-            let (hover, active, fg) = (theme.list_hover, theme.list_active, theme.foreground);
-            let mut col = v_flex().gap(px(1.)).child(div().text_meta().text_color(muted).pb_1().child(t!("Read and save in")));
-            for (ix, p) in all.into_iter().enumerate() {
+        let target = self.url_pop_place.unwrap_or_else(|| self.default_place());
+        let chip_el = is_plain.then(|| {
+            let (icon, c, full) = crate::vars_ui::place_look(target, &self.ws);
+            let variant = gpui_kit::component::button::ButtonCustomVariant::new(cx)
+                .color(c.opacity(if self.url_pop_orig.as_ref().is_some_and(|o| o.0.is_none()) { 0.06 } else { 0.14 }))
+                .foreground(c)
+                .hover_foreground(c)
+                .hover(c.opacity(0.22))
+                .active(c.opacity(0.3))
+                .shadow(false);
+            crate::ui::btn("url-pop-place")
+                .icon(gpui_kit::component::Icon::new(icon))
+                .label(crate::reqvars_ui::chip_label(target, &self.ws))
+                .custom(variant)
+                .xsmall()
+                .dropdown_caret(true)
+                .max_w(px(200.))
+                .tooltip(full)
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_url_pop_menu(cx)))
+        });
+        let menu_el = (is_plain && self.url_pop_menu).then(|| {
+            let (hover, fg) = (theme.list_hover, theme.foreground);
+            let mut col = v_flex().p_1().gap(px(1.)).rounded(px(6.)).border_1().border_color(border).bg(theme.background);
+            for (ix, p) in self.var_places().into_iter().enumerate() {
+                let (icon, c, label) = crate::vars_ui::place_look(p, &self.ws);
                 let entry = p.entry(&self.ws, &name);
                 let shown = match entry {
                     Some(k) if k.secret && !k.value.is_empty() => "\u{2022}".repeat(8),
                     Some(k) if k.value.is_empty() => t!("empty").to_string(),
                     Some(k) => k.value.clone(),
-                    None => "\u{2014}".to_string(),
+                    None => String::new(),
                 };
-                let on = picked == Some(p);
                 col = col.child(
                     h_flex()
                         .id(("pop-place", ix))
-                        .h(px(24.))
+                        .h(px(26.))
                         .px_2()
                         .gap_2()
-                        .rounded(px(5.))
+                        .rounded(px(4.))
                         .cursor_pointer()
-                        .when(on, |d| d.bg(active))
-                        .when(!on, |d| d.hover(move |d| d.bg(hover)))
-                        .child(div().flex_none().max_w(px(170.)).truncate().text_meta().text_color(fg).child(p.label(&self.ws)))
-                        .when(used == Some(p), |d| {
-                            d.child(div().flex_none().text_meta().text_color(palette::green()).child(t!("in use")))
-                        })
-                        .child(div().flex_1())
+                        .hover(move |d| d.bg(hover))
                         .child(
-                            div()
-                                .min_w_0()
-                                .max_w(px(150.))
-                                .truncate()
-                                .text_meta()
-                                .font_family(mono.clone())
-                                .text_color(if entry.is_some_and(|k| !k.value.is_empty()) { fg } else { muted })
-                                .child(shown),
+                            div().w(px(14.)).flex_none().when(p == target, |d| {
+                                d.child(gpui_kit::component::Icon::new(IconName::Check).xsmall().text_color(fg))
+                            }),
                         )
+                        .child(gpui_kit::component::Icon::new(icon).small().text_color(c))
+                        .child(div().flex_none().max_w(px(180.)).truncate().text_meta().text_color(fg).child(label))
+                        .child(div().flex_1())
+                        .child(div().min_w_0().max_w(px(110.)).truncate().text_meta().font_family(mono.clone()).text_color(muted).child(shown))
                         .on_click(cx.listener(move |this, _, w, cx| this.pick_url_pop_place(p, w, cx))),
                 );
             }
             col
         });
+        let lock_el = is_plain.then(|| {
+            let secret = self.url_pop_secret;
+            let looks = !secret && reqster_core::credentials::is_sensitive_name(&name);
+            crate::ui::btn("url-pop-secret")
+                .icon(if secret { gpui_kit::assets::IconName::Lock } else { gpui_kit::assets::IconName::LockOpen })
+                .ghost()
+                .xsmall()
+                .text_color(if secret { palette::amber() } else if looks { theme.warning } else { muted })
+                .tooltip(if secret {
+                    t!("Secret: kept encrypted on this computer, never goes to the repo. Click to make it public.")
+                } else if looks {
+                    t!("Public, but the name looks like a credential. Click to make it secret.")
+                } else {
+                    t!("Public: goes to the repo with the rest. Click to make it secret.")
+                })
+                .on_click(cx.listener(|this, _, w, cx| this.toggle_url_pop_secret(w, cx)))
+        });
+        let moving = self
+            .url_pop_orig
+            .as_ref()
+            .and_then(|o| o.0)
+            .filter(|f| is_plain && *f != target)
+            .map(|f| t!("Saving takes it out of {place}", place = crate::vars_ui::place_look(f, &self.ws).2));
+        // A place read before the chosen one that also has it keeps winning.
+        let winner_el = is_plain
+            .then(|| {
+                let moving_from = self.url_pop_orig.as_ref().and_then(|o| o.0).filter(|f| *f != target);
+                let all = self.var_places();
+                let rank = all.iter().position(|q| *q == target).unwrap_or(usize::MAX);
+                all.into_iter()
+                    .take(rank)
+                    .find(|p| Some(*p) != moving_from && p.entry(&self.ws, &name).is_some())
+            })
+            .flatten()
+            .map(|p| {
+                let (icon, c, label) = crate::vars_ui::place_look(p, &self.ws);
+                h_flex()
+                    .gap_1()
+                    .text_meta()
+                    .child(gpui_kit::component::Icon::new(icon).xsmall().text_color(c))
+                    .child(div().flex_none().text_color(c).child(label))
+                    .child(div().text_color(theme.warning).child(t!("wins over the chosen place")))
+            });
         let back_el = following.then(|| {
             let back = format!("{{{{{}}}}}", pop.name);
             h_flex()
@@ -785,31 +902,27 @@ impl Reqster {
                 }
             }))
             .on_mouse_down_out(cx.listener(|this, _, w, cx| this.close_url_pop(w, cx)))
-            .on_action(cx.listener(|this, _: &gpui_kit::component::input::Escape, w, cx| this.close_url_pop(w, cx)))
+            .on_action(cx.listener(|this, _: &gpui_kit::component::input::Escape, w, cx| this.drop_url_pop(w, cx)))
             .when_some(back_el, |d, el| d.child(el))
             .child(
                 h_flex()
                     .gap_2()
                     .child(div().text_body().font_family(mono.clone()).text_color(color).truncate().child(title))
                     .child(div().flex_1())
-                    .child(div().flex_none().text_meta().text_color(muted).child(origin)),
+                    .when_some(chip_el, |d, el| d.child(el))
+                    .when(!is_plain, |d| d.child(div().flex_none().text_meta().text_color(muted).child(origin))),
             )
+            .when_some(menu_el, |d, el| d.child(el))
             .when(editable, |d| {
-                d.child(
-                    h_flex()
-                        .gap_2()
-                        .child(div().flex_1().min_w_0().child(Input::new(&self.url_pop_input).small()))
-                        .child(
-                            crate::ui::btn("url-pop-save")
-                                .label(t!("Save"))
-                                .small()
-                                .primary()
-                                .on_click(cx.listener(|this, _, w, cx| this.save_url_pop(w, cx))),
-                        ),
-                )
+                let input = Input::new(&self.url_pop_input).small();
+                d.child(match lock_el {
+                    Some(lock) => input.suffix(lock),
+                    None => input,
+                })
             })
+            .when_some(moving, |d, m| d.child(div().text_meta().text_color(muted).child(m)))
+            .when_some(winner_el, |d, el| d.child(el))
             .when_some(chain_el, |d, el| d.child(el))
-            .when_some(places_el, |d, el| d.child(el))
             .when(!note.is_empty(), |d| d.child(div().text_meta().text_color(muted).child(note)));
         let _ = window;
         let at = point(bounds.origin.x - px(6.), bounds.origin.y + bounds.size.height + px(8.));

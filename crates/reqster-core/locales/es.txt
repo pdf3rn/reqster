@@ -3276,17 +3276,11 @@ Ajustes de la carpeta…
 Could not save it: {place} no longer exists.
 No se pudo guardar: {place} ya no existe.
 
-Read and save in
-Leer y guardar en
-
 Save in
 Guardar en
 
 empty
 vacía
-
-in use
-en uso
 
 Folder '{name}'
 Carpeta '{name}'

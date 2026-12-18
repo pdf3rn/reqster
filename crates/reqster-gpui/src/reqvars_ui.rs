@@ -68,7 +68,7 @@ fn used_in(req: &Request, inherited: &[String], name: &str) -> String {
 }
 
 /// Short name for the "From" tag.
-fn chip_label(p: VarPlace, ws: &reqster_core::model::Workspace) -> String {
+pub(crate) fn chip_label(p: VarPlace, ws: &reqster_core::model::Workspace) -> String {
     match p {
         VarPlace::EnvCollection(_, c) => t!("Env · {name}", name = ws.collection(c).map(|c| c.name.clone()).unwrap_or_default()),
         VarPlace::Environment(_) => t!("Env · Shared").to_string(),
