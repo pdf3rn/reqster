@@ -89,15 +89,27 @@ while the headers table suggests values for `Accept`:
 - Tabs: an orange dot for unsaved changes, a warning when closing one with
   changes, middle click to close, a menu to close the others or the ones to
   the right, duplicate a tab and reopen the last closed one (Ctrl+Shift+T).
-- "Request variables" in the request's "..." menu lists every variable it
-  uses, also the ones inside other values, with where each comes from. The
-  value, the place and the secret mark can be changed right there.
+- One "Variables" dialog for every variable, opened from the `{}` and the
+  environment buttons in the status bar, "Request variables" in the
+  request's "..." menu, the environments list and a collection's settings.
+  Its left side lists "This request", the environment (Shared and one part
+  per collection, with its name and color in the "..." menu), the request's
+  collection and folders, and the globals. Changes in any of them are kept
+  until Save.
+- "This request" lists every variable the request uses, the missing ones
+  first, also the ones inside other values. Each row has its value, a short
+  colored tag for where it comes from (which can be changed), where the
+  request uses it (URL, header, body or auth) and a padlock to make it
+  secret. A "+N" in the value shows the other places that have it.
+- Each list has search, a counter, a bulk edit button and "Add": a new
+  variable, the ones the requests use with no value (tick the ones you
+  want) or a copy from another environment or the globals.
 - Variables are read from the request's folders first (the inner one
   wins), then its collection, then the active environment's part for that
   collection, then the environment's shared part, then the globals. An
   environment can hold a value per collection, like a different `baseUrl`
   for each API.
-- Each variable has a globe (public) or a key (secret). Secret values are
+- Each variable has a padlock: open (public) or closed (secret). Secret values are
   saved encrypted with the vault key and never go to the synced repo.
 - Help with every keyboard shortcut (Ctrl+/ or the keyboard button).
 - The mouse cursor shows the hand on everything that can be pressed
@@ -225,10 +237,10 @@ while the headers table suggests values for `Accept`:
   variable or vault secret has no value, it lists them so you can fill them
   in and send, or send anyway. Names a pre-request script sets are not
   counted. It can be turned off in Settings.
-- Environment dialog with search, a counter, secret variables (the value is
-  hidden and shown with the eye; on export they are marked as `secret`) and
-  warnings for repeated names or names written with braces. Environments can
-  be duplicated, exported and deleted with confirmation.
+- Secret variables are hidden and shown with the eye; on export they are
+  marked as `secret`. Repeated names and names written with braces get a
+  warning. Environments can be duplicated, exported and deleted with
+  confirmation.
 - Bulk edit for params, headers, forms and variables: one `key: value` line
   per pair, and `//` in front to disable it.
 - The headers table suggests header names as you type, and the usual values

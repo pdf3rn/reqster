@@ -1450,12 +1450,6 @@ Globales
 Environment
 Entorno
 
-Edit environment
-Editar entorno
-
-Collection variables
-Variables de la colección
-
 Close
 Cerrar
 
@@ -3112,9 +3106,6 @@ Conexión reutilizada. Primer byte a los {time}.
 No environments yet
 Todavía no hay entornos
 
-Use them as {{name}}.
-Usalas como {{nombre}}.
-
 They run before the scripts of each request.
 Corren antes que los scripts de cada petición.
 
@@ -3314,12 +3305,6 @@ Agregar las que faltan
 
 Adds, empty, the variables the requests use that have no value.
 Agrega vacías las variables que usan las peticiones y no tienen valor.
-
-Copy from…
-Copiar de…
-
-Every variable the requests use already has a value or is in this list.
-Todas las variables que usan las peticiones ya tienen valor o están en esta lista.
 
 This list already has all of them.
 Esta lista ya las tiene todas.
@@ -3585,9 +3570,6 @@ Nueva colección…
 Add {n}
 Agregar {n}
 
-Used by the requests with no value. Tick the ones to add.
-Las usan las peticiones y no tienen valor. Marcá las que querés agregar.
-
 {places} and {n} more
 {places} y {n} más
 
@@ -3696,12 +3678,6 @@ Secreta: se guarda cifrada en esta computadora y nunca va al repo. Clic para hac
 A new value on each send
 Un valor nuevo en cada envío
 
-Also in {place}, not used: {value}
-También en {place}, sin usar: {value}
-
-Comes from
-Viene de
-
 Not in the vault yet
 Todavía no está en el vault
 
@@ -3714,20 +3690,8 @@ Variables de la petición…
 This request uses no variables.
 Esta petición no usa variables.
 
-{place} has it too and wins: {value}
-{place} también la tiene y gana: {value}
-
-Every collection sees these.
-Todas las colecciones ven estas.
-
-Only the requests of '{name}' see these, and they win over the shared ones.
-Solo las peticiones de '{name}' ven estas, y ganan sobre las compartidas.
-
 Environment '{name}' for '{collection}'
 Entorno '{name}' para '{collection}'
-
-Only for
-Solo para
 
 Shared
 Compartidas
@@ -3743,3 +3707,96 @@ Sincronizar: {incoming} para traer, {outgoing} para subir
 
 Edit environment '{name}'
 Editar el entorno '{name}'
+
+1 other place has it
+1 lugar más la tiene
+
+{n} other places have it
+{n} lugares más la tienen
+
+Auth
+Auth
+
+Env · Shared
+Entorno · Compartidas
+
+Env · {name}
+Entorno · {name}
+
+From
+Origen
+
+In use
+En uso
+
+Missing · {n}
+Faltan · {n}
+
+Used in
+Se usa en
+
+in {parent}
+en {parent}
+
+wins over the chosen place
+gana sobre el lugar elegido
+
+Amber
+Ámbar
+
+Blue
+Azul
+
+Green
+Verde
+
+Pink
+Rosa
+
+Purple
+Violeta
+
+Red
+Rojo
+
+Teal
+Verde azulado
+
+Copy from
+Copiar de
+
+Edit as text
+Editar como texto
+
+Everywhere
+En todos lados
+
+Name and color
+Nombre y color
+
+New variable
+Variable nueva
+
+This request
+Esta petición
+
+Used by requests, with no value
+Usadas por peticiones, sin valor
+
+every collection sees these
+las ven todas las colecciones
+
+only {name} sees these, and they win over Shared
+solo las ve {name} y ganan sobre Compartidas
+
+overrides Shared
+pisa Compartidas
+
+requests in this folder; they win over the collection
+peticiones de esta carpeta; ganan sobre la colección
+
+they win over the environment
+ganan sobre el entorno
+
+with any environment; every other place wins over these
+con cualquier entorno; los demás lugares ganan sobre estas

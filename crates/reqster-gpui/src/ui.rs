@@ -689,7 +689,7 @@ impl Reqster {
                         menu.separator()
                             .item(
                                 PopupMenuItem::new(t!("New environment…")).icon(IconName::Plus)
-                                    .on_click(act(&view, |this, w, cx| this.open_env_dialog(EnvTarget::New, w, cx))),
+                                    .on_click(act(&view, |this, w, cx| this.open_new_env(w, cx))),
                             )
                     }),
             )
@@ -886,7 +886,7 @@ impl Reqster {
                         .label(t!("New environment"))
                         .icon(IconName::Plus)
                         .small()
-                        .on_click(cx.listener(|this, _, w, cx| this.open_env_dialog(EnvTarget::New, w, cx))),
+                        .on_click(cx.listener(|this, _, w, cx| this.open_new_env(w, cx))),
                 )
                 .child(
                     crate::ui::btn("env-globals")
@@ -894,7 +894,7 @@ impl Reqster {
                         .label(t!("Globals"))
                         .small()
                         .ghost()
-                        .on_click(cx.listener(|this, _, w, cx| this.open_env_dialog(EnvTarget::Globals, w, cx))),
+                        .on_click(cx.listener(|this, _, w, cx| this.open_variables(crate::vars_ui::VarsView::Place(reqster_core::vars::VarPlace::Globals), None, w, cx))),
                 ),
         );
         if self.ws.environments.is_empty() {
@@ -919,7 +919,7 @@ impl Reqster {
                     .cursor_pointer()
                     .when(is_active, |d| d.bg(theme.list_active))
                     .hover(|s| s.bg(theme.list_hover))
-                    .on_click(cx.listener(move |this, _, w, cx| this.open_env_dialog(EnvTarget::Env(id), w, cx)))
+                    .on_click(cx.listener(move |this, _, w, cx| this.open_env_vars(id, w, cx)))
                     .child({
                         // A radio mark: only one environment is in use at a time.
                         let tip = if is_active { t!("Turn off") } else { t!("Use this environment") };
@@ -945,7 +945,7 @@ impl Reqster {
                     .child(div().flex_1().truncate().child(e.name.clone()))
                     .child(div().text_meta().text_color(muted).child(format!("{} var.", e.variables.len())))
                     .context_menu(move |menu, _, _| {
-                        menu.item(PopupMenuItem::new(t!("Edit…")).icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_env_dialog(EnvTarget::Env(id), w, cx))))
+                        menu.item(PopupMenuItem::new(t!("Edit…")).icon(Lucide::Pencil).on_click(act(&v, move |this, w, cx| this.open_env_vars(id, w, cx))))
                             .item(
                                 PopupMenuItem::new(if is_active { t!("Turn off") } else { t!("Use this environment") })
                                     .icon(Lucide::Earth)
@@ -2892,136 +2892,6 @@ impl Reqster {
         });
     }
 
-    pub fn open_env_dialog(&mut self, target: EnvTarget, window: &mut Window, cx: &mut Cx) {
-        self.open_env_dialog_at(target, None, window, cx);
-    }
-
-    /// Opens the environment dialog on one of its parts: the shared
-    /// variables (`None`) or the ones for a collection.
-    pub fn open_env_dialog_at(&mut self, target: EnvTarget, section: Option<Uuid>, window: &mut Window, cx: &mut Cx) {
-        let (name, mut vars) = self.env_vars(target);
-        self.dlg_env = target;
-        self.start_env_parts(section);
-        if section.is_some() {
-            vars = self.env_part_rows(section);
-        }
-        self.dlg_env_color = match target {
-            EnvTarget::Env(id) => self.ws.environments.iter().find(|e| e.id == id).and_then(|e| e.color.clone()),
-            _ => None,
-        };
-        let with_color = matches!(target, EnvTarget::New | EnvTarget::Env(_));
-        let with_parts = with_color && !self.ws.collections.is_empty();
-        self.dlg_name.update(cx, |s, cx| s.set_value(name, window, cx));
-        self.dlg_kv.update(cx, |e, cx| e.reset(&vars, window, cx));
-        let title = match target {
-            EnvTarget::New => t!("New environment"),
-            EnvTarget::Env(_) => t!("Edit environment"),
-            EnvTarget::Globals => t!("Global variables"),
-            EnvTarget::CollectionVars(_) => t!("Collection variables"),
-        };
-        let view = cx.entity().downgrade();
-        let (name_in, kv) = (self.dlg_name.clone(), self.dlg_kv.clone());
-        window.open_dialog(cx, move |d, _, cx| {
-            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
-            d.title(title)
-                .w(px(if with_parts { 1000. } else { 860. }))
-                .child(
-                    v_flex()
-                        .gap_2()
-                        .when(target != EnvTarget::Globals, |d| {
-                            let name_box = div().w(px(360.)).child(Input::new(&name_in));
-                            if !with_color {
-                                return d.child(field_label(t!("Name"), cx)).child(name_box);
-                            }
-                            let picked = view.upgrade().and_then(|v| v.read(cx).dlg_env_color.clone());
-                            d.child(
-                                h_flex()
-                                    .gap_6()
-                                    .items_end()
-                                    .child(v_flex().gap_1().child(field_label(t!("Name"), cx)).child(name_box))
-                                    .child(v_flex().gap_1().child(field_label(t!("Color"), cx)).child(env_swatches(&view, picked, cx))),
-                            )
-                        })
-                        .child({
-                            let part = view.upgrade().and_then(|v| v.read(cx).dlg_env_section);
-                            let part_name = part
-                                .and_then(|c| view.upgrade().and_then(|v| v.read(cx).ws.collection(c).map(|c| c.name.clone())))
-                                .unwrap_or_default();
-                            let hint = if !with_parts {
-                                t!("Use them as {{name}}.").to_string()
-                            } else if part.is_some() {
-                                t!("Only the requests of '{name}' see these, and they win over the shared ones.", name = part_name)
-                            } else {
-                                t!("Every collection sees these.").to_string()
-                            };
-                            let table = v_flex()
-                                .flex_1()
-                                .min_w_0()
-                                .gap_2()
-                                .child(
-                                    h_flex()
-                                        .justify_between()
-                                        .items_end()
-                                        .gap_3()
-                                        .child(div().text_meta().text_color(cx.theme().muted_foreground).child(hint))
-                                        .when_some(view.upgrade(), |d, v| {
-                                            let for_ = match target {
-                                                EnvTarget::Env(id) => crate::vars_ui::VarsFor::Env(Some(id)),
-                                                EnvTarget::CollectionVars(id) => crate::vars_ui::VarsFor::Collection(id),
-                                                _ => crate::vars_ui::VarsFor::Env(None),
-                                            };
-                                            d.child(v.read(cx).vars_tools(&view, for_))
-                                        }),
-                                )
-                                .child(div().id("env-kv").max_h(px(420.)).overflow_y_scrollbar().pr_3().child(kv.clone()));
-                            match view.upgrade() {
-                                Some(v) if with_parts => h_flex()
-                                    .w_full()
-                                    .items_start()
-                                    .gap_4()
-                                    .child(v.read(cx).env_parts_nav(&view, cx))
-                                    .child(table)
-                                    .into_any_element(),
-                                _ => table.into_any_element(),
-                            }
-                        }),
-                )
-                .footer(footer(&view, t!("Save"), |this, _, cx| {
-                    let n = this.dlg_name.read(cx).value().to_string();
-                    let target = this.dlg_env;
-                    let parts = matches!(target, EnvTarget::New | EnvTarget::Env(_));
-                    let vars = if !parts || this.dlg_env_section.is_none() {
-                        this.dlg_kv.read(cx).rows(cx)
-                    } else {
-                        this.env_part_rows(None)
-                    };
-                    let color = this.dlg_env_color.clone();
-                    this.save_env(target, n, vars, cx);
-                    let id = match target {
-                        EnvTarget::Env(id) => Some(id),
-                        EnvTarget::New => this.ws.environments.last().map(|e| e.id),
-                        _ => None,
-                    };
-                    if let Some(id) = id {
-                        this.save_env_parts(id, cx);
-                        this.persist();
-                    }
-                    let env = match target {
-                        EnvTarget::Env(id) => this.ws.environments.iter_mut().find(|e| e.id == id),
-                        EnvTarget::New => this.ws.environments.last_mut(),
-                        _ => None,
-                    };
-                    if let Some(e) = env {
-                        if e.color != color {
-                            e.color = color;
-                            this.persist();
-                        }
-                    }
-                    true
-                }))
-        });
-    }
-
     /// Before running: how many iterations and, optionally, a data file.
     pub fn open_run_setup_dialog(&mut self, cid: Uuid, window: &mut Window, cx: &mut Cx) {
         let Some(name) = self.ws.collection(cid).map(|c| c.name.clone()) else { return };
@@ -3178,57 +3048,4 @@ impl Reqster {
                 )
         });
     }
-}
-
-/// Color choices for an environment: none, then the named colors.
-fn env_swatches(view: &WeakEntity<Reqster>, picked: Option<String>, cx: &App) -> impl IntoElement {
-    let theme = cx.theme();
-    let (fg, border, muted) = (theme.foreground, theme.border, theme.muted_foreground);
-    let mut row = h_flex().gap_1p5().h(px(32.)).items_center();
-    let none_on = picked.is_none();
-    let v = view.clone();
-    row = row.child(
-        div()
-            .id("env-color-none")
-            .size(px(22.))
-            .rounded_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .border_1()
-            .border_color(if none_on { fg } else { border })
-            .text_color(muted)
-            .cursor_pointer()
-            .child(Icon::new(Lucide::Ban).xsmall())
-            .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("No color")).build(w, cx))
-            .on_click(move |_, _, cx| {
-                let _ = v.update(cx, |this, cx| {
-                    this.dlg_env_color = None;
-                    cx.notify();
-                });
-            }),
-    );
-    for name in reqster_core::Environment::COLORS {
-        let Some(c) = palette::env_color(name) else { continue };
-        let on = picked.as_deref() == Some(name);
-        let v = view.clone();
-        row = row.child(
-            div()
-                .id(SharedString::from(format!("env-color-{name}")))
-                .size(px(22.))
-                .rounded_full()
-                .p(px(2.))
-                .border_2()
-                .border_color(if on { fg } else { gpui_kit::transparent_black() })
-                .cursor_pointer()
-                .child(div().size_full().rounded_full().bg(c))
-                .on_click(move |_, _, cx| {
-                    let _ = v.update(cx, |this, cx| {
-                        this.dlg_env_color = Some(name.to_string());
-                        cx.notify();
-                    });
-                }),
-        );
-    }
-    row
 }

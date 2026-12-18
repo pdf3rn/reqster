@@ -78,16 +78,19 @@ impl Reqster {
     }
 
     fn open_item_settings(&mut self, cid: Uuid, folder: Option<Uuid>, section: CollSection, window: &mut Window, cx: &mut Cx) {
+        if section == CollSection::Variables {
+            self.open_item_vars(cid, folder, window, cx);
+            return;
+        }
         let Some(c) = self.ws.collection(cid) else { return };
-        let (name, vars, scripts, desc) = match folder {
-            None => (c.name.clone(), c.variables.clone(), c.scripts.clone(), c.description.clone()),
+        let (name, scripts, desc) = match folder {
+            None => (c.name.clone(), c.scripts.clone(), c.description.clone()),
             Some(fid) => match c.find(fid) {
-                Some(Item::Folder(f)) => (f.name.clone(), f.variables.clone(), f.scripts.clone(), f.description.clone()),
+                Some(Item::Folder(f)) => (f.name.clone(), f.scripts.clone(), f.description.clone()),
                 _ => return,
             },
         };
         self.dlg_name.update(cx, |s, cx| s.set_value(name, window, cx));
-        self.dlg_kv.update(cx, |e, cx| e.reset(&vars, window, cx));
         self.dlg_pre.update(cx, |s, cx| s.set_value(scripts.pre_request, window, cx));
         self.dlg_test.update(cx, |s, cx| s.set_value(scripts.tests, window, cx));
         self.dlg_md.update(cx, |s, cx| s.set_value(desc, window, cx));
@@ -121,10 +124,14 @@ impl Reqster {
             return;
         }
         let name = self.dlg_name.read(cx).value().to_string();
-        let vars = self.dlg_kv.read(cx).rows(cx);
         match dlg.folder {
             None => {
-                self.save_env(EnvTarget::CollectionVars(cid), name, vars, cx);
+                if let Some(c) = self.ws.collection_mut(cid) {
+                    if !name.trim().is_empty() {
+                        c.name = name.trim().to_string();
+                    }
+                }
+                self.persist();
                 self.save_collection_description(cid, cx);
             }
             Some(fid) => {
@@ -133,7 +140,6 @@ impl Reqster {
                     if !name.trim().is_empty() {
                         f.name = name.trim().to_string();
                     }
-                    f.variables = vars;
                     f.description = desc;
                 }
                 self.persist();
@@ -188,7 +194,15 @@ impl Reqster {
                     .when(!on, |d| d.cursor_pointer().hover(move |d| d.bg(hover)))
                     .child(Icon::new(sec.icon()).small())
                     .child(sec.name())
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(cx.listener(move |this, _, w, cx| {
+                        // Variables have their own dialog, with every place.
+                        if sec == CollSection::Variables {
+                            let Some(d) = this.coll_dlg else { return };
+                            this.close_collection_dialog(w, cx);
+                            w.close_dialog(cx);
+                            this.open_item_vars(d.cid, d.folder, w, cx);
+                            return;
+                        }
                         if let Some(d) = &mut this.coll_dlg {
                             d.section = sec;
                         }
@@ -208,12 +222,7 @@ impl Reqster {
                 .gap_3()
                 .child(self.render_auth_panel(cx))
                 .into_any_element(),
-            CollSection::Variables => v_flex()
-                .gap_2()
-                .child(div().text_meta().text_color(muted).child(t!("Use them as {{name}}.")))
-                .child(self.vars_tools(&cx.entity().downgrade(), crate::vars_ui::VarsFor::Collection(dlg.cid)))
-                .child(self.dlg_kv.clone())
-                .into_any_element(),
+            CollSection::Variables => div().into_any_element(),
             CollSection::Scripts => self.coll_scripts(cx).into_any_element(),
             CollSection::Docs => match dlg.folder {
                 None => self.coll_docs(dlg.cid, cx).into_any_element(),
@@ -409,5 +418,16 @@ impl Reqster {
                     .child(div().flex_1())
                     .child(div().text_meta().text_color(muted).child(t!("Secrets are not included."))),
             )
+    }
+}
+
+impl Reqster {
+    /// The variables dialog on a collection's or a folder's own variables.
+    pub fn open_item_vars(&mut self, cid: Uuid, folder: Option<Uuid>, window: &mut Window, cx: &mut Cx) {
+        let place = match folder {
+            Some(fid) => reqster_core::vars::VarPlace::Folder(cid, fid),
+            None => reqster_core::vars::VarPlace::Collection(cid),
+        };
+        self.open_variables(crate::vars_ui::VarsView::Place(place), Some((cid, folder)), window, cx);
     }
 }

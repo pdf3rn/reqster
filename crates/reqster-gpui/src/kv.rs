@@ -8,7 +8,7 @@ use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
-    ActiveTheme as _, IconName, Selectable as _, Sizable as _,
+    ActiveTheme as _, IconName, Sizable as _,
     button::ButtonVariants as _,
     checkbox::Checkbox,
     h_flex,
@@ -73,6 +73,11 @@ pub struct KvEditor {
     /// What was there when bulk edit opened, so a variable keeps being
     /// secret or keeps its description.
     bulk_base: Vec<KeyValue>,
+    /// The dialog draws the search, counter and bulk edit button itself.
+    outer_bar: bool,
+    /// Names that win over a variable of the same name elsewhere, with
+    /// the tag to show beside them (like "overrides Shared").
+    overrides: (Vec<String>, SharedString),
     _subs: Vec<Subscription>,
 }
 
@@ -102,6 +107,8 @@ impl KvEditor {
             vars: None,
             bulk: None,
             bulk_base: Vec::new(),
+            outer_bar: false,
+            overrides: (Vec::new(), SharedString::default()),
             _subs: Vec::new(),
         };
         this.push_row(None, window, cx);
@@ -133,6 +140,36 @@ impl KvEditor {
         }));
         self.search = Some(search);
         self
+    }
+
+    /// The search, counter and bulk edit button are drawn by whoever
+    /// shows the table.
+    pub fn outer_bar(mut self) -> Self {
+        self.outer_bar = true;
+        self
+    }
+
+    pub fn search_input(&self) -> Option<&Entity<InputState>> {
+        self.search.as_ref()
+    }
+
+    pub fn in_bulk(&self) -> bool {
+        self.bulk.is_some()
+    }
+
+    /// Marks these names with a tag beside them.
+    pub fn set_overrides(&mut self, names: Vec<String>, tag: impl Into<SharedString>) {
+        self.overrides = (names, tag.into());
+    }
+
+    /// Puts the cursor in the empty row at the end.
+    pub fn focus_new(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.bulk.is_some() {
+            return;
+        }
+        if let Some(r) = self.rows.last() {
+            r.key.update(cx, |s, cx| s.focus(window, cx));
+        }
     }
 
     /// Vault mode: like variables, but every value is hidden and each row
@@ -535,7 +572,7 @@ impl KvEditor {
             .on_click(cx.listener(|this, _, w, cx| this.toggle_bulk(w, cx)))
     }
 
-    fn summary(&self, cx: &App) -> Option<String> {
+    pub fn summary(&self, cx: &App) -> Option<String> {
         let rows = self.rows(cx);
         let total = rows.len();
         if total == 0 {
@@ -569,7 +606,7 @@ impl Render for KvEditor {
 
         let mut root = v_flex().gap_1().w_full();
 
-        if variables {
+        if variables && !self.outer_bar {
             let mut bar = h_flex().gap_3().pb_1();
             if let (Some(search), None) = (&self.search, &self.bulk) {
                 bar = bar.child(div().w(px(260.)).child(Input::new(search).small().cleanable(true)));
@@ -611,7 +648,7 @@ impl Render for KvEditor {
                 .child(div().w(px(20.)))
                 .child(div().flex_1().child(self.key_ph.clone()))
                 .child(value_head)
-                .when(variables, |d| d.child(div().w(px(24.))))
+                .when(vault, |d| d.child(div().w(px(24.))))
                 .child(div().w(px(24.)));
             root = root.child(header);
 
@@ -634,6 +671,7 @@ impl Render for KvEditor {
                 let key_text = row.key.read(cx).value().to_string();
                 row_els.push(
                     h_flex()
+                        .group(SharedString::from(format!("{id}-row-{ix}")))
                         .gap_2()
                         .w_full()
                         .when(fixed || vault, |d| d.child(div().w(px(20.))))
@@ -652,11 +690,31 @@ impl Render for KvEditor {
                             )
                         })
                         .child({
-                            let cell = div().flex_1().child(Input::new(&row.key).small().disabled(fixed));
+                            let tag = (ix != last && self.overrides.0.iter().any(|n| *n == key_text.trim())).then(|| {
+                                div().flex_none().px_1().rounded(px(4.)).border_1().border_color(cx.theme().border).text_meta().text_color(muted).child(self.overrides.1.clone())
+                            });
+                            let cell = div().flex_1().child(Input::new(&row.key).small().disabled(fixed).when_some(tag, |i, t| i.suffix(t)));
                             if self.suggests() { Self::hint_keys(cell, cx) } else { cell }
                         })
                         .child({
-                            let cell = div().flex_1().child(Input::new(&row.value).small().when(secret, |i| i.mask_toggle()));
+                            let lock = (variables && !vault && ix != last).then(|| {
+                                let looks_secret = !secret && reqster_core::credentials::is_sensitive_name(&key_text);
+                                crate::ui::btn(SharedString::from(format!("{id}-sec-{ix}")))
+                                    .icon(if secret { Lucide::Lock } else { Lucide::LockOpen })
+                                    .ghost()
+                                    .xsmall()
+                                    .text_color(if secret { crate::palette::amber() } else if looks_secret { warning } else { muted })
+                                    .tooltip(if secret {
+                                        t!("Secret: kept encrypted on this computer, never goes to the repo. Click to make it public.")
+                                    } else if looks_secret {
+                                        t!("Public, but the name looks like a credential. Click to make it secret.")
+                                    } else {
+                                        t!("Public: goes to the repo with the rest. Click to make it secret.")
+                                    })
+                                    .on_click(cx.listener(move |this, _, w, cx| this.set_secret(ix, !secret, w, cx)))
+                            });
+                            let input = Input::new(&row.value).small().when(secret, |i| i.mask_toggle()).when_some(lock, |i, l| i.suffix(l));
+                            let cell = div().flex_1().child(input);
                             if self.suggests() { Self::hint_keys(cell, cx) } else { cell }
                         })
                         .when(self.files, |d| {
@@ -686,29 +744,10 @@ impl Render for KvEditor {
                                 )
                             }))
                         })
-                        .when(variables && !vault, |d| {
-                            let looks_secret = !secret && reqster_core::credentials::is_sensitive_name(&key_text);
-                            d.child(div().w(px(24.)).when(ix != last, |d| {
-                                d.child(
-                                    crate::ui::btn(SharedString::from(format!("{id}-sec-{ix}")))
-                                        .icon(if secret { Lucide::KeyRound } else { Lucide::Earth })
-                                        .ghost()
-                                        .xsmall()
-                                        .selected(secret)
-                                        .when(looks_secret, |b| b.text_color(warning))
-                                        .tooltip(if secret {
-                                            t!("Secret: kept encrypted on this computer, never goes to the repo. Click to make it public.")
-                                        } else if looks_secret {
-                                            t!("Public, but the name looks like a credential. Click to make it secret.")
-                                        } else {
-                                            t!("Public: goes to the repo with the rest. Click to make it secret.")
-                                        })
-                                        .on_click(cx.listener(move |this, _, w, cx| this.set_secret(ix, !secret, w, cx))),
-                                )
-                            }))
-                        })
                         .child(div().w(px(24.)).when(ix != last && !fixed, |d| {
-                            d.child(
+                            let hover_only = variables && !vault;
+                            d.when(hover_only, |d| d.opacity(0.).group_hover(SharedString::from(format!("{id}-row-{ix}")), |s| s.opacity(1.)))
+                            .child(
                                 crate::ui::btn(SharedString::from(format!("{id}-del-{ix}")))
                                     .icon(IconName::Close)
                                     .ghost()

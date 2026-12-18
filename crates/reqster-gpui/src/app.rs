@@ -171,15 +171,6 @@ pub struct Runner {
     pub done: bool,
 }
 
-/// What the environment dialog edits.
-#[derive(Clone, Copy, PartialEq)]
-pub enum EnvTarget {
-    New,
-    Env(Uuid),
-    Globals,
-    CollectionVars(Uuid),
-}
-
 /// The last deleted thing, so it can be undone.
 pub enum Trashed {
     Collection { coll: Collection, pos: usize },
@@ -281,14 +272,6 @@ pub struct Reqster {
     pub vars_pick: Vec<String>,
     pub vault_kv: Entity<KvEditor>,
     pub dlg_coll: Option<Uuid>,
-    pub dlg_env: EnvTarget,
-    /// Color picked in the environment dialog.
-    pub dlg_env_color: Option<String>,
-    /// Part of the environment being edited: `None` for the shared
-    /// variables, or a collection.
-    pub dlg_env_section: Option<Uuid>,
-    /// Rows of the other parts, kept while switching between them.
-    pub dlg_env_drafts: Vec<(Option<Uuid>, Vec<KeyValue>)>,
     pub dlg_flag_a: bool,
     /// Text boxes of the settings dialog.
     pub set_in: crate::settings_ui::SettingsInputs,
@@ -319,6 +302,8 @@ pub struct Reqster {
     pub fill_place: Option<reqster_core::vars::VarPlace>,
     /// Rows of the request variables dialog while it is open.
     pub dlg_reqvars: Vec<crate::reqvars_ui::ReqVarRow>,
+    /// The variables dialog while it is open.
+    pub vdlg: Option<crate::vars_ui::VarsDlg>,
     pub url_pop_input: Entity<InputState>,
 
     pub runner: Option<Runner>,
@@ -475,7 +460,7 @@ impl Reqster {
                 .rows(12)
                 .placeholder(t!("Paste a collection, an environment, an OpenAPI spec or a cURL command"))
         });
-        let dlg_kv = cx.new(|cx| KvEditor::new("dlgkv", t!("Variable"), t!("Value"), window, cx).for_variables(window, cx));
+        let dlg_kv = cx.new(|cx| KvEditor::new("dlgkv", t!("Variable"), t!("Value"), window, cx).for_variables(window, cx).outer_bar());
         let vault_kv = cx.new(|cx| KvEditor::new("vaultkv", t!("Name"), t!("Value"), window, cx).for_vault(window, cx));
 
         let url_pop_input = input(window, cx, t!("Enter a value"));
@@ -541,6 +526,11 @@ impl Reqster {
         }));
         subs.push(cx.subscribe_in(&dlg_name, window, |this, _, ev: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
+                // Renaming an environment in the variables dialog.
+                if this.vdlg.as_ref().is_some_and(|d| d.renaming) {
+                    this.vars_end_rename(cx);
+                    return;
+                }
                 if let Some(f) = this.dlg_enter.clone() {
                     if f(this, window, cx) {
                         this.dlg_enter = None;
@@ -736,10 +726,6 @@ impl Reqster {
             vars_pick: Vec::new(),
             vault_kv,
             dlg_coll: None,
-            dlg_env: EnvTarget::New,
-            dlg_env_color: None,
-            dlg_env_section: None,
-            dlg_env_drafts: Vec::new(),
             dlg_flag_a: false,
             set_in,
             set_section: 0,
@@ -758,6 +744,7 @@ impl Reqster {
             url_pop_edit: None,
             fill_place: None,
             dlg_reqvars: Vec::new(),
+            vdlg: None,
             url_pop_input,
             runner: None,
             spaces,
@@ -2045,57 +2032,6 @@ impl Reqster {
     }
 
     // ---------- environments ----------
-
-    pub fn env_vars(&self, target: EnvTarget) -> (String, Vec<KeyValue>) {
-        match target {
-            EnvTarget::New => (String::new(), Vec::new()),
-            EnvTarget::Env(id) => self
-                .ws
-                .environments
-                .iter()
-                .find(|e| e.id == id)
-                .map(|e| (e.name.clone(), e.variables.clone()))
-                .unwrap_or_default(),
-            EnvTarget::Globals => (t!("Global variables").into(), self.ws.globals.clone()),
-            EnvTarget::CollectionVars(id) => self
-                .ws
-                .collection(id)
-                .map(|c| (c.name.clone(), c.variables.clone()))
-                .unwrap_or_default(),
-        }
-    }
-
-    pub fn save_env(&mut self, target: EnvTarget, name: String, vars: Vec<KeyValue>, cx: &mut Context<Self>) {
-        match target {
-            EnvTarget::New => {
-                let mut e = Environment::new(if name.trim().is_empty() { t!("New environment").into() } else { name.trim().to_string() });
-                e.variables = vars;
-                if self.ws.active_environment.is_none() {
-                    self.ws.active_environment = Some(e.id);
-                }
-                self.ws.environments.push(e);
-            }
-            EnvTarget::Env(id) => {
-                if let Some(e) = self.ws.environments.iter_mut().find(|e| e.id == id) {
-                    if !name.trim().is_empty() {
-                        e.name = name.trim().to_string();
-                    }
-                    e.variables = vars;
-                }
-            }
-            EnvTarget::Globals => self.ws.globals = vars,
-            EnvTarget::CollectionVars(id) => {
-                if let Some(c) = self.ws.collection_mut(id) {
-                    if !name.trim().is_empty() {
-                        c.name = name.trim().to_string();
-                    }
-                    c.variables = vars;
-                }
-            }
-        }
-        self.persist();
-        cx.notify();
-    }
 
     /// Copies an environment with all its variables, named "… (copy)".
     pub fn duplicate_env(&mut self, id: Uuid, cx: &mut Context<Self>) {

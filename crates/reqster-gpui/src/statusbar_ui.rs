@@ -64,7 +64,6 @@ impl Reqster {
         }
 
         let env = self.ws.active_env().map(|e| (e.id, e.name.clone(), e.color.as_deref().and_then(crate::palette::env_color)));
-        let coll = self.tab().coll.filter(|c| self.ws.collection(*c).is_some());
         let right = h_flex()
             .gap_1()
             .items_center()
@@ -86,7 +85,7 @@ impl Reqster {
                     b.xsmall()
                         .ghost()
                         .tooltip(t!("Edit environment '{name}'", name = name))
-                        .on_click(act(&view, move |this, w, cx| this.open_env_dialog_at(EnvTarget::Env(id), coll, w, cx))),
+                        .on_click(act(&view, move |this, w, cx| this.open_env_vars(id, w, cx))),
                 )
             });
 
