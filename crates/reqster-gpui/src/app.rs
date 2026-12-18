@@ -326,6 +326,8 @@ pub struct Reqster {
     pub spaces: reqster_core::spaces::SpaceIndex,
     /// When the last change was saved (to wait before syncing).
     pub changed_at: std::cell::Cell<std::time::Instant>,
+    /// Changes not in the repo yet: (changed_at, sync stamp, count).
+    pub out_count: std::cell::Cell<Option<(std::time::Instant, u64, usize)>>,
     pub sync: crate::spaces_ui::SyncUi,
     /// Commit message in the repo panel.
     pub repo_msg: Entity<TextareaState>,
@@ -760,6 +762,7 @@ impl Reqster {
             runner: None,
             spaces,
             changed_at: std::cell::Cell::new(std::time::Instant::now()),
+            out_count: std::cell::Cell::new(None),
             sync: Default::default(),
             repo_msg,
             repo_template,

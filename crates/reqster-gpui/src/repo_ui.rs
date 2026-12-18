@@ -89,6 +89,7 @@ impl Reqster {
                     match res {
                         Ok(st) => {
                             this.sync.status = Some(st);
+                            this.sync.stamp += 1;
                             this.sync.peek_error = None;
                         }
                         Err(e) => this.sync.peek_error = Some(e.to_string()),
@@ -199,6 +200,7 @@ impl Reqster {
         let _ = spaces::save_index(&self.spaces);
         self.sync.status = None;
         self.sync.synced = None;
+        self.sync.stamp += 1;
         self.sync.conflict = false;
         self.sync_now(Prefer::Remote, true, window, cx);
     }

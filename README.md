@@ -290,9 +290,11 @@ while the headers table suggests values for `Accept`:
   the new one on the next sync, so everyone sharing the repo needs this
   version or a later one. With automatic sync,
   changes are pushed a few seconds after saving and new commits from the
-  repo are pulled every two minutes. The branch button next to the space
-  name shows the status, and its menu syncs, switches or creates branches,
-  and opens the changes and history. If both sides changed the
+  repo are pulled every two minutes. The status bar at the bottom shows
+  the branch, with a menu that switches or creates branches and opens the
+  changes and history, and a sync button with the commits to pull and the
+  changes to push. Its right side opens the request's variables and edits
+  the active environment. If both sides changed the
   same thing, the app tells you and lets you keep yours or take the repo's.
   It uses the machine's git credentials and does not push the values of
   variables marked as secret.
@@ -337,7 +339,7 @@ while the headers table suggests values for `Accept`:
 - Before syncing with Git, the app looks for credentials written as they
   are (in authorization, headers, parameters, form fields and variables
   with names like token, password or api key). If it finds any, it pauses
-  the sync, marks the branch button and lists them, with one
+  the sync, marks the branch in the status bar and lists them, with one
   button that moves them all to the vault and leaves `{{vault:name}}` in
   their place. OAuth 2.0 tokens obtained by the app are not pushed either.
 

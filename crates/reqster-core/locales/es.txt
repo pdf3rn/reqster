@@ -3737,3 +3737,9 @@ Compartidas
 
 Saving takes it out of {place}
 Al guardar se quita de {place}
+
+Sync: {incoming} to pull, {outgoing} to push
+Sincronizar: {incoming} para traer, {outgoing} para subir
+
+Edit environment '{name}'
+Editar el entorno '{name}'

@@ -569,6 +569,7 @@ impl Render for Reqster {
                         .child(resizable_panel().child(self.render_workspace(window, cx))),
                 ),
             )
+            .child(self.render_statusbar(cx))
     }
 }
 

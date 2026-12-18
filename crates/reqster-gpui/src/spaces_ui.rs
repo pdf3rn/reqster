@@ -65,6 +65,9 @@ pub struct SyncUi {
     pub history: bool,
     /// Message written for the next upload.
     pub next_message: Option<String>,
+    /// Goes up whenever `status` or `synced` change, so cached counts know
+    /// to look again.
+    pub stamp: u64,
 }
 
 #[derive(Clone, Copy)]
@@ -179,6 +182,7 @@ impl Reqster {
                         st.incoming = 0;
                     }
                     self.sync.synced = Some(r.content);
+                    self.sync.stamp += 1;
                     self.sync.conflict = false;
                     if let Some(g) = self.spaces.get_mut(space).and_then(|e| e.git.as_mut()) {
                         g.base = Some(r.head);
@@ -555,7 +559,7 @@ impl Reqster {
         let git = active.git.clone();
         let synced_active = git.as_ref().is_some_and(|g| !g.remote.trim().is_empty());
 
-        let mut row = h_flex().gap_1().child(
+        let row = h_flex().gap_1().child(
             crate::ui::btn("top-space")
                 .icon(Lucide::Layers)
                 .label(active.name.clone())
@@ -603,14 +607,11 @@ impl Reqster {
                 }),
         );
 
-        if let Some(g) = git.filter(|g| !g.remote.trim().is_empty()) {
-            row = row.child(self.render_branch_button(&g, cx));
-        }
         row
     }
 
     /// The branch the space syncs with, and a menu to look after the repo.
-    fn render_branch_button(&self, g: &GitSync, cx: &mut Cx) -> impl IntoElement {
+    pub(crate) fn render_branch_button(&self, g: &GitSync, cx: &mut Cx) -> impl IntoElement {
         let view = cx.entity().downgrade();
         let held = if self.sync.running { 0 } else { self.sync.held };
         let failed = !self.sync.running && (self.sync.conflict || g.last_error.is_some());
@@ -642,13 +643,11 @@ impl Reqster {
             Some(st) if !st.branches.is_empty() => st.branches.clone(),
             _ => vec![current.clone()],
         };
-        let busy = self.sync.running;
-        crate::ui::btn("top-branch")
+        crate::ui::btn("status-branch")
             .icon(gpui_kit::component::Icon::new(Lucide::GitBranch).when_some(color, |i, c| i.text_color(c)))
             .label(current.clone())
-            .small()
+            .xsmall()
             .ghost()
-            .loading(self.sync.running)
             .dropdown_caret(true)
             .tooltip(tip)
             .dropdown_menu(move |menu, _, _| {
@@ -661,12 +660,6 @@ impl Reqster {
                     );
                 }
                 let mut menu = menu
-                    .item(
-                        PopupMenuItem::new(t!("Sync now"))
-                            .icon(Lucide::RefreshCw)
-                            .disabled(busy)
-                            .on_click(act(&view, |this, w, cx| this.sync_now(Prefer::Merge, true, w, cx))),
-                    )
                     .item(
                         PopupMenuItem::new(t!("Changes and history…"))
                             .icon(Lucide::FolderGit2)
