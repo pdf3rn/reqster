@@ -311,6 +311,10 @@ pub struct Reqster {
     pub url_pop_orig: Option<(Option<reqster_core::vars::VarPlace>, String, bool)>,
     /// The card's list of places is open.
     pub url_pop_menu: bool,
+    /// The mouse is on the variable card.
+    pub url_pop_card_hover: bool,
+    /// Variable colors of each body editor, kept to redraw only on change.
+    pub editor_marks: Vec<(EntityId, gpui_kit::component::input::TextDecorationCollection, Vec<gpui_kit::component::input::TextDecoration>)>,
     /// Where the missing-values dialog saves the variables.
     pub fill_place: Option<reqster_core::vars::VarPlace>,
     /// Rows of the request variables dialog while it is open.
@@ -555,7 +559,10 @@ impl Reqster {
                 }
             }
         }));
-        subs.push(cx.subscribe_in(&params, window, |this, st, _: &KvEvent, window, cx| {
+        subs.push(cx.subscribe_in(&params, window, |this, st, ev: &KvEvent, window, cx| {
+            if this.kv_var_event(ev, window, cx) {
+                return;
+            }
             let rows = st.read(cx).rows(cx);
             let tab = this.tab_mut();
             tab.req.params = rows;
@@ -565,21 +572,30 @@ impl Reqster {
             this.url.update(cx, |s, cx| s.set_value(u, window, cx));
             cx.notify();
         }));
-        subs.push(cx.subscribe(&path_vars, |this, st, _: &KvEvent, cx| {
+        subs.push(cx.subscribe_in(&path_vars, window, |this, st, ev: &KvEvent, window, cx| {
+            if this.kv_var_event(ev, window, cx) {
+                return;
+            }
             let rows = st.read(cx).rows(cx);
             let tab = this.tab_mut();
             tab.req.path_vars = rows;
             tab.dirty = true;
             cx.notify();
         }));
-        subs.push(cx.subscribe(&headers, |this, st, _: &KvEvent, cx| {
+        subs.push(cx.subscribe_in(&headers, window, |this, st, ev: &KvEvent, window, cx| {
+            if this.kv_var_event(ev, window, cx) {
+                return;
+            }
             let rows = st.read(cx).rows(cx);
             let tab = this.tab_mut();
             tab.req.headers = rows;
             tab.dirty = true;
             cx.notify();
         }));
-        subs.push(cx.subscribe(&form, |this, st, _: &KvEvent, cx| {
+        subs.push(cx.subscribe_in(&form, window, |this, st, ev: &KvEvent, window, cx| {
+            if this.kv_var_event(ev, window, cx) {
+                return;
+            }
             let rows = st.read(cx).rows(cx);
             let tab = this.tab_mut();
             if tab.req.body.mode == BodyMode::FormData {
@@ -619,7 +635,10 @@ impl Reqster {
         }));
         subs.push(text_sub(cx, &rt_auth, |r, v| r.ws.auth_payload = v));
         subs.push(text_sub(cx, &rt_client, |r, v| r.ws.client_id = v));
-        subs.push(cx.subscribe(&rt_topics, |this, st, _: &KvEvent, cx| {
+        subs.push(cx.subscribe(&rt_topics, |this, st, ev: &KvEvent, cx| {
+            if !matches!(ev, KvEvent::Changed) {
+                return;
+            }
             let rows = st.read(cx).rows(cx);
             let tab = this.tab_mut();
             tab.req.ws.topics = rows;
@@ -776,6 +795,8 @@ impl Reqster {
             url_pop_secret: false,
             url_pop_orig: None,
             url_pop_menu: false,
+            url_pop_card_hover: false,
+            editor_marks: Vec::new(),
             fill_place: None,
             dlg_reqvars: Vec::new(),
             vdlg: None,

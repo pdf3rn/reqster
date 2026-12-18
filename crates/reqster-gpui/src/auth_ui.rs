@@ -355,13 +355,31 @@ impl Reqster {
     }
 
     fn field(&self, id: &'static str, cx: &mut Cx) -> Div {
-        let input = Input::new(&self.auth_input(id)).small();
+        let entity = self.auth_input(id);
+        let input = Input::new(&entity).small();
+        let (hv, lv) = (entity.clone(), entity);
+        // The card opens only on the request's own fields, not in a dialog.
+        let hover = self.auth_target.is_none();
         v_flex()
             .gap_1()
             .flex_1()
             .min_w_0()
             .child(field_label(label_of(id), cx))
-            .child(if masked(id) { input.mask_toggle() } else { input })
+            .child(
+                div()
+                    .id(SharedString::from(format!("auth-field-{id}")))
+                    .when(hover, |d| {
+                        d.on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, w, cx| {
+                            this.var_hover(crate::url_marks::VarField::Input(hv.clone()), e.position, w, cx)
+                        }))
+                        .on_hover(cx.listener(move |this, hovered: &bool, w, cx| {
+                            if !*hovered {
+                                this.var_left(crate::url_marks::VarField::Input(lv.clone()), w, cx);
+                            }
+                        }))
+                    })
+                    .child(if masked(id) { input.mask_toggle() } else { input }),
+            )
     }
 
     fn pair(&self, a: &'static str, b: &'static str, cx: &mut Cx) -> Div {

@@ -35,6 +35,10 @@ struct HintMatch {
 
 pub enum KvEvent {
     Changed,
+    /// The mouse moved over a value cell, for the variable card.
+    VarHover(Entity<InputState>, Point<Pixels>),
+    /// The mouse left a value cell.
+    VarLeave(Entity<InputState>),
 }
 
 /// A variable being dragged out of the table by its handle, to another
@@ -400,6 +404,11 @@ impl KvEditor {
     }
 
     /// Offers the variables after `{{` in the value cells.
+    /// The value cells, to color their variables.
+    pub fn value_inputs(&self) -> Vec<Entity<InputState>> {
+        self.rows.iter().map(|r| r.value.clone()).collect()
+    }
+
     pub fn set_vars(&mut self, vars: crate::var_complete::SharedVars) {
         self.vars = Some(vars);
     }
@@ -783,7 +792,19 @@ impl Render for KvEditor {
                             });
                             let input = Input::new(&row.value).small().when(secret, |i| i.mask_toggle()).when_some(lock, |i, l| i.suffix(l));
                             let cell = div().flex_1().child(input);
-                            if self.suggests() { Self::hint_keys(cell, cx) } else { cell }
+                            let cell = if self.suggests() { Self::hint_keys(cell, cx) } else { cell };
+                            let (hv, lv) = (row.value.clone(), row.value.clone());
+                            div()
+                                .id(SharedString::from(format!("{id}-val-{ix}")))
+                                .flex_1()
+                                .min_w_0()
+                                .on_mouse_move(cx.listener(move |_, e: &MouseMoveEvent, _, cx| cx.emit(KvEvent::VarHover(hv.clone(), e.position))))
+                                .on_hover(cx.listener(move |_, hovered: &bool, _, cx| {
+                                    if !*hovered {
+                                        cx.emit(KvEvent::VarLeave(lv.clone()));
+                                    }
+                                }))
+                                .child(cell)
                         })
                         .when(self.files, |d| {
                             d.child(

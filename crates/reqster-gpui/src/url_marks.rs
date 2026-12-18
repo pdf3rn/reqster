@@ -9,7 +9,7 @@ use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use std::rc::Rc;
 
-use gpui_kit::component::input::{Input, InputState, TextDecoration};
+use gpui_kit::component::input::{EditorState, Input, InputState, TextDecoration};
 use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::*;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -417,11 +417,50 @@ impl Reqster {
 
 /// The variable of the URL under the mouse, shown in a small card where its
 /// value can be changed.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq)]
 pub struct UrlPop {
     pub kind: UrlTokenKind,
     pub name: String,
     pub range: std::ops::Range<usize>,
+    /// The field the variable is written in.
+    pub field: VarField,
+}
+
+/// A field whose `{{variables}}` are colored and open the card on hover:
+/// the URL, a table cell, an authorization field or a body editor.
+#[derive(Clone, PartialEq)]
+pub enum VarField {
+    Input(Entity<InputState>),
+    Editor(Entity<EditorState>),
+}
+
+/// Fields longer than this are not colored, to keep drawing cheap.
+const MARK_LIMIT: usize = 200_000;
+
+impl VarField {
+    fn text(&self, cx: &App) -> String {
+        match self {
+            VarField::Input(e) => e.read(cx).value().to_string(),
+            VarField::Editor(e) => {
+                let s = e.read(cx);
+                if s.text().len() > MARK_LIMIT { String::new() } else { s.value().to_string() }
+            }
+        }
+    }
+
+    fn bounds(&self, range: &std::ops::Range<usize>, cx: &App) -> Option<Bounds<Pixels>> {
+        match self {
+            VarField::Input(e) => e.read(cx).range_to_bounds(range),
+            VarField::Editor(e) => e.read(cx).range_to_bounds(range),
+        }
+    }
+
+    fn masked(&self, cx: &App) -> bool {
+        match self {
+            VarField::Input(e) => e.read(cx).presentation().is_masked(),
+            VarField::Editor(_) => false,
+        }
+    }
 }
 
 /// Where a `{{variable}}` takes its value from.
@@ -455,16 +494,30 @@ impl Reqster {
     /// Follows the mouse over the URL bar and opens the card of the variable
     /// under it.
     pub fn url_hover(&mut self, pos: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let text = self.url.read(cx).value().to_string();
-        let hit = url_tokens(&text).into_iter().find(|tok| {
-            self.url
-                .read(cx)
-                .range_to_bounds(&tok.range)
-                .is_some_and(|b| b.contains(&pos))
-        });
+        self.var_hover(VarField::Input(self.url.clone()), pos, window, cx);
+    }
+
+    /// The variables written in a field: the URL also has its `:path`
+    /// variables, other fields only `{{variables}}`.
+    fn field_tokens(&self, field: &VarField, text: &str) -> Vec<reqster_core::urlparts::UrlToken> {
+        let is_url = *field == VarField::Input(self.url.clone());
+        url_tokens(text).into_iter().filter(|t| is_url || t.kind == UrlTokenKind::Variable).collect()
+    }
+
+    /// Follows the mouse over a field and opens the card of the variable
+    /// under it.
+    pub fn var_hover(&mut self, field: VarField, pos: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        if field.masked(cx) {
+            return;
+        }
+        let text = field.text(cx);
+        let hit = self
+            .field_tokens(&field, &text)
+            .into_iter()
+            .find(|tok| field.bounds(&tok.range, cx).is_some_and(|b| b.contains(&pos)));
         match hit {
             Some(tok) => {
-                let pop = UrlPop { kind: tok.kind, name: tok.name, range: tok.range };
+                let pop = UrlPop { kind: tok.kind, name: tok.name, range: tok.range, field };
                 if self.url_pop.as_ref() != Some(&pop) {
                     self.commit_url_pop(window, cx);
                     self.open_url_pop(pop, window, cx);
@@ -472,11 +525,11 @@ impl Reqster {
             }
             None => {
                 let Some(pop) = self.url_pop.clone() else { return };
-                if self.url_pop_input.read(cx).focus_handle(cx).is_focused(window) {
+                if pop.field != field || self.url_pop_input.read(cx).focus_handle(cx).is_focused(window) {
                     return;
                 }
                 // Moving down toward the card keeps it open.
-                let keep = self.url.read(cx).range_to_bounds(&pop.range).is_some_and(|b| {
+                let keep = pop.field.bounds(&pop.range, cx).is_some_and(|b| {
                     pos.y >= b.origin.y && pos.x >= b.origin.x - px(12.) && pos.x <= b.origin.x + b.size.width + px(12.)
                 });
                 if !keep {
@@ -488,17 +541,120 @@ impl Reqster {
         }
     }
 
-    /// The mouse left the URL bar: the card closes unless the mouse went
-    /// down toward it or its field is being edited.
     pub fn url_left(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.var_left(VarField::Input(self.url.clone()), window, cx);
+    }
+
+    /// The mouse left a field: the card closes a moment later unless the
+    /// mouse is on the card or back on the variable, or its field is being
+    /// edited.
+    pub fn var_left(&mut self, field: VarField, window: &mut Window, cx: &mut Context<Self>) {
         let Some(pop) = self.url_pop.clone() else { return };
-        if self.url_pop_input.read(cx).focus_handle(cx).is_focused(window) {
+        if pop.field != field || self.url_pop_input.read(cx).focus_handle(cx).is_focused(window) {
             return;
         }
-        let pos = window.mouse_position();
-        let below = self.url.read(cx).range_to_bounds(&pop.range).is_some_and(|b| pos.y >= b.origin.y + b.size.height);
-        if !below {
-            self.close_url_pop(window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(150)).await;
+            let _ = this.update_in(cx, |this, w, cx| {
+                if this.url_pop.as_ref() != Some(&pop) || this.url_pop_card_hover {
+                    return;
+                }
+                if this.url_pop_input.read(cx).focus_handle(cx).is_focused(w) {
+                    return;
+                }
+                let pos = w.mouse_position();
+                if pop.field.bounds(&pop.range, cx).is_some_and(|b| b.contains(&pos)) {
+                    return;
+                }
+                this.close_url_pop(w, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// A table cell's mouse events for the variable card. Returns true
+    /// when the event was one of them.
+    pub(crate) fn kv_var_event(&mut self, ev: &crate::kv::KvEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        match ev {
+            crate::kv::KvEvent::VarHover(input, pos) => self.var_hover(VarField::Input(input.clone()), *pos, window, cx),
+            crate::kv::KvEvent::VarLeave(input) => self.var_left(VarField::Input(input.clone()), window, cx),
+            crate::kv::KvEvent::Changed => return false,
+        }
+        true
+    }
+
+    /// A box around a body editor that opens the card of the variable
+    /// under the mouse.
+    pub(crate) fn var_hover_area(&self, id: &'static str, editor: &Entity<EditorState>, cx: &mut Context<Self>) -> Stateful<Div> {
+        let (hv, lv) = (editor.clone(), editor.clone());
+        div()
+            .id(id)
+            .on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, w, cx| {
+                this.var_hover(VarField::Editor(hv.clone()), e.position, w, cx)
+            }))
+            .on_hover(cx.listener(move |this, hovered: &bool, w, cx| {
+                if !*hovered {
+                    this.var_left(VarField::Editor(lv.clone()), w, cx);
+                }
+            }))
+    }
+
+    /// Colors of `{{variables}}` in a field other than the URL.
+    fn var_decorations(&self, field: &VarField, scope: &reqster_core::vars::VarScope, cx: &App) -> Vec<TextDecoration> {
+        let text = field.text(cx);
+        self.field_tokens(field, &text)
+            .into_iter()
+            .map(|tok| {
+                let color = if scope.has_value(&tok.name) { palette::amber() } else { palette::red() };
+                TextDecoration::new(
+                    tok.range,
+                    HighlightStyle { color: Some(color), background_color: Some(color.opacity(0.14)), ..Default::default() },
+                )
+            })
+            .collect()
+    }
+
+    /// Fields of the request, besides the URL, that color their variables.
+    pub(crate) fn var_fields(&self, cx: &App) -> Vec<VarField> {
+        let mut out = Vec::new();
+        for kv in [&self.params, &self.path_vars, &self.headers, &self.form] {
+            out.extend(kv.read(cx).value_inputs().into_iter().map(VarField::Input));
+        }
+        out.extend(self.auth_inputs.iter().map(|(_, e)| VarField::Input(e.clone())));
+        for e in [&self.raw, &self.gql_query, &self.gql_vars] {
+            out.push(VarField::Editor(e.clone()));
+        }
+        out
+    }
+
+    /// Colors the variables of every field of the request. Cheap to call on
+    /// every render: a field only redraws when its colors change.
+    pub fn refresh_var_marks(&mut self, cx: &mut Context<Self>) {
+        let scope = self.scope(self.tab().coll);
+        for field in self.var_fields(cx) {
+            let marks = self.var_decorations(&field, &scope, cx);
+            match &field {
+                VarField::Input(e) => {
+                    if e.read(cx).decorations() != marks.as_slice() {
+                        e.update(cx, |s, cx| s.set_decorations(marks, cx));
+                    }
+                }
+                VarField::Editor(e) => {
+                    let id = e.entity_id();
+                    match self.editor_marks.iter_mut().find(|(i, _, _)| *i == id) {
+                        Some((_, coll, last)) => {
+                            if *last != marks {
+                                coll.set(marks.clone(), cx);
+                                *last = marks;
+                            }
+                        }
+                        None => {
+                            let coll = e.update(cx, |s, cx| s.create_decorations_collection(marks.clone(), cx));
+                            self.editor_marks.push((id, coll, marks));
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -511,6 +667,7 @@ impl Reqster {
 
     fn open_url_pop(&mut self, pop: UrlPop, window: &mut Window, cx: &mut Context<Self>) {
         self.url_pop_edit = None;
+        self.url_pop_card_hover = false;
         self.url_pop = Some(pop);
         self.load_url_pop(window, cx);
     }
@@ -725,11 +882,11 @@ impl Reqster {
     /// The card under the hovered variable, if any.
     pub fn render_url_pop(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let pop = self.url_pop.as_ref()?;
-        let text = self.url.read(cx).value().to_string();
-        if !url_tokens(&text).iter().any(|t| t.range == pop.range && t.name == pop.name) {
+        let text = pop.field.text(cx);
+        if !self.field_tokens(&pop.field, &text).iter().any(|t| t.range == pop.range && t.name == pop.name) {
             return None;
         }
-        let bounds = self.url.read(cx).range_to_bounds(&pop.range)?;
+        let bounds = pop.field.bounds(&pop.range, cx)?;
         let chain_name = self.url_pop_name().unwrap_or_else(|| pop.name.clone());
         let chain_el = if pop.kind == UrlTokenKind::Variable { self.url_pop_chain(&chain_name, cx) } else { None };
         let theme = cx.theme();
@@ -897,6 +1054,7 @@ impl Reqster {
             .bg(theme.popover)
             .shadow_lg()
             .on_hover(cx.listener(|this, hovered: &bool, w, cx| {
+                this.url_pop_card_hover = *hovered;
                 if !*hovered && !this.url_pop_input.read(cx).focus_handle(cx).is_focused(w) {
                     this.close_url_pop(w, cx);
                 }

@@ -516,6 +516,7 @@ impl Render for Reqster {
         }
         self.refresh_var_list();
         self.refresh_url_marks(cx);
+        self.refresh_var_marks(cx);
         let theme = cx.theme();
         let canvas = theme.sidebar;
         let fg = theme.foreground;
@@ -1777,7 +1778,12 @@ impl Reqster {
         }
         let content: AnyElement = match mode {
             BodyMode::None => div().into_any_element(),
-            BodyMode::Raw => div().flex_1().min_h(px(120.)).child(Editor::new(&self.raw).h(relative(1.))).into_any_element(),
+            BodyMode::Raw => self
+                .var_hover_area("raw-field", &self.raw, cx)
+                .flex_1()
+                .min_h(px(120.))
+                .child(Editor::new(&self.raw).h(relative(1.)))
+                .into_any_element(),
             BodyMode::UrlEncoded | BodyMode::FormData => v_flex()
                 .gap_1()
                 .when(mode == BodyMode::FormData, |d| {
@@ -1809,9 +1815,9 @@ impl Reqster {
                 .gap_1()
                 .child(self.render_gql_schema_bar(cx))
                 .child(field_label(t!("Query"), cx))
-                .child(div().flex_1().min_h(px(100.)).child(Editor::new(&self.gql_query).h(relative(1.))))
+                .child(self.var_hover_area("gql-query-field", &self.gql_query, cx).flex_1().min_h(px(100.)).child(Editor::new(&self.gql_query).h(relative(1.))))
                 .child(field_label("Variables (JSON)", cx))
-                .child(div().h(relative(0.3)).min_h(px(70.)).flex_none().child(Editor::new(&self.gql_vars).h(relative(1.))))
+                .child(self.var_hover_area("gql-vars-field", &self.gql_vars, cx).h(relative(0.3)).min_h(px(70.)).flex_none().child(Editor::new(&self.gql_vars).h(relative(1.))))
                 .into_any_element(),
         };
         v_flex().size_full().gap_2().child(modes).child(content)
