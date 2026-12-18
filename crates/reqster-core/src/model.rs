@@ -648,6 +648,116 @@ pub struct Request {
     /// [`crate::auto_headers`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub auto_headers_off: Vec<String>,
+    /// Settings that change how this request is sent. Each one left empty
+    /// takes the app's value.
+    #[serde(default, skip_serializing_if = "RequestSettings::is_default")]
+    pub settings: RequestSettings,
+}
+
+/// HTTP version a request uses.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum HttpVersion {
+    /// Whatever the server agrees to.
+    #[default]
+    Auto,
+    Http1,
+    Http2,
+}
+
+impl HttpVersion {
+    pub const ALL: [HttpVersion; 3] = [HttpVersion::Auto, HttpVersion::Http1, HttpVersion::Http2];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            HttpVersion::Auto => "Auto",
+            HttpVersion::Http1 => "HTTP/1.1",
+            HttpVersion::Http2 => "HTTP/2",
+        }
+    }
+}
+
+/// How one request is sent, when it differs from the app's settings.
+/// `None` means "like the app".
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct RequestSettings {
+    /// Total time limit in seconds (0 = no limit).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub timeout_secs: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub follow_redirects: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_redirects: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verify_tls: Option<bool>,
+    /// Send saved cookies and save the ones that come back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cookies: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub http_version: Option<HttpVersion>,
+    /// Empty text = no proxy, otherwise the proxy's URL.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proxy: Option<String>,
+}
+
+impl RequestSettings {
+    pub fn is_default(&self) -> bool {
+        *self == RequestSettings::default()
+    }
+
+    /// Whether anything besides cookies differs (a new client is needed).
+    pub fn needs_client(&self) -> bool {
+        RequestSettings { cookies: None, ..self.clone() } != RequestSettings::default()
+    }
+
+    /// How many settings differ from the app.
+    pub fn count(&self) -> usize {
+        [
+            self.timeout_secs.is_some(),
+            self.follow_redirects.is_some() || self.max_redirects.is_some(),
+            self.verify_tls.is_some(),
+            self.cookies.is_some(),
+            self.http_version.is_some(),
+            self.proxy.is_some(),
+        ]
+        .iter()
+        .filter(|b| **b)
+        .count()
+    }
+
+    /// Short lines for what differs, to show with the sent request.
+    pub fn summary(&self) -> Vec<(String, String)> {
+        let on = |b: bool| if b { crate::t!("On") } else { crate::t!("Off") }.to_string();
+        let mut out = Vec::new();
+        if let Some(t) = self.timeout_secs {
+            let v = if t == 0 { crate::t!("No limit").to_string() } else { format!("{t} s") };
+            out.push((crate::t!("Timeout").to_string(), v));
+        }
+        if self.follow_redirects == Some(false) {
+            out.push((crate::t!("Follow redirects").to_string(), on(false)));
+        } else if self.follow_redirects.is_some() || self.max_redirects.is_some() {
+            let mut v = on(true);
+            if let Some(m) = self.max_redirects {
+                v = crate::t!("On, up to {n}", n = m).to_string();
+            }
+            out.push((crate::t!("Follow redirects").to_string(), v));
+        }
+        if let Some(b) = self.verify_tls {
+            out.push((crate::t!("Verify TLS certificates").to_string(), on(b)));
+        }
+        if let Some(b) = self.cookies {
+            out.push((crate::t!("Cookies").to_string(), on(b)));
+        }
+        if let Some(v) = self.http_version {
+            out.push((crate::t!("HTTP version").to_string(), v.label().to_string()));
+        }
+        if let Some(p) = &self.proxy {
+            let v = if p.trim().is_empty() { crate::t!("None").to_string() } else { p.trim().to_string() };
+            out.push((crate::t!("Proxy").to_string(), v));
+        }
+        out
+    }
 }
 
 /// Response saved as an example of a request.
@@ -794,6 +904,7 @@ impl Default for Request {
             scripts: Scripts::default(),
             examples: Vec::new(),
             auto_headers_off: Vec::new(),
+            settings: RequestSettings::default(),
         }
     }
 }
@@ -1472,6 +1583,13 @@ pub struct Settings {
     pub html_preview: bool,
     /// Before sending, warn about variables or vault secrets with no value.
     pub warn_missing_vars: bool,
+    /// Never use a proxy, not even the system one. Only set by a request's
+    /// own settings.
+    #[serde(skip)]
+    pub no_proxy: bool,
+    /// Only set by a request's own settings.
+    #[serde(skip)]
+    pub http_version: HttpVersion,
 }
 
 /// Client certificate for a domain: a PEM pair (certificate and key)
@@ -1542,6 +1660,33 @@ impl ClientCert {
     }
 }
 
+impl Settings {
+    /// These settings with the ones a request changes.
+    pub fn with_request(&self, rs: &RequestSettings) -> Settings {
+        let mut s = self.clone();
+        if let Some(t) = rs.timeout_secs {
+            s.timeout_secs = t;
+        }
+        if let Some(b) = rs.follow_redirects {
+            s.follow_redirects = b;
+        }
+        if let Some(m) = rs.max_redirects {
+            s.max_redirects = m;
+        }
+        if let Some(b) = rs.verify_tls {
+            s.verify_tls = b;
+        }
+        if let Some(v) = rs.http_version {
+            s.http_version = v;
+        }
+        if let Some(p) = &rs.proxy {
+            s.proxy = p.trim().to_string();
+            s.no_proxy = s.proxy.is_empty();
+        }
+        s
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -1560,6 +1705,8 @@ impl Default for Settings {
             response_beside: false,
             html_preview: false,
             warn_missing_vars: true,
+            no_proxy: false,
+            http_version: HttpVersion::Auto,
         }
     }
 }

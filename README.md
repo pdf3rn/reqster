@@ -275,6 +275,12 @@ while the headers table suggests values for `Accept`:
   every run with no cookies.
 - Settings: language, timeout, proxy, TLS verification, follow redirects and
   client certificates.
+- Settings per request: the Settings tab of a request can change its
+  timeout, redirects, TLS verification, cookies, HTTP version (HTTP/1.1 or
+  HTTP/2) and proxy. Each one starts like the app, only the ones you change
+  are saved with the request, and Sent request lists the ones it used. They
+  apply to HTTP, server events and GraphQL requests, in the app and in
+  `reqster-cli run`.
 - New version notice: on start it checks the latest GitHub release and, if
   there is a newer one, shows a button that leads to the download. It can be
   turned off in Settings.

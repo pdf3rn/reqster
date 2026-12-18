@@ -245,6 +245,12 @@ pub struct Reqster {
     pub rt_event: Entity<InputState>,
     /// Socket.IO engine path.
     pub rt_path: Entity<InputState>,
+    /// Inputs of the request's Settings tab (empty = like the app).
+    pub rs_timeout: Entity<InputState>,
+    pub rs_redirects: Entity<InputState>,
+    pub rs_proxy: Entity<InputState>,
+    /// The proxy menu shows "Other" while its URL is still empty.
+    pub rs_proxy_custom: bool,
     /// Socket.IO auth payload (JSON).
     pub rt_auth: Entity<InputState>,
     /// MQTT client ID.
@@ -416,6 +422,9 @@ impl Reqster {
         let grpc_msg = editor(window, cx, "json");
         let rt_event = input(window, cx, "message");
         let rt_path = input(window, cx, "/socket.io/");
+        let rs_timeout = input(window, cx, "30");
+        let rs_redirects = input(window, cx, "10");
+        let rs_proxy = input(window, cx, "http://host:port");
         let rt_auth = input(window, cx, "{\"token\": \"{{token}}\"}");
         let rt_client = input(window, cx, t!("Random when empty"));
         let rt_topics = cx.new(|cx| KvEditor::new("mqtt-topics", t!("Topic"), t!("QoS (0, 1 or 2)"), window, cx));
@@ -590,6 +599,17 @@ impl Reqster {
         subs.push(text_sub(cx, &binary, |r, v| r.body.binary_path = v));
         subs.push(text_sub(cx, &rt_event, |r, v| r.ws.event = v));
         subs.push(text_sub(cx, &rt_path, |r, v| r.ws.path = v));
+        subs.push(text_sub(cx, &rs_timeout, |r, v| r.settings.timeout_secs = v.trim().parse().ok()));
+        subs.push(text_sub(cx, &rs_redirects, |r, v| r.settings.max_redirects = v.trim().parse::<usize>().ok().map(|n| n.min(50))));
+        subs.push(cx.subscribe(&rs_proxy, |this, st, ev: &InputEvent, cx| {
+            if matches!(ev, InputEvent::Change) && this.rs_proxy_custom {
+                let v = st.read(cx).value().trim().to_string();
+                let tab = this.tab_mut();
+                tab.req.settings.proxy = (!v.is_empty()).then_some(v);
+                tab.dirty = true;
+                cx.notify();
+            }
+        }));
         subs.push(text_sub(cx, &rt_auth, |r, v| r.ws.auth_payload = v));
         subs.push(text_sub(cx, &rt_client, |r, v| r.ws.client_id = v));
         subs.push(cx.subscribe(&rt_topics, |this, st, _: &KvEvent, cx| {
@@ -708,6 +728,10 @@ impl Reqster {
             ws_msg,
             rt_event,
             rt_path,
+            rs_timeout,
+            rs_redirects,
+            rs_proxy,
+            rs_proxy_custom: false,
             rt_auth,
             rt_client,
             rt_topics,
@@ -837,6 +861,7 @@ impl Reqster {
         self.pre_script.update(cx, |s, cx| s.set_value(req.scripts.pre_request.clone(), window, cx));
         self.test_script.update(cx, |s, cx| s.set_value(req.scripts.tests.clone(), window, cx));
         self.req_desc.update(cx, |s, cx| s.set_value(req.description.clone(), window, cx));
+        self.load_req_settings(window, cx);
         // Show first the script that has something (the tests if both or neither do).
         self.script_section = if !req.scripts.pre_request.trim().is_empty() && req.scripts.tests.trim().is_empty() { 0 } else { 1 };
         self.show_response(window, cx);

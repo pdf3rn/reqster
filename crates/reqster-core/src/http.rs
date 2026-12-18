@@ -106,9 +106,16 @@ fn make_client(
     if total_timeout && settings.timeout_secs > 0 {
         b = b.timeout(Duration::from_secs(settings.timeout_secs));
     }
-    if !settings.proxy.trim().is_empty() {
+    if settings.no_proxy {
+        b = b.no_proxy();
+    } else if !settings.proxy.trim().is_empty() {
         let p = reqwest::Proxy::all(settings.proxy.trim()).map_err(|e| HttpError::Client(e.to_string()))?;
         b = b.proxy(p);
+    }
+    match settings.http_version {
+        crate::model::HttpVersion::Auto => {}
+        crate::model::HttpVersion::Http1 => b = b.http1_only(),
+        crate::model::HttpVersion::Http2 => b = b.http2_prior_knowledge(),
     }
     if let Some(id) = identity {
         b = b.identity(id);
@@ -154,9 +161,21 @@ impl HttpClient {
         Self { use_cookies: false, ..self.clone() }
     }
 
-    /// This client, or one without cookies when `keep` is false.
+    /// The same client with cookies on or off.
     pub fn cookies_if(&self, keep: bool) -> Self {
-        if keep { self.clone() } else { self.without_cookies() }
+        Self { use_cookies: keep, ..self.clone() }
+    }
+
+    /// The client for a request with its own settings: this one when they
+    /// change nothing, otherwise a new one that shares the cookie jar.
+    pub fn for_request(&self, rs: &crate::model::RequestSettings) -> Result<Self, HttpError> {
+        let keep = rs.cookies.unwrap_or(self.use_cookies);
+        if !rs.needs_client() {
+            return Ok(self.cookies_if(keep));
+        }
+        let merged = self.settings.with_request(rs);
+        let c = Self::with_jar(&merged, self.jar.clone())?;
+        Ok(c.cookies_if(keep))
     }
 
     pub fn uses_cookies(&self) -> bool {
@@ -1221,6 +1240,44 @@ mod tests {
         let raw = r.sent.raw(&r.http_version);
         assert!(raw.starts_with("POST /redir HTTP/1.1\nhost: 127.0.0.1:"), "{raw}");
         assert!(raw.ends_with("\n\n{\"a\": 1}"));
+    }
+
+    #[tokio::test]
+    async fn a_request_can_change_how_it_is_sent() {
+        let base = test_server().await;
+        let client = HttpClient::new(&Settings::default()).unwrap().without_cookies();
+        let scope = VarScope::new();
+        let mut req = Request { url: format!("{base}/redir"), ..Default::default() };
+        req.settings.follow_redirects = Some(false);
+        req.settings.http_version = Some(crate::model::HttpVersion::Http1);
+        req.settings.proxy = Some(String::new());
+        let c = client.for_request(&req.settings).unwrap();
+        assert!(!c.uses_cookies());
+        assert!(!c.settings().follow_redirects && c.settings().no_proxy);
+        let r = c.send(&req, None, &scope).await.unwrap();
+        assert_eq!(r.status, 307);
+        assert!(r.redirects.is_empty());
+
+        // Only cookies changed: same connections, cookies on.
+        let only = crate::model::RequestSettings { cookies: Some(true), ..Default::default() };
+        assert!(!only.needs_client());
+        assert!(client.for_request(&only).unwrap().uses_cookies());
+        // The app's client is left as it was.
+        assert!(client.settings().follow_redirects);
+    }
+
+    #[test]
+    fn request_settings_save_only_what_changes() {
+        let req = Request::default();
+        assert!(!serde_json::to_string(&req).unwrap().contains("settings"));
+        let mut req = Request::default();
+        req.settings.timeout_secs = Some(5);
+        req.settings.http_version = Some(crate::model::HttpVersion::Http2);
+        let json = serde_json::to_value(&req).unwrap();
+        assert_eq!(json["settings"], serde_json::json!({"timeout_secs": 5, "http_version": "http2"}));
+        let back: Request = serde_json::from_value(json).unwrap();
+        assert_eq!(back.settings, req.settings);
+        assert_eq!(req.settings.count(), 2);
     }
 
     #[tokio::test]

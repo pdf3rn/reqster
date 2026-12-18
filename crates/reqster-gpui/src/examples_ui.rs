@@ -121,7 +121,7 @@ impl Reqster {
                         PopupMenuItem::new(t!("Rename or delete…"))
                             .icon(Lucide::Pencil)
                             .on_click(act(&view, |this, _, cx| {
-                                this.req_section = 5;
+                                this.req_section = 6;
                                 cx.notify();
                             })),
                     )

@@ -1482,8 +1482,9 @@ impl Reqster {
         let body_mark = if req.body.has_content() { Mark::Set } else { Mark::Empty };
         let scripts_mark = if [&req.scripts.pre_request, &req.scripts.tests].iter().any(|s| !s.trim().is_empty()) { Mark::Set } else { Mark::Empty };
         let n_examples = req.examples.len();
+        let n_settings = req.settings.count();
         let with_examples = req.kind == RequestKind::Http;
-        if !with_examples && self.req_section > 4 {
+        if !with_examples && self.req_section > 5 {
             self.req_section = 0;
         }
         let content: AnyElement = match self.req_section {
@@ -1502,6 +1503,7 @@ impl Reqster {
             2 => v_flex().gap_3().child(self.headers.clone()).child(self.render_auto_headers(cx)).into_any_element(),
             3 => self.render_body(cx).into_any_element(),
             4 => self.render_scripts(cx).into_any_element(),
+            5 => self.render_request_settings(cx),
             _ => self.render_docs_tab(cx),
         };
         let fills = self.req_section == 4
@@ -1535,6 +1537,7 @@ impl Reqster {
                     .child(itab_mark(Lucide::List, t!("Headers"), Mark::Count(n_headers)))
                     .child(itab_mark(Lucide::Braces, t!("Body"), body_mark))
                     .child(itab_mark(Lucide::CodeXml, "Scripts", scripts_mark))
+                    .child(itab_mark(Lucide::Wrench, t!("Settings"), Mark::Count(n_settings)))
                     .when(with_examples, |b| b.child(itab_mark(Lucide::BookOpenText, "Docs", Mark::Count(n_examples)))),
             )
             .child(body)
@@ -1884,6 +1887,7 @@ impl Reqster {
         let sent = r.sent.clone();
         let final_url = r.final_url.clone();
         let redirects = r.redirects.clone();
+        let applied = self.tab().exchange.as_ref().map(|e| e.request.settings.summary()).unwrap_or_default();
         let resp_head = r.head_size();
         let sent_head = r.sent.head_size();
         let compressed = r.encoding().map(str::to_string).zip(r.wire_size);
@@ -2214,6 +2218,11 @@ impl Reqster {
                         col = col
                             .child(heading(t!("Redirects ({n})", n = redirects.len()).into()))
                             .child(kv_list_with("resp-sr", rows, Vec::new(), false, cx));
+                    }
+                    if !applied.is_empty() {
+                        col = col
+                            .child(heading(t!("Request settings ({n})", n = applied.len()).into()))
+                            .child(kv_list_with("resp-sset", applied, Vec::new(), false, cx));
                     }
                     div().id("resp-s-scroll").size_full().overflow_y_scrollbar().child(col).into_any_element()
                 };

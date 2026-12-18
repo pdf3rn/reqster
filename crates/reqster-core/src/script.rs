@@ -760,7 +760,10 @@ pub async fn execute(
     }
 
     let scope = vars.scope();
-    ex.response = client.send(&ex.request, Some(auth), &scope).await.map_err(|e| e.to_string());
+    ex.response = match client.for_request(&ex.request.settings) {
+        Ok(c) => c.send(&ex.request, Some(auth), &scope).await.map_err(|e| e.to_string()),
+        Err(e) => Err(e.to_string()),
+    };
 
     if let Ok(resp) = &ex.response {
         for (source, sc) in &sources {

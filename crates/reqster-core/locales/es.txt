@@ -3816,3 +3816,47 @@ Reemplazala por la que estás moviendo, o cancelá para dejar las dos como está
 {place} already has {name}
 {place} ya tiene {name}
 
+HTTP version
+Versión de HTTP
+
+No limit
+Sin límite
+
+Off
+No
+
+On
+Sí
+
+On, up to {n}
+Sí, hasta {n}
+
+Timeout
+Tiempo límite
+
+Auto
+Automática
+
+Like the app ({v})
+Como la app ({v})
+
+Like the collection ({v})
+Como la colección ({v})
+
+No proxy
+Sin proxy
+
+Other
+Otro
+
+Reset
+Restablecer
+
+Sent like the app.
+Se envía como la app.
+
+{n} changed for this request
+{n} cambiados para esta petición
+
+Request settings ({n})
+Ajustes de la petición ({n})
