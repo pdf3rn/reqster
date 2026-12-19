@@ -421,6 +421,8 @@ pub enum ReqVarKind {
     Vault,
     /// `{{$guid}}` and the like.
     Dynamic,
+    /// `:name` in the URL path: its value is saved in the request.
+    Path,
 }
 
 /// A variable a request uses, where its value comes from and the places

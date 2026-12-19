@@ -7,10 +7,9 @@
 
 use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
-use std::rc::Rc;
 
 use gpui_kit::component::input::{EditorState, Input, InputState, TextDecoration};
-use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::*;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::component::button::ButtonVariants as _;
@@ -18,9 +17,8 @@ use reqster_core::t;
 use reqster_core::vars::{self, VarPlace};
 use reqster_core::urlparts::{UrlTokenKind, url_tokens};
 
-use crate::app::{EnterAction, Reqster};
+use crate::app::Reqster;
 use crate::palette;
-use crate::ui::footer;
 
 /// A variable that has no value yet.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -164,11 +162,6 @@ impl Reqster {
         if self.var_places().contains(&place) { place } else { VarPlace::Globals }
     }
 
-    /// The place the missing-values dialog saves to.
-    fn fill_target(&self) -> VarPlace {
-        self.fill_place.filter(|p| self.var_places().contains(p)).unwrap_or_else(|| self.default_place())
-    }
-
     /// Saves a variable's value in `place` (vault secrets go to the vault).
     /// Says why if it could not.
     fn save_var_value(&mut self, name: &str, value: &str, place: VarPlace) -> Option<String> {
@@ -180,203 +173,6 @@ impl Reqster {
             return Some(t!("Could not save it: {place} no longer exists.", place = place.label(&self.ws)));
         }
         None
-    }
-
-    fn apply_filled_vars(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let filled: Vec<(MissingVar, String)> = self
-            .fill_inputs
-            .iter()
-            .map(|(m, input)| (m.clone(), input.read(cx).value().trim().to_string()))
-            .filter(|(_, v)| !v.is_empty())
-            .collect();
-        if filled.is_empty() {
-            return;
-        }
-        let mut vars_changed = false;
-        let mut paths_changed = false;
-        let place = self.fill_target();
-        for (m, value) in filled {
-            match m.kind {
-                UrlTokenKind::Variable => {
-                    if let Some(e) = self.save_var_value(&m.name, &value, place) {
-                        window.toast(e, cx);
-                    }
-                    vars_changed = true;
-                }
-                UrlTokenKind::PathVariable => {
-                    let tab = self.tab_mut();
-                    if let Some(v) = tab.req.path_vars.iter_mut().find(|v| v.key == m.name) {
-                        v.value = value;
-                        v.enabled = true;
-                        tab.dirty = true;
-                        paths_changed = true;
-                    }
-                }
-            }
-        }
-        if vars_changed {
-            self.persist();
-        }
-        if paths_changed {
-            let pv = self.tab().req.path_vars.clone();
-            self.path_vars.update(cx, |e, cx| e.set_rows(&pv, window, cx));
-        }
-        self.fill_inputs.clear();
-        cx.notify();
-    }
-
-    /// Opens the dialog with one field for each variable without a value.
-    /// With `send`, it comes before a send: saving also sends, and the
-    /// request can go as it is.
-    pub fn open_fill_vars_dialog(&mut self, missing: Vec<MissingVar>, send: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if missing.is_empty() {
-            return;
-        }
-        self.fill_inputs = missing
-            .iter()
-            .map(|m| {
-                let ph = match m.kind {
-                    UrlTokenKind::Variable => t!("Value"),
-                    UrlTokenKind::PathVariable => t!("Value for this request"),
-                };
-                let secret = m.name.starts_with(reqster_core::vault::PREFIX);
-                (m.clone(), cx.new(|cx| InputState::new(window, cx).placeholder(ph).masked(secret)))
-            })
-            .collect();
-        self.fill_subs = self
-            .fill_inputs
-            .iter()
-            .map(|(_, input)| {
-                cx.subscribe_in(input, window, move |this, _, ev: &gpui_kit::component::input::InputEvent, w, cx| {
-                    if let gpui_kit::component::input::InputEvent::PressEnter { .. } = ev {
-                        this.apply_filled_vars(w, cx);
-                        w.close_dialog(cx);
-                        if send {
-                            this.send_now(w, cx);
-                        }
-                    }
-                })
-            })
-            .collect();
-        if let Some((_, first)) = self.fill_inputs.first() {
-            first.update(cx, |s, cx| s.focus(window, cx));
-        }
-        let has_vars = missing.iter().any(|m| m.kind == UrlTokenKind::Variable && !m.name.starts_with(reqster_core::vault::PREFIX));
-        let has_paths = missing.iter().any(|m| m.kind == UrlTokenKind::PathVariable);
-        self.fill_place = Some(self.default_place());
-        let mut notes: Vec<String> = Vec::new();
-        if has_paths {
-            notes.push(t!("Path variables are saved in this request.").to_string());
-        }
-        if send {
-            let what = if missing.len() == 1 { t!("1 variable").to_string() } else { t!("{n} variables", n = missing.len()) };
-            notes.insert(0, t!("This request uses {what} with nothing to fill them with. It would be sent with them written as they are.", what = what));
-        }
-        let note = notes.join(" ");
-        let rows: Vec<(String, Entity<InputState>)> =
-            self.fill_inputs.iter().map(|(m, i)| (m.written(), i.clone())).collect();
-        let accept: EnterAction = Rc::new(move |this: &mut Reqster, w: &mut Window, cx: &mut Context<Reqster>| {
-            this.apply_filled_vars(w, cx);
-            if send {
-                // After the dialog closes, so the response shows.
-                let (view, handle) = (cx.entity().downgrade(), w.window_handle());
-                cx.defer(move |cx| {
-                    let _ = handle.update(cx, |_, w, cx| {
-                        let _ = view.update(cx, |this, cx| this.send_now(w, cx));
-                    });
-                });
-            }
-            true
-        });
-        self.dlg_enter = Some(accept.clone());
-        let view = cx.entity().downgrade();
-        window.open_dialog(cx, move |d, _, cx| {
-            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
-            let theme = cx.theme();
-            let (muted, mono) = (theme.muted_foreground, theme.mono_font_family.clone());
-            let places = view.upgrade().map(|v| {
-                let this = v.read(cx);
-                let target = this.fill_target();
-                this.var_places().into_iter().map(|p| (p, p.label(&this.ws), p == target)).collect::<Vec<_>>()
-            });
-            let mut list = v_flex().gap_2();
-            for (label, input) in &rows {
-                list = list.child(
-                    h_flex()
-                        .gap_3()
-                        .child(
-                            div()
-                                .w(px(230.))
-                                .flex_none()
-                                .truncate()
-                                .text_body()
-                                .font_family(mono.clone())
-                                .text_color(palette::red())
-                                .child(label.clone()),
-                        )
-                        .child(div().flex_1().min_w_0().child(Input::new(input).small())),
-                );
-            }
-            let title = if send { t!("Some values are missing") } else { t!("Fill in missing values") };
-            let footer_el = if send {
-                let f = accept.clone();
-                let v2 = view.clone();
-                h_flex()
-                    .gap_2()
-                    .w_full()
-                    .child(crate::ui::btn("fill-anyway").label(t!("Send anyway")).ghost().on_click(move |_, w, cx| {
-                        w.close_dialog(cx);
-                        let _ = v2.update(cx, |this, cx| {
-                            this.fill_inputs.clear();
-                            this.send_now(w, cx);
-                        });
-                    }))
-                    .child(div().flex_1())
-                    .child(crate::ui::btn("dlg-cancel").label(t!("Cancel")).on_click(|_, w, cx| w.close_dialog(cx)))
-                    .child(crate::ui::btn("dlg-ok").label(t!("Save and send")).primary().on_click({
-                        let view = view.clone();
-                        move |_, w, cx| {
-                            let close = view.update(cx, |this, cx| f(this, w, cx)).unwrap_or(true);
-                            if close {
-                                w.close_dialog(cx);
-                            }
-                        }
-                    }))
-                    .into_any_element()
-            } else {
-                footer(&view, t!("Save"), {
-                    let f = accept.clone();
-                    move |this, w, cx| f(this, w, cx)
-                })
-                .into_any_element()
-            };
-            d.title(title)
-                .w(px(620.))
-                .child(
-                    v_flex()
-                        .gap_3()
-                        .when(!note.is_empty(), |d| d.child(div().text_body().text_color(muted).child(note.clone())))
-                        .child(div().id("fill-vars").max_h(px(360.)).overflow_y_scroll().child(list))
-                        .when(has_vars, |d| {
-                            d.when_some(places.clone(), |d, places| {
-                                let mut chips = h_flex().gap_1().flex_wrap().child(div().text_meta().text_color(muted).mr_1().child(t!("Save in")));
-                                for (ix, (p, label, on)) in places.into_iter().enumerate() {
-                                    let v = view.clone();
-                                    let b = crate::ui::btn(("fill-place", ix)).label(label).xsmall();
-                                    let b = if on { b.primary() } else { b.outline() };
-                                    chips = chips.child(b.on_click(move |_, _, cx| {
-                                        let _ = v.update(cx, |this, cx| {
-                                            this.fill_place = Some(p);
-                                            cx.notify();
-                                        });
-                                    }));
-                                }
-                                d.child(chips)
-                            })
-                        }),
-                )
-                .footer(footer_el)
-        });
     }
 
     /// The line under the URL bar that lists the variables without a value.
@@ -405,10 +201,7 @@ impl Reqster {
                         .label(if n == 1 { t!("Add value") } else { t!("Add values") })
                         .xsmall()
                         .outline()
-                        .on_click(cx.listener(|this, _, w, cx| {
-                            let missing = this.missing_before_send(cx);
-                            this.open_fill_vars_dialog(missing, false, w, cx)
-                        })),
+                        .on_click(cx.listener(|this, _, w, cx| this.open_missing_vars(false, w, cx))),
                 )
                 .into_any_element(),
         )

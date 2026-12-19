@@ -2789,12 +2789,6 @@ Valor para esta petición
 Variables are saved in {target}.
 Las variables se guardan en {target}.
 
-Path variables are saved in this request.
-Las variables de ruta se guardan en esta petición.
-
-Fill in missing values
-Completar valores faltantes
-
 {name} has no value
 {name} no tiene valor
 
@@ -2974,12 +2968,6 @@ vault
 vault
 
 # Missing values before sending
-This request uses {what} with nothing to fill them with. It would be sent with them written as they are.
-Esta petición usa {what} sin valor. Se enviaría con esos nombres escritos tal cual.
-
-Some values are missing
-Faltan valores
-
 Send anyway
 Enviar igual
 
@@ -3275,9 +3263,6 @@ Ajustes de la carpeta…
 
 Could not save it: {place} no longer exists.
 No se pudo guardar: {place} ya no existe.
-
-Save in
-Guardar en
 
 empty
 vacía
@@ -3875,3 +3860,15 @@ Se aplica al reiniciar la app.
 
 Reqster's own title bar
 Barra de título propia de Reqster
+
+Discard changes
+Descartar cambios
+
+If you close without saving, the changes are lost.
+Si cerrás sin guardar, los cambios se pierden.
+
+Keep editing
+Seguir editando
+
+Save the changes to the variables?
+¿Guardar los cambios en las variables?

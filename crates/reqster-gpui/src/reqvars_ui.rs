@@ -39,6 +39,22 @@ pub struct ReqVarRow {
 
 const MASK: &str = "••••••";
 
+impl ReqVarRow {
+    /// It had no value when the dialog opened, so it is listed first.
+    pub(crate) fn was_missing(&self) -> bool {
+        match self.var.kind {
+            ReqVarKind::Normal => self.var.place.is_none(),
+            ReqVarKind::Path => self.var.value.is_empty(),
+            _ => false,
+        }
+    }
+
+    /// It still has no value.
+    pub(crate) fn is_missing(&self, cx: &App) -> bool {
+        self.was_missing() && self.value.read(cx).value().is_empty()
+    }
+}
+
 /// The parts of the request whose text has `{{name}}`.
 fn used_in(req: &Request, inherited: &[String], name: &str) -> String {
     let has = |t: &str| vars::names_in(t).iter().any(|n| n == name);
@@ -89,6 +105,18 @@ impl Reqster {
         let default = vars::default_place(&d.draft, d.req_coll);
         let list = vars::request_vars(&d.draft, d.req_coll, d.req_item, d.names.clone());
         let mut rows = Vec::new();
+        // Path variables (`:id`) first: their values live in the request.
+        let mut seen: Vec<String> = Vec::new();
+        for tok in reqster_core::urlparts::url_tokens(&req.url) {
+            if tok.kind != reqster_core::urlparts::UrlTokenKind::PathVariable || seen.contains(&tok.name) {
+                continue;
+            }
+            seen.push(tok.name.clone());
+            let text = req.path_vars.iter().find(|k| k.key == tok.name).map(|k| k.value.clone()).unwrap_or_default();
+            let value = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Value for this request")).default_value(text.clone()));
+            let var = ReqVar { name: tok.name, kind: ReqVarKind::Path, place: None, value: text, secret: false, hidden: Vec::new(), nested: false };
+            rows.push(ReqVarRow { var, value, place: None, secret: false, used: t!("URL").to_string() });
+        }
         for (ix, v) in list.iter().enumerate() {
             let used = if v.nested {
                 let parent = list[..ix].iter().rev().find(|p| vars::names_in(&p.value).iter().any(|n| n == &v.name));
@@ -133,7 +161,7 @@ impl Reqster {
             return self
                 .dlg_reqvars
                 .iter()
-                .filter(|r| r.var.kind == ReqVarKind::Normal && r.var.place.is_none() && r.value.read(cx).value().is_empty())
+                .filter(|r| r.is_missing(cx))
                 .count();
         }
         vars::request_vars(&d.draft, d.req_coll, d.req_item, d.names.clone())
@@ -149,12 +177,7 @@ impl Reqster {
         if self.dlg_reqvars.is_empty() {
             return div().pt_2().text_body().text_color(muted).child(t!("This request uses no variables.")).into_any_element();
         }
-        let missing: Vec<usize> = (0..self.dlg_reqvars.len())
-            .filter(|ix| {
-                let v = &self.dlg_reqvars[*ix].var;
-                v.kind == ReqVarKind::Normal && v.place.is_none()
-            })
-            .collect();
+        let missing: Vec<usize> = (0..self.dlg_reqvars.len()).filter(|ix| self.dlg_reqvars[*ix].was_missing()).collect();
         let in_use: Vec<usize> = (0..self.dlg_reqvars.len()).filter(|ix| !missing.contains(ix)).collect();
         let head = |t: &'static str| div().text_meta().font_weight(FontWeight::SEMIBOLD).text_color(muted).child(t.to_uppercase());
         let group = |text: String, color: Hsla| {
@@ -202,7 +225,7 @@ impl Reqster {
         let (muted, border, warning, mono) = (theme.muted_foreground, theme.border, theme.warning, theme.mono_font_family.clone());
         let row = &self.dlg_reqvars[ix];
         let v = &row.var;
-        let missing = v.kind == ReqVarKind::Normal && v.place.is_none() && row.value.read(cx).value().is_empty();
+        let missing = row.is_missing(cx);
         let places = vars::places(ws, d.req_coll, d.req_item);
         let rank = |p: VarPlace| places.iter().position(|q| *q == p).unwrap_or(usize::MAX);
         let name = div()
@@ -212,12 +235,16 @@ impl Reqster {
             .text_body()
             .font_family(mono.clone())
             .when(missing, |d| d.text_color(crate::palette::red()))
-            .child(v.name.clone());
+            .child(if v.kind == ReqVarKind::Path { format!(":{}", v.name) } else { v.name.clone() });
         let note = |t: String| div().flex_1().min_w_0().truncate().text_body().text_color(muted).child(t);
         let others: Vec<&(VarPlace, String, bool)> = v.hidden.iter().filter(|(p, _, _)| Some(*p) != row.place).collect();
         let open = d.open_hidden.contains(&v.name);
         let (value, from) = match v.kind {
             ReqVarKind::Dynamic => (note(t!("A new value on each send").into()), div().w(px(190.)).flex_none()),
+            ReqVarKind::Path => (
+                div().flex_1().min_w_0().child(Input::new(&row.value).small()),
+                div().w(px(190.)).flex_none().child(tag(Lucide::Send, crate::palette::teal(), t!("This request").to_string())),
+            ),
             ReqVarKind::Vault => {
                 let text = if v.value.is_empty() { t!("Not in the vault yet").to_string() } else { MASK.to_string() };
                 (

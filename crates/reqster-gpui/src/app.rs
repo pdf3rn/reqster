@@ -298,8 +298,6 @@ pub struct Reqster {
     pub dlg_data: Entity<InputState>,
     pub dlg_enter: Option<EnterAction>,
     /// Fields of the dialog that fills in variables without a value.
-    pub fill_inputs: Vec<(crate::url_marks::MissingVar, Entity<InputState>)>,
-    pub fill_subs: Vec<Subscription>,
     /// Card of the URL variable under the mouse.
     pub url_pop: Option<crate::url_marks::UrlPop>,
     /// Where the hovered variable's card reads and saves its value.
@@ -318,8 +316,6 @@ pub struct Reqster {
     pub url_pop_card_hover: bool,
     /// Variable colors of each body editor, kept to redraw only on change.
     pub editor_marks: Vec<(EntityId, gpui_kit::component::input::TextDecorationCollection, Vec<gpui_kit::component::input::TextDecoration>)>,
-    /// Where the missing-values dialog saves the variables.
-    pub fill_place: Option<reqster_core::vars::VarPlace>,
     /// Rows of the request variables dialog while it is open.
     pub dlg_reqvars: Vec<crate::reqvars_ui::ReqVarRow>,
     /// The variables dialog while it is open.
@@ -793,8 +789,6 @@ impl Reqster {
             dlg_rounds,
             dlg_data,
             dlg_enter: None,
-            fill_inputs: Vec::new(),
-            fill_subs: Vec::new(),
             url_pop: None,
             url_pop_place: None,
             url_pop_edit: None,
@@ -803,7 +797,6 @@ impl Reqster {
             url_pop_menu: false,
             url_pop_card_hover: false,
             editor_marks: Vec::new(),
-            fill_place: None,
             dlg_reqvars: Vec::new(),
             vdlg: None,
             url_pop_input,
@@ -1290,9 +1283,8 @@ impl Reqster {
     pub fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let t = self.tab();
         if self.ws.settings.warn_missing_vars && !t.sending && !t.ws_open() {
-            let missing = self.missing_before_send(cx);
-            if !missing.is_empty() {
-                self.open_fill_vars_dialog(missing, true, window, cx);
+            if !self.missing_before_send(cx).is_empty() {
+                self.open_missing_vars(true, window, cx);
                 return;
             }
         }

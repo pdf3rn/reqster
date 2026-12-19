@@ -58,6 +58,8 @@ pub struct VarsDlg {
     pub renaming: bool,
     /// Rows of the request table with their other values open.
     pub open_hidden: Vec<String>,
+    /// Opened before a send: saving also sends, and it can go as it is.
+    pub send: bool,
 }
 
 /// Icon, color and short name of a place, like "Dev · Billing API".
@@ -135,7 +137,7 @@ impl Reqster {
         let names = self.request_names();
         self.vars_pick.clear();
         self.dlg_enter = None;
-        self.vdlg = Some(VarsDlg { draft, view, env, coll, item, req_coll, req_item, names, renaming: false, open_hidden: Vec::new() });
+        self.vdlg = Some(VarsDlg { draft, view, env, coll, item, req_coll, req_item, names, renaming: false, open_hidden: Vec::new(), send: false });
         self.vars_load(window, cx);
         let view = cx.entity().downgrade();
         window.open_dialog(cx, move |d, _, cx| {
@@ -147,26 +149,169 @@ impl Reqster {
             }
             let title = this.vars_title(&view);
             let body = this.vars_body(&view, cx);
-            let v3 = view.clone();
+            let send = this.vdlg.as_ref().is_some_and(|d| d.send);
+            let (v3, v4, v5, v6, v7) = (view.clone(), view.clone(), view.clone(), view.clone(), view.clone());
             d.title(title)
                 // Enter does not close the dialog; it ends a rename.
                 .on_ok(move |_, _, cx| {
                     let _ = v3.update(cx, |this, cx| this.vars_end_rename(cx));
                     false
                 })
+                // Escape, the X or a click outside: ask first when there
+                // are changes.
+                .on_cancel(move |_, w, cx| v4.update(cx, |this, cx| this.vars_may_close(w, cx)).unwrap_or(true))
                 .w(px(1000.))
                 .child(body)
                 .footer(
                     h_flex()
                         .w_full()
                         .gap_2()
+                        .when(send, |f| {
+                            f.child(crate::ui::btn("vars-send-anyway").label(t!("Send anyway")).ghost().on_click(move |_, w, cx| {
+                                w.close_dialog(cx);
+                                let _ = v7.update(cx, |this, cx| {
+                                    this.vdlg = None;
+                                    this.dlg_reqvars.clear();
+                                    this.send_now(w, cx);
+                                });
+                            }))
+                        })
                         .child(div().flex_1())
-                        .child(crate::ui::footer(&view, t!("Save"), |this, w, cx| {
-                            this.vars_save(w, cx);
-                            true
+                        .child(crate::ui::btn("dlg-cancel").label(t!("Cancel")).on_click(move |_, w, cx| {
+                            if v5.update(cx, |this, cx| this.vars_may_close(w, cx)).unwrap_or(true) {
+                                w.close_dialog(cx);
+                            }
+                        }))
+                        .child(
+                            crate::ui::btn("dlg-ok")
+                                .label(if send { t!("Save and send") } else { t!("Save") })
+                                .primary()
+                                .on_click(move |_, w, cx| {
+                                    w.close_dialog(cx);
+                                    let _ = v6.update(cx, |this, cx| this.vars_save_and_maybe_send(send, w, cx));
+                                }),
+                        ),
+                )
+        });
+    }
+
+    /// Opens the dialog on the open request with the variables that have no
+    /// value first, the cursor in the first one. With `send`, it comes
+    /// before a send: saving also sends, and the request can go as it is.
+    pub fn open_missing_vars(&mut self, send: bool, window: &mut Window, cx: &mut Cx) {
+        self.open_variables(VarsView::Request, None, window, cx);
+        if let Some(d) = &mut self.vdlg {
+            d.send = send;
+        }
+        if let Some(r) = self.dlg_reqvars.iter().find(|r| r.was_missing()) {
+            focus_later(&r.value, window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Saves, and sends when the dialog came before a send. The send waits
+    /// for the dialog to close, so the response shows.
+    fn vars_save_and_maybe_send(&mut self, send: bool, window: &mut Window, cx: &mut Cx) {
+        self.vars_save(window, cx);
+        if send {
+            let (view, handle) = (cx.entity().downgrade(), window.window_handle());
+            cx.defer(move |cx| {
+                let _ = handle.update(cx, |_, w, cx| {
+                    let _ = view.update(cx, |this, cx| this.send_now(w, cx));
+                });
+            });
+        }
+    }
+
+    /// Whether the dialog has anything that Save would write.
+    fn vars_dirty(&mut self, cx: &mut Cx) -> bool {
+        self.vars_end_rename(cx);
+        self.vars_stash(cx);
+        let paths = self
+            .dlg_reqvars
+            .iter()
+            .any(|r| r.var.kind == vars::ReqVarKind::Path && r.value.read(cx).value() != r.var.value);
+        let Some(d) = &self.vdlg else { return false };
+        if paths {
+            return true;
+        }
+        let clean = |l: &[KeyValue]| l.iter().filter(|k| !k.is_blank()).cloned().collect::<Vec<_>>();
+        let draft = &d.draft;
+        if clean(&draft.globals) != clean(&self.ws.globals) || draft.environments.len() != self.ws.environments.len() {
+            return true;
+        }
+        for e in &draft.environments {
+            let Some(w) = self.ws.environments.iter().find(|x| x.id == e.id) else { return true };
+            if w.name != e.name || w.color != e.color || clean(&w.variables) != clean(&e.variables) {
+                return true;
+            }
+            for s in &e.collections {
+                let other = w.collections.iter().find(|x| x.collection == s.collection).map(|x| clean(&x.variables)).unwrap_or_default();
+                if clean(&s.variables) != other {
+                    return true;
+                }
+            }
+        }
+        for c in &draft.collections {
+            let Some(w) = self.ws.collection(c.id) else { continue };
+            if clean(&c.variables) != clean(&w.variables) {
+                return true;
+            }
+            for (fid, _, _) in c.folders() {
+                let a = match c.find(fid) {
+                    Some(Item::Folder(f)) => clean(&f.variables),
+                    _ => Vec::new(),
+                };
+                let b = match w.find(fid) {
+                    Some(Item::Folder(f)) => clean(&f.variables),
+                    _ => Vec::new(),
+                };
+                if a != b {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Called when the dialog is about to close without Save. Returns true
+    /// to let it close; with changes, asks first and keeps it open.
+    fn vars_may_close(&mut self, window: &mut Window, cx: &mut Cx) -> bool {
+        if self.vdlg.is_none() || !self.vars_dirty(cx) {
+            return true;
+        }
+        let view = cx.entity().downgrade();
+        window.open_dialog(cx, move |d, _, _| {
+            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
+            let (v1, v2) = (view.clone(), view.clone());
+            d.title(t!("Save the changes to the variables?"))
+                .w(px(440.))
+                .child(div().text_body().child(t!("If you close without saving, the changes are lost.")))
+                .footer(
+                    h_flex()
+                        .w_full()
+                        .gap_2()
+                        // Reversed in code so focus starts on Save.
+                        .flex_row_reverse()
+                        .child(crate::ui::btn("vars-close-save").label(t!("Save")).primary().on_click(move |_, w, cx| {
+                            w.close_dialog(cx);
+                            w.close_dialog(cx);
+                            let _ = v1.update(cx, |this, cx| this.vars_save_and_maybe_send(false, w, cx));
+                        }))
+                        .child(crate::ui::btn("vars-close-keep").label(t!("Keep editing")).on_click(|_, w, cx| w.close_dialog(cx)))
+                        .child(div().flex_1())
+                        .child(crate::ui::btn("vars-close-discard").label(t!("Discard changes")).danger().on_click(move |_, w, cx| {
+                            w.close_dialog(cx);
+                            w.close_dialog(cx);
+                            let _ = v2.update(cx, |this, cx| {
+                                this.vdlg = None;
+                                this.dlg_reqvars.clear();
+                                cx.notify();
+                            });
                         })),
                 )
         });
+        false
     }
 
     /// Fills the right side from the copy.
@@ -290,11 +435,34 @@ impl Reqster {
 
     /// Writes the copy's variables back: environments (new ones too),
     /// globals, collections and folders.
-    fn vars_save(&mut self, _window: &mut Window, cx: &mut Cx) {
+    fn vars_save(&mut self, window: &mut Window, cx: &mut Cx) {
         self.vars_end_rename(cx);
         self.vars_stash(cx);
+        // Path variables are saved in the request itself.
+        let paths: Vec<(String, String)> = self
+            .dlg_reqvars
+            .iter()
+            .filter(|r| r.var.kind == vars::ReqVarKind::Path)
+            .map(|r| (r.var.name.clone(), r.value.read(cx).value().to_string()))
+            .filter(|(n, v)| self.dlg_reqvars.iter().any(|r| &r.var.name == n && &r.var.value != v))
+            .collect();
         let Some(d) = self.vdlg.take() else { return };
         self.dlg_reqvars.clear();
+        if !paths.is_empty() {
+            let tab = self.tab_mut();
+            for (name, value) in paths {
+                match tab.req.path_vars.iter_mut().find(|k| k.key == name) {
+                    Some(k) => {
+                        k.value = value;
+                        k.enabled = true;
+                    }
+                    None => tab.req.path_vars.push(KeyValue::new(name, value)),
+                }
+            }
+            tab.dirty = true;
+            let pv = self.tab().req.path_vars.clone();
+            self.path_vars.update(cx, |e, cx| e.set_rows(&pv, window, cx));
+        }
         let draft = d.draft;
         let colls: Vec<Uuid> = self.ws.collections.iter().map(|c| c.id).collect();
         let mut changed = false;
