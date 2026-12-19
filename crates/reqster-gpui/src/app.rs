@@ -623,8 +623,21 @@ impl Reqster {
         subs.push(text_sub(cx, &binary, |r, v| r.body.binary_path = v));
         subs.push(text_sub(cx, &rt_event, |r, v| r.ws.event = v));
         subs.push(text_sub(cx, &rt_path, |r, v| r.ws.path = v));
-        subs.push(text_sub(cx, &rs_timeout, |r, v| r.settings.timeout_secs = v.trim().parse().ok()));
-        subs.push(text_sub(cx, &rs_redirects, |r, v| r.settings.max_redirects = v.trim().parse::<usize>().ok().map(|n| n.min(50))));
+        // A number the same as the app's stops overriding it.
+        subs.push(cx.subscribe(&rs_timeout, |this, st, ev: &InputEvent, cx| {
+            if matches!(ev, InputEvent::Change) {
+                let app = this.ws.settings.timeout_secs;
+                let v: Option<u64> = st.read(cx).value().trim().parse().ok().filter(|n| *n != app);
+                this.change_req_settings(|s| s.timeout_secs = v, cx);
+            }
+        }));
+        subs.push(cx.subscribe(&rs_redirects, |this, st, ev: &InputEvent, cx| {
+            if matches!(ev, InputEvent::Change) {
+                let app = this.ws.settings.max_redirects;
+                let v = st.read(cx).value().trim().parse::<usize>().ok().map(|n| n.min(50)).filter(|n| *n != app);
+                this.change_req_settings(|s| s.max_redirects = v, cx);
+            }
+        }));
         subs.push(cx.subscribe(&rs_proxy, |this, st, ev: &InputEvent, cx| {
             if matches!(ev, InputEvent::Change) && this.rs_proxy_custom {
                 let v = st.read(cx).value().trim().to_string();

@@ -3816,20 +3816,11 @@ Tiempo límite
 Auto
 Automática
 
-Like the app ({v})
-Como la app ({v})
-
-Like the collection ({v})
-Como la colección ({v})
-
 No proxy
 Sin proxy
 
 Other
 Otro
-
-Reset
-Restablecer
 
 Sent like the app.
 Se envía como la app.
@@ -3872,3 +3863,21 @@ Seguir editando
 
 Save the changes to the variables?
 ¿Guardar los cambios en las variables?
+
+App
+App
+
+Back to the inherited value
+Volver al valor heredado
+
+Reset all
+Restablecer todo
+
+from the app
+de la app
+
+from the app: {value}
+de la app: {value}
+
+from the collection
+de la colección
