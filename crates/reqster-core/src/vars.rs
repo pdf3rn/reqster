@@ -253,9 +253,6 @@ pub fn suggestions(ws: &Workspace, collection: Option<uuid::Uuid>, item: Option<
     }
     push(&ws.globals, VarOrigin::Global);
     out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-    for (name, _) in crate::vault::variables() {
-        out.push(VarSuggestion { name, preview: "\u{2022}".repeat(8), origin: VarOrigin::Vault });
-    }
     for (name, desc) in DYNAMIC_VARS {
         out.push(VarSuggestion {
             name: name.to_string(),

@@ -8,18 +8,17 @@ use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
+    ActiveTheme as _, Sizable as _, WindowExt as _,
     button::ButtonVariants as _,
     h_flex,
     scroll::ScrollableElement as _,
     v_flex,
 };
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use reqster_core::credentials::{self, Found};
 use reqster_core::gitsync::{Content, Prefer};
-use reqster_core::model::{Item, KeyValue};
-use reqster_core::vault::{self, Secret};
+use reqster_core::model::Item;
+use reqster_core::vault;
 use reqster_core::t;
 
 use crate::app::*;
@@ -38,129 +37,21 @@ pub fn masked(value: &str) -> String {
     format!("{head}••••••{tail}")
 }
 
+/// Joins the secrets of the old local vault into the workspace as secret
+/// global variables. Returns whether the workspace changed. Does nothing
+/// while the vault cannot be opened, so nothing is lost.
+pub fn fold_vault(ws: &mut reqster_core::model::Workspace) -> bool {
+    let v = vault::global().read().unwrap_or_else(|e| e.into_inner());
+    if v.error().is_some() {
+        return false;
+    }
+    vault::fold_into(ws, v.secrets())
+}
+
 impl Reqster {
-    pub fn open_vault_dialog(&mut self, window: &mut Window, cx: &mut Cx) {
-        let rows: Vec<KeyValue> = {
-            let mut v = vault::global().write().unwrap_or_else(|e| e.into_inner());
-            v.reload();
-            v.secrets()
-                .iter()
-                .map(|s| KeyValue { enabled: true, key: s.name.clone(), value: s.value.clone(), description: String::new(), secret: true, sealed: String::new() })
-                .collect()
-        };
-        self.vault_kv.update(cx, |e, cx| e.reset(&rows, window, cx));
-        let view = cx.entity().downgrade();
-        let kv = self.vault_kv.clone();
-        window.open_dialog(cx, move |d, _, cx| {
-            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
-            let error = {
-                let v = vault::global().read().unwrap_or_else(|e| e.into_inner());
-                v.error().map(str::to_string)
-            };
-            let theme = cx.theme();
-            let danger = theme.danger;
-            let mut body = v_flex().gap_2().child(field_label(
-                t!("Use them as {{vault:name}}. They never go to a Git repo."),
-                cx,
-            ));
-            if let Some(err) = &error {
-                body = body.child(
-                    v_flex()
-                        .gap_2()
-                        .p_3()
-                        .rounded(px(6.))
-                        .border_1()
-                        .border_color(danger.opacity(0.4))
-                        .bg(danger.opacity(0.08))
-                        .child(div().text_body().text_color(danger).child(err.clone()))
-                        .child(
-                            h_flex().child(
-                                crate::ui::btn("vault-new")
-                                    .label(t!("Start a new vault"))
-                                    .small()
-                                    .outline()
-                                    .on_click(act(&view, |_this, w, cx| {
-                                        let v = cx.entity().downgrade();
-                                        crate::ui_help::confirm_danger(
-                                            v,
-                                            w,
-                                            cx,
-                                            t!("Start a new vault?").into(),
-                                            t!("The current vault is kept as a backup file, but this app cannot open it without its key.").into(),
-                                            t!("Start"),
-                                            |this, w, cx| this.start_new_vault(w, cx),
-                                        );
-                                    })),
-                            ),
-                        ),
-                );
-            }
-            body = body.child(
-                div()
-                    .id("vault-kv")
-                    .max_h(px(400.))
-                    .overflow_y_scrollbar()
-                    .pr_3()
-                    .when(error.is_some(), |d| d.opacity(0.5))
-                    .child(kv.clone()),
-            );
-            let blocked = error.is_some();
-            let view2 = view.clone();
-            d.title(t!("Vault"))
-                .w(px(760.))
-                .child(body)
-                .footer(
-                    h_flex()
-                        .gap_2()
-                        .justify_end()
-                        .w_full()
-                        .child(crate::ui::btn("dlg-cancel").label(t!("Cancel")).on_click(|_, w, cx| w.close_dialog(cx)))
-                        .child(crate::ui::btn("dlg-ok").label(t!("Save")).primary().disabled(blocked).on_click(move |_, w, cx| {
-                            let close = view2.update(cx, |this, cx| this.save_vault(w, cx)).unwrap_or(true);
-                            if close {
-                                w.close_dialog(cx);
-                            }
-                        })),
-                )
-        });
-    }
-
-    fn save_vault(&mut self, window: &mut Window, cx: &mut Cx) -> bool {
-        let rows = self.vault_kv.read(cx).rows(cx);
-        let secrets: Vec<Secret> = rows
-            .into_iter()
-            .filter(|r| !r.key.trim().is_empty())
-            .map(|r| Secret { name: r.key.trim().to_string(), value: r.value })
-            .collect();
-        let res = vault::global().write().unwrap_or_else(|e| e.into_inner()).save(secrets);
-        match res {
-            Ok(_) => {
-                self.forget_palette_index();
-                cx.notify();
-                true
-            }
-            Err(e) => {
-                window.toast(t!("Could not save the vault: {e}", e = e), cx);
-                false
-            }
-        }
-    }
-
-    fn start_new_vault(&mut self, window: &mut Window, cx: &mut Cx) {
-        let res = vault::global().write().unwrap_or_else(|e| e.into_inner()).start_over();
-        window.close_dialog(cx);
-        match res {
-            Ok(()) => self.open_vault_dialog(window, cx),
-            Err(e) => window.toast(t!("Could not start a new vault: {e}", e = e), cx),
-        }
-    }
-
     /// Credentials the active space would upload to its repo as they are.
     pub fn credentials_in_space(&self) -> Vec<Found> {
-        let mut found = credentials::scan(&Content::from_workspace(&self.ws));
-        let v = vault::global().read().unwrap_or_else(|e| e.into_inner());
-        credentials::plan_names(&mut found, v.secrets());
-        found
+        credentials::scan(&Content::from_workspace(&self.ws))
     }
 
     /// Checks the space before a sync. Returns false (and holds the sync)
@@ -182,7 +73,7 @@ impl Reqster {
             self.open_credentials_dialog(window, cx);
         } else if first {
             window.toast(
-                t!("Sync paused: this space has passwords or tokens written as they are. Click the shield to move them to the vault."),
+                t!("Sync paused: this space has passwords or tokens written as they are. Click the shield to make them secret."),
                 cx,
             );
         }
@@ -223,13 +114,17 @@ impl Reqster {
                         )
                         .child(div().w(px(110.)).flex_none().font_family(mono.clone()).text_meta().text_color(muted).truncate().child(masked(&f.value)))
                         .child(
-                            div()
+                            h_flex()
                                 .w(px(230.))
                                 .flex_none()
-                                .font_family(mono.clone())
+                                .gap_1()
                                 .text_meta()
-                                .truncate()
-                                .child(format!("{{{{{}{}}}}}", vault::PREFIX, f.name)),
+                                .child(gpui_kit::component::Icon::new(Lucide::Lock).xsmall().text_color(crate::palette::amber()))
+                                .child(div().min_w_0().truncate().font_family(mono.clone()).child(if f.in_place {
+                                    f.name.clone()
+                                } else {
+                                    format!("{{{{{}}}}}", f.name)
+                                })),
                         ),
                 );
             }
@@ -248,10 +143,7 @@ impl Reqster {
                         ),
                 )
                 .child(div().id("creds-list").max_h(px(320.)).overflow_y_scrollbar().pr_3().child(list))
-                .child(field_label(
-                    t!("On another computer, add the same names to its vault."),
-                    cx,
-                ));
+                .child(field_label(t!("Each one becomes a secret variable: it stays on this computer and goes to the repo empty."), cx));
             let footer = h_flex()
                 .gap_2()
                 .w_full()
@@ -270,11 +162,11 @@ impl Reqster {
                 .child(crate::ui::btn("dlg-cancel").label(t!("Cancel")).on_click(|_, w, cx| w.close_dialog(cx)))
                 .child(
                     crate::ui::btn("creds-move")
-                        .icon(Lucide::KeyRound)
-                        .label(t!("Move to the vault and sync"))
+                        .icon(Lucide::Lock)
+                        .label(t!("Make them secret and sync"))
                         .primary()
                         .on_click(act(&view, |this, w, cx| {
-                            if this.move_credentials_to_vault(w, cx) {
+                            if this.make_credentials_secret(w, cx) {
                                 w.close_dialog(cx);
                                 this.sync_now(Prefer::Merge, true, w, cx);
                             }
@@ -284,21 +176,11 @@ impl Reqster {
         });
     }
 
-    /// Moves the credentials of the space to the vault. Open tabs without
-    /// unsaved changes are updated too.
-    pub fn move_credentials_to_vault(&mut self, window: &mut Window, cx: &mut Cx) -> bool {
+    /// Turns the credentials of the space into secret variables. Open tabs
+    /// without unsaved changes are updated too.
+    pub fn make_credentials_secret(&mut self, window: &mut Window, cx: &mut Cx) -> bool {
         let mut content = Content::from_workspace(&self.ws);
-        let res = {
-            let mut v = vault::global().write().unwrap_or_else(|e| e.into_inner());
-            credentials::move_to_vault(&mut content, &mut v)
-        };
-        let moved = match res {
-            Ok(n) => n,
-            Err(e) => {
-                window.toast(t!("Could not save them in the vault: {e}", e = e), cx);
-                return false;
-            }
-        };
+        let moved = credentials::move_to_secrets(&mut content).len();
         self.ws.collections = content.collections;
         self.ws.environments = content.environments;
         self.ws.globals = content.globals;
@@ -315,7 +197,7 @@ impl Reqster {
         self.load_editors(window, cx);
         self.sync.held = 0;
         self.sync.allowed = None;
-        let msg = if moved == 1 { t!("1 credential moved to the vault.").to_string() } else { t!("{n} credentials moved to the vault.", n = moved) };
+        let msg = if moved == 1 { t!("1 credential is now secret.").to_string() } else { t!("{n} credentials are now secret.", n = moved) };
         window.toast(msg, cx);
         cx.notify();
         true

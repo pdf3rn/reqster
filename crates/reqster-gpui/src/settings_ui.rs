@@ -500,17 +500,6 @@ impl Reqster {
                         .on_click(cx.listener(|this, _, w, cx| this.open_cookies_dialog(w, cx))),
                     cx,
                 ),
-                row(
-                    t!("Vault"),
-                    None,
-                    btn("set-vault")
-                        .icon(Lucide::KeyRound)
-                        .label(t!("Open vault"))
-                        .small()
-                        .outline()
-                        .on_click(cx.listener(|this, _, w, cx| this.open_vault_dialog(w, cx))),
-                    cx,
-                ),
             ],
             cx,
         )

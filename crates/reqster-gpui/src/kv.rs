@@ -4,7 +4,6 @@
 //! Variable tables also have a search box, hidden secret values, a counter
 //! and warnings about repeated names.
 
-use crate::toast::Toast as _;
 use crate::palette::TextScale as _;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{
@@ -88,8 +87,6 @@ pub struct KvEditor {
     rows: Vec<Row>,
     /// Variables table: search, secrets, counter and warnings.
     variables: bool,
-    /// Vault table: every value is hidden, no on/off box and no bulk edit.
-    vault: bool,
     /// Keys come from elsewhere (the URL): they are not edited, and rows are
     /// not added or removed.
     fixed_keys: bool,
@@ -134,7 +131,6 @@ impl KvEditor {
             value_ph: SharedString::from(value_ph.to_string()),
             rows: Vec::new(),
             variables: false,
-            vault: false,
             fixed_keys: false,
             search: None,
             hints: false,
@@ -216,16 +212,6 @@ impl KvEditor {
         }
     }
 
-    /// Vault mode: like variables, but every value is hidden and each row
-    /// can copy its `{{vault:name}}`.
-    pub fn for_vault(self, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let mut this = self.for_variables(window, cx);
-        this.vault = true;
-        this.rows.clear();
-        this.push_row(None, window, cx);
-        this
-    }
-
     /// Sets the column names and the empty-cell hints again, after the app
     /// language changes.
     pub fn set_labels(&mut self, key_ph: &str, value_ph: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -247,7 +233,6 @@ impl KvEditor {
             Some(kv) => (kv.key.clone(), kv.value.clone(), kv.enabled, kv.description.clone(), kv.secret),
             None => (String::new(), String::new(), true, String::new(), false),
         };
-        let secret = secret || self.vault;
         let kph = self.key_ph.clone();
         let vph = self.value_ph.clone();
         let key = cx.new(|cx| InputState::new(window, cx).placeholder(kph).default_value(k));
@@ -629,9 +614,6 @@ impl KvEditor {
         }
         let off = rows.iter().filter(|k| !k.enabled).count();
         let secret = rows.iter().filter(|k| k.secret).count();
-        if self.vault {
-            return Some(if total == 1 { t!("1 credential").to_string() } else { t!("{n} credentials", n = total) });
-        }
         let mut parts = vec![if total == 1 { t!("1 variable").to_string() } else { t!("{n} variables", n = total) }];
         if off > 0 {
             parts.push(if off == 1 { t!("1 disabled").into() } else { t!("{n} disabled", n = off) });
@@ -650,7 +632,6 @@ impl Render for KvEditor {
         let muted = cx.theme().muted_foreground;
         let warning = cx.theme().warning;
         let variables = self.variables;
-        let vault = self.vault;
         let id = self.id.clone();
 
         let mut root = v_flex().gap_1().w_full();
@@ -664,7 +645,7 @@ impl Render for KvEditor {
                 bar = bar.child(div().text_meta().text_color(muted).child(summary));
             }
             let bar = bar.child(div().flex_1());
-            root = root.child(if self.vault { bar } else { bar.child(self.bulk_toggle_button(cx)) });
+            root = root.child(bar.child(self.bulk_toggle_button(cx)));
         }
 
         if let Some(bulk) = &self.bulk {
@@ -694,11 +675,10 @@ impl Render for KvEditor {
                 .px_1()
                 .text_meta()
                 .text_color(muted)
-                .when(self.movable && !fixed && !vault, |d| d.child(div().w(px(14.)).flex_none()))
+                .when(self.movable && !fixed, |d| d.child(div().w(px(14.)).flex_none()))
                 .child(div().w(px(20.)))
                 .child(div().flex_1().child(self.key_ph.clone()))
                 .child(value_head)
-                .when(vault, |d| d.child(div().w(px(24.))))
                 .child(div().w(px(24.)));
             root = root.child(header);
 
@@ -719,7 +699,7 @@ impl Render for KvEditor {
                 let secret = row.secret;
                 let enabled = row.enabled;
                 let key_text = row.key.read(cx).value().to_string();
-                let grip = (self.movable && !fixed && !vault).then(|| {
+                let grip = (self.movable && !fixed).then(|| {
                     let cell = div().id(SharedString::from(format!("{id}-grip-{ix}"))).w(px(14.)).flex_none().h(px(24.)).flex().items_center().justify_center();
                     if ix == last || key_text.trim().is_empty() {
                         return cell;
@@ -751,8 +731,8 @@ impl Render for KvEditor {
                         .gap_2()
                         .w_full()
                         .children(grip)
-                        .when(fixed || vault, |d| d.child(div().w(px(20.))))
-                        .when(!fixed && !vault, |d| {
+                        .when(fixed, |d| d.child(div().w(px(20.))))
+                        .when(!fixed, |d| {
                             d.child(
                                 Checkbox::new(SharedString::from(format!("{id}-on-{ix}")))
                                     .cursor_pointer()
@@ -774,7 +754,7 @@ impl Render for KvEditor {
                             if self.suggests() { Self::hint_keys(cell, cx) } else { cell }
                         })
                         .child({
-                            let lock = (variables && !vault && ix != last).then(|| {
+                            let lock = (variables && ix != last).then(|| {
                                 let looks_secret = !secret && reqster_core::credentials::is_sensitive_name(&key_text);
                                 crate::ui::btn(SharedString::from(format!("{id}-sec-{ix}")))
                                     .icon(if secret { Lucide::Lock } else { Lucide::LockOpen })
@@ -816,25 +796,8 @@ impl Render for KvEditor {
                                     .on_click(cx.listener(move |this, _, w, cx| this.pick_file(ix, w, cx))),
                             )
                         })
-                        .when(vault, |d| {
-                            let name = row.key.read(cx).value().trim().to_string();
-                            d.child(div().w(px(24.)).when(ix != last && !name.is_empty(), |d| {
-                                let reference = format!("{{{{vault:{name}}}}}");
-                                d.child(
-                                    crate::ui::btn(SharedString::from(format!("{id}-ref-{ix}")))
-                                        .icon(IconName::Copy)
-                                        .ghost()
-                                        .xsmall()
-                                        .tooltip(t!("Copy {reference}", reference = reference.clone()))
-                                        .on_click(move |_, w, cx| {
-                                            cx.write_to_clipboard(ClipboardItem::new_string(reference.clone()));
-                                            w.toast(t!("Copied {reference}", reference = reference.clone()), cx);
-                                        }),
-                                )
-                            }))
-                        })
                         .child(div().w(px(24.)).when(ix != last && !fixed, |d| {
-                            let hover_only = variables && !vault;
+                            let hover_only = variables;
                             d.when(hover_only, |d| d.opacity(0.).group_hover(SharedString::from(format!("{id}-row-{ix}")), |s| s.opacity(1.)))
                             .child(
                                 crate::ui::btn(SharedString::from(format!("{id}-del-{ix}")))

@@ -3854,3 +3854,18 @@ Se envía como la app.
 
 Request settings ({n})
 Ajustes de la petición ({n})
+
+1 credential is now secret.
+1 credencial ahora es secreta.
+
+Each one becomes a secret variable: it stays on this computer and goes to the repo empty.
+Cada una pasa a ser una variable secreta: queda en esta computadora y va vacía al repo.
+
+Make them secret and sync
+Hacerlas secretas y sincronizar
+
+Sync paused: this space has passwords or tokens written as they are. Click the shield to make them secret.
+Sincronización en pausa: este espacio tiene contraseñas o tokens escritos tal cual. Hacé clic en el escudo para hacerlos secretos.
+
+{n} credentials are now secret.
+{n} credenciales ahora son secretas.

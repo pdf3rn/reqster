@@ -276,7 +276,6 @@ pub struct Reqster {
     pub dlg_kv: Entity<KvEditor>,
     /// Variables ticked in the "Add missing ones" list.
     pub vars_pick: Vec<String>,
-    pub vault_kv: Entity<KvEditor>,
     pub dlg_coll: Option<Uuid>,
     pub dlg_flag_a: bool,
     /// Text boxes of the settings dialog.
@@ -396,7 +395,10 @@ impl Reqster {
         }
         let ws_writable = loaded.writable;
         let startup_notice = loaded.notice;
-        let ws = loaded.workspace;
+        let mut ws = loaded.workspace;
+        if crate::vault_ui::fold_vault(&mut ws) && ws_writable {
+            let _ = store::save(&ws_path, &ws);
+        }
         let code_lang = codegen::Lang::parse(&ws.settings.code_lang).unwrap_or(codegen::Lang::Curl);
         let rt = Arc::new(
             tokio::runtime::Builder::new_multi_thread()
@@ -481,7 +483,6 @@ impl Reqster {
                 .placeholder(t!("Paste a collection, an environment, an OpenAPI spec or a cURL command"))
         });
         let dlg_kv = cx.new(|cx| KvEditor::new("dlgkv", t!("Variable"), t!("Value"), window, cx).for_variables(window, cx).outer_bar().movable());
-        let vault_kv = cx.new(|cx| KvEditor::new("vaultkv", t!("Name"), t!("Value"), window, cx).for_vault(window, cx));
 
         let url_pop_input = input(window, cx, t!("Enter a value"));
         for e in [&params, &path_vars, &headers, &form, &dlg_kv] {
@@ -774,7 +775,6 @@ impl Reqster {
             dlg_text,
             dlg_kv,
             vars_pick: Vec::new(),
-            vault_kv,
             dlg_coll: None,
             dlg_flag_a: false,
             set_in,
@@ -1036,14 +1036,13 @@ impl Reqster {
             let ph = crate::auth_ui::placeholder(id);
             e.update(cx, |s, cx| s.set_placeholder(ph, window, cx));
         }
-        let tables: [(&Entity<KvEditor>, &str, &str); 7] = [
+        let tables: [(&Entity<KvEditor>, &str, &str); 6] = [
             (&self.params, t!("Key"), t!("Value")),
             (&self.path_vars, t!("Variable"), t!("Value")),
             (&self.headers, t!("Header"), t!("Value")),
             (&self.form, t!("Field"), t!("Value (@path for a file)")),
             (&self.rt_topics, t!("Topic"), t!("QoS (0, 1 or 2)")),
             (&self.dlg_kv, t!("Variable"), t!("Value")),
-            (&self.vault_kv, t!("Name"), t!("Value")),
         ];
         for (e, k, v) in tables {
             e.update(cx, |s, cx| s.set_labels(k, v, window, cx));

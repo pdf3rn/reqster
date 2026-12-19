@@ -1,5 +1,5 @@
 //! Finds credentials written as they are (not as `{{variables}}`) in what a
-//! workspace syncs to a Git repo, and moves them to the local vault.
+//! workspace syncs to a Git repo, and turns them into secret variables.
 //!
 //! Secret variables are already left out of the repo, and so are the OAuth
 //! 2.0 tokens the app gets on its own. What is looked at here: the
@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::gitsync::Content;
 use crate::model::{Auth, Collection, Item, KeyValue};
-use crate::vault::{self, Vault};
+use crate::vault;
 
 /// A credential that would go to the repo as it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,8 +24,10 @@ pub struct Found {
     pub field: String,
     /// The value that would be uploaded (the part after `Bearer `, if any).
     pub value: String,
-    /// Name suggested for the vault.
+    /// Name of the secret variable it becomes.
     pub name: String,
+    /// A variable that is only marked secret, keeping its name.
+    pub in_place: bool,
 }
 
 /// Words that make a name sensitive, compared without case or symbols.
@@ -85,13 +87,18 @@ struct Spot<'a> {
     field: String,
     name: String,
     scheme: bool,
+    /// Collection the value belongs to, where its secret variable goes.
+    coll: Option<Uuid>,
 }
 
-type Visit<'f> = dyn FnMut(&Spot, &mut String) + 'f;
+/// Gets each spot, its value and, for a variable, its secret mark.
+type Visit<'f> = dyn FnMut(&Spot, &mut String, Option<&mut bool>) + 'f;
 
-fn visit_kvs(kvs: &mut [KeyValue], place: &str, kind: &'static str, prefix: &str, skip_secret: bool, f: &mut Visit) {
+/// Variables (`vars`) are marked secret where they are; other rows get a
+/// secret variable of their own.
+fn visit_kvs(kvs: &mut [KeyValue], place: &str, kind: &'static str, prefix: &str, vars: bool, coll: Option<Uuid>, f: &mut Visit) {
     for kv in kvs.iter_mut() {
-        if (skip_secret && kv.secret) || !is_sensitive_name(&kv.key) {
+        if (vars && kv.secret) || !is_sensitive_name(&kv.key) {
             continue;
         }
         let lower = kv.key.to_ascii_lowercase();
@@ -100,15 +107,26 @@ fn visit_kvs(kvs: &mut [KeyValue], place: &str, kind: &'static str, prefix: &str
             field: format!("{} {}", crate::i18n::tr(kind), kv.key),
             name: if prefix.is_empty() { kv.key.trim().to_string() } else { vault::name_for(&format!("{prefix} {}", kv.key)) },
             scheme: lower.contains("authorization"),
+            coll,
         };
-        f(&spot, &mut kv.value);
+        if vars {
+            f(&spot, &mut kv.value, Some(&mut kv.secret));
+        } else {
+            f(&spot, &mut kv.value, None);
+        }
     }
 }
 
-fn visit_auth(auth: &mut Auth, place: &str, prefix: &str, f: &mut Visit) {
+fn visit_auth(auth: &mut Auth, place: &str, prefix: &str, coll: Uuid, f: &mut Visit) {
     let mut one = |field: &'static str, value: &mut String| {
-        let spot = Spot { place, field: crate::i18n::tr(field).to_string(), name: vault::name_for(&format!("{prefix} {field}")), scheme: false };
-        f(&spot, value);
+        let spot = Spot {
+            place,
+            field: crate::i18n::tr(field).to_string(),
+            name: vault::name_for(&format!("{prefix} {field}")),
+            scheme: false,
+            coll: Some(coll),
+        };
+        f(&spot, value, None);
     };
     match auth {
         Auth::Bearer { token } => one(crate::tk!("Bearer token"), token),
@@ -127,20 +145,21 @@ fn visit_auth(auth: &mut Auth, place: &str, prefix: &str, f: &mut Visit) {
     }
 }
 
-fn visit_items(items: &mut [Item], path: &str, f: &mut Visit) {
+fn visit_items(items: &mut [Item], path: &str, coll: Uuid, f: &mut Visit) {
     for item in items.iter_mut() {
         match item {
             Item::Folder(fo) => {
                 let place = format!("{path} \u{203a} {}", fo.name);
-                visit_auth(&mut fo.auth, &place, &fo.name, f);
-                visit_items(&mut fo.items, &place, f);
+                visit_auth(&mut fo.auth, &place, &fo.name, coll, f);
+                visit_kvs(&mut fo.variables, &place, crate::tk!("Variable"), "", true, Some(coll), f);
+                visit_items(&mut fo.items, &place, coll, f);
             }
             Item::Request(r) => {
                 let place = format!("{path} \u{203a} {}", r.name);
-                visit_auth(&mut r.auth, &place, &r.name, f);
-                visit_kvs(&mut r.headers, &place, crate::tk!("Header"), &r.name, false, f);
-                visit_kvs(&mut r.params, &place, crate::tk!("Parameter"), &r.name, false, f);
-                visit_kvs(&mut r.body.urlencoded, &place, crate::tk!("Form field"), &r.name, false, f);
+                visit_auth(&mut r.auth, &place, &r.name, coll, f);
+                visit_kvs(&mut r.headers, &place, crate::tk!("Header"), &r.name, false, Some(coll), f);
+                visit_kvs(&mut r.params, &place, crate::tk!("Parameter"), &r.name, false, Some(coll), f);
+                visit_kvs(&mut r.body.urlencoded, &place, crate::tk!("Form field"), &r.name, false, Some(coll), f);
                 for ff in r.body.form_data.iter_mut().filter(|ff| matches!(ff.kind, crate::model::FormFieldKind::Text)) {
                     if is_sensitive_name(&ff.key) {
                         let spot = Spot {
@@ -148,8 +167,9 @@ fn visit_items(items: &mut [Item], path: &str, f: &mut Visit) {
                             field: format!("{} {}", crate::i18n::tr(crate::tk!("Form field")), ff.key),
                             name: vault::name_for(&format!("{} {}", r.name, ff.key)),
                             scheme: false,
+                            coll: Some(coll),
                         };
-                        f(&spot, &mut ff.value);
+                        f(&spot, &mut ff.value, None);
                     }
                 }
             }
@@ -161,19 +181,20 @@ fn visit(c: &mut Content, f: &mut Visit) {
     let names: Vec<(uuid::Uuid, String)> = c.collections.iter().map(|x| (x.id, x.name.clone())).collect();
     for env in c.environments.iter_mut() {
         let place = env.name.clone();
-        visit_kvs(&mut env.variables, &place, crate::tk!("Variable"), "", true, f);
+        visit_kvs(&mut env.variables, &place, crate::tk!("Variable"), "", true, None, f);
         for s in env.collections.iter_mut() {
             let coll = names.iter().find(|(id, _)| *id == s.collection).map(|(_, n)| n.as_str()).unwrap_or("");
             let place = format!("{} \u{b7} {coll}", env.name);
-            visit_kvs(&mut s.variables, &place, crate::tk!("Variable"), "", true, f);
+            visit_kvs(&mut s.variables, &place, crate::tk!("Variable"), "", true, Some(s.collection), f);
         }
     }
-    visit_kvs(&mut c.globals, crate::t!("Global variables"), crate::tk!("Variable"), "", true, f);
+    visit_kvs(&mut c.globals, crate::t!("Global variables"), crate::tk!("Variable"), "", true, None, f);
     for col in c.collections.iter_mut() {
         let place = col.name.clone();
-        visit_kvs(&mut col.variables, &place, crate::tk!("Variable"), "", true, f);
-        visit_auth(&mut col.auth, &place, &col.name, f);
-        visit_items(&mut col.items, &place, f);
+        let id = col.id;
+        visit_kvs(&mut col.variables, &place, crate::tk!("Variable"), "", true, Some(id), f);
+        visit_auth(&mut col.auth, &place, &col.name, id, f);
+        visit_items(&mut col.items, &place, id, f);
     }
 }
 
@@ -181,11 +202,21 @@ fn visit(c: &mut Content, f: &mut Visit) {
 pub fn scan(c: &Content) -> Vec<Found> {
     let mut c = c.clone();
     let mut out = Vec::new();
-    visit(&mut c, &mut |spot, value| {
+    visit(&mut c, &mut |spot, value, secret| {
         if let Some(start) = literal_start(value, spot.scheme) {
-            out.push(Found { place: spot.place.to_string(), field: spot.field.clone(), value: value[start..].to_string(), name: spot.name.clone() });
+            out.push(Found {
+                place: spot.place.to_string(),
+                field: spot.field.clone(),
+                value: value[start..].to_string(),
+                name: spot.name.clone(),
+                in_place: secret.is_some(),
+            });
         }
     });
+    let names = move_to_secrets(&mut c);
+    for (f, n) in out.iter_mut().zip(names) {
+        f.name = n;
+    }
     out
 }
 
@@ -200,48 +231,53 @@ pub fn fingerprint(found: &[Found]) -> u64 {
     h.finish()
 }
 
-/// The vault name for a value: the one it already has, or a free name
-/// from `base` (the value is added to `secrets`).
-fn pick_name(secrets: &mut Vec<vault::Secret>, base: &str, value: String) -> String {
-    if let Some(s) = secrets.iter().find(|s| s.value == value) {
-        return s.name.clone();
+/// The variable name for a value in a collection: the secret variable that
+/// already holds it, or a free name from `base` (added to `vars`).
+fn pick_name(vars: &mut Vec<KeyValue>, base: &str, value: String) -> String {
+    if let Some(k) = vars.iter().find(|k| k.secret && k.value == value) {
+        return k.key.clone();
     }
     let base = if base.is_empty() { "secret" } else { base };
-    let name = if secrets.iter().any(|s| s.name == base) {
-        (2..).map(|n| format!("{base}-{n}")).find(|n| !secrets.iter().any(|s| &s.name == n)).unwrap_or_default()
+    let taken = |n: &str, vars: &[KeyValue]| vars.iter().any(|k| k.key == n);
+    let name = if taken(base, vars) {
+        (2..).map(|n| format!("{base}-{n}")).find(|n| !taken(n, vars)).unwrap_or_default()
     } else {
         base.to_string()
     };
-    secrets.push(vault::Secret { name: name.clone(), value });
+    vars.push(KeyValue { secret: true, ..KeyValue::new(name.clone(), value) });
     name
 }
 
-/// Gives each credential found the name [`move_to_vault`] would give it,
-/// given what the vault already has.
-pub fn plan_names(found: &mut [Found], vault: &[vault::Secret]) {
-    let mut secrets = vault.to_vec();
-    for f in found.iter_mut() {
-        f.name = pick_name(&mut secrets, &f.name, f.value.clone());
-    }
-}
-
-/// Moves every credential found to the vault and leaves `{{vault:name}}`
-/// in its place. A value already in the vault reuses its name. Returns how
-/// many were moved.
-pub fn move_to_vault(c: &mut Content, v: &mut Vault) -> Result<usize, String> {
-    let mut secrets = v.secrets().to_vec();
-    let mut moved = 0;
-    visit(c, &mut |spot, value| {
+/// Turns every credential found into a secret variable: a variable is
+/// marked secret where it is, and any other value becomes `{{name}}` with a
+/// secret variable of that name in its collection (one that already holds
+/// the same value is reused). Returns the name for each credential, in the
+/// order [`scan`] lists them.
+pub fn move_to_secrets(c: &mut Content) -> Vec<String> {
+    let mut added: Vec<(Uuid, Vec<KeyValue>)> =
+        c.collections.iter().map(|col| (col.id, col.variables.clone())).collect();
+    let mut names = Vec::new();
+    visit(c, &mut |spot, value, secret| {
         let Some(start) = literal_start(value, spot.scheme) else { return };
-        let secret = value[start..].to_string();
-        let name = pick_name(&mut secrets, &spot.name, secret);
-        value.replace_range(start.., &format!("{{{{{}{name}}}}}", vault::PREFIX));
-        moved += 1;
+        if let Some(mark) = secret {
+            *mark = true;
+            names.push(spot.name.clone());
+            return;
+        }
+        let Some(vars) = spot.coll.and_then(|id| added.iter_mut().find(|(i, _)| *i == id)).map(|(_, v)| v) else { return };
+        let name = pick_name(vars, &spot.name, value[start..].to_string());
+        value.replace_range(start.., &format!("{{{{{name}}}}}"));
+        names.push(name);
     });
-    if moved > 0 {
-        v.save(secrets)?;
+    for (id, vars) in added {
+        if let Some(col) = c.collections.iter_mut().find(|col| col.id == id) {
+            // A variable marked secret above stays marked in `col`.
+            for k in vars.into_iter().skip(col.variables.len()) {
+                col.variables.push(k);
+            }
+        }
     }
-    Ok(moved)
+    names
 }
 
 // ------------------------------------------------- OAuth 2.0 tokens in Git
@@ -350,37 +386,40 @@ mod tests {
     }
 
     #[test]
-    fn moves_to_the_vault() {
-        let dir = std::env::temp_dir().join(format!("reqster-cred-test-{}", Uuid::new_v4()));
-        let mut v = Vault::open_at(&dir, vault::KeyStore::FileOnly);
+    fn turns_them_into_secret_variables() {
         let mut c = sample();
-        assert_eq!(move_to_vault(&mut c, &mut v).unwrap(), 3);
+        let names = move_to_secrets(&mut c);
+        assert_eq!(names, vec!["token", "list-orders-bearer-token", "list-orders-x-api-key"]);
         assert!(scan(&c).is_empty());
-        assert_eq!(c.environments[0].variables[0].value, "{{vault:token}}");
+        // A variable keeps its name and value and is only marked secret.
+        let v = &c.environments[0].variables[0];
+        assert!(v.secret && v.value == "t-1");
         let Item::Request(r) = &c.collections[0].items[0] else { panic!() };
-        assert_eq!(r.auth, Auth::Bearer { token: "{{vault:list-orders-bearer-token}}".into() });
-        assert_eq!(r.headers[1].value, "{{vault:list-orders-x-api-key}}");
-        assert_eq!(v.get("list-orders-x-api-key"), Some("k-999"));
-        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(r.auth, Auth::Bearer { token: "{{list-orders-bearer-token}}".into() });
+        assert_eq!(r.headers[1].value, "{{list-orders-x-api-key}}");
+        let k = c.collections[0].variables.iter().find(|k| k.key == "list-orders-x-api-key").unwrap();
+        assert!(k.secret && k.value == "k-999");
     }
 
     #[test]
     fn planned_names_match_the_move() {
         let mut c = sample();
-        c.globals.push(KeyValue::new("token", "t-2"));
-        let mut found = scan(&c);
-        let existing = [vault::Secret { name: "token".into(), value: "other".into() }];
-        plan_names(&mut found, &existing);
-        let dir = std::env::temp_dir().join(format!("reqster-cred-test-{}", Uuid::new_v4()));
-        let mut v = Vault::open_at(&dir, vault::KeyStore::FileOnly);
-        v.save(existing.to_vec()).unwrap();
-        move_to_vault(&mut c, &mut v).unwrap();
-        for f in &found {
-            assert_eq!(v.get(&f.name), Some(f.value.as_str()), "{}", f.name);
+        c.collections[0].variables.push(KeyValue::new("list-orders-x-api-key", "other"));
+        let found = scan(&c);
+        move_to_secrets(&mut c);
+        let vars = &c.collections[0].variables;
+        for f in found.iter().filter(|f| !f.in_place) {
+            assert_eq!(vars.iter().find(|k| k.key == f.name).map(|k| k.value.as_str()), Some(f.value.as_str()), "{}", f.name);
         }
-        let names: std::collections::HashSet<_> = found.iter().map(|f| &f.name).collect();
-        assert_eq!(names.len(), found.len());
-        let _ = std::fs::remove_dir_all(&dir);
+        assert!(found.iter().any(|f| f.name == "list-orders-x-api-key-2"));
+    }
+
+    #[test]
+    fn reuses_a_secret_with_the_same_value() {
+        let mut c = sample();
+        c.collections[0].variables.push(KeyValue { secret: true, ..KeyValue::new("shop-key", "k-999") });
+        let names = move_to_secrets(&mut c);
+        assert_eq!(names[2], "shop-key");
     }
 
     #[test]

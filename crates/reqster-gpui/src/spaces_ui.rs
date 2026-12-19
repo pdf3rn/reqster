@@ -166,6 +166,9 @@ impl Reqster {
                         self.forget_palette_index();
                         self.ws.environments = merged.environments;
                         self.ws.globals = merged.globals;
+                        // A repo can still bring `{{vault:name}}` from an
+                        // older version.
+                        crate::vault_ui::fold_vault(&mut self.ws);
                         if self.ws.active_environment.is_some_and(|id| !self.ws.environments.iter().any(|e| e.id == id)) {
                             self.ws.active_environment = None;
                         }
@@ -240,6 +243,9 @@ impl Reqster {
         self.ws = loaded.workspace;
         self.forget_palette_index();
         self.ws_writable = loaded.writable;
+        if crate::vault_ui::fold_vault(&mut self.ws) && self.ws_writable {
+            let _ = store::save(&self.ws_path, &self.ws);
+        }
         // Settings apply to every space.
         self.ws.settings = settings;
         self.tabs = vec![Tab::new(Request::default(), None)];

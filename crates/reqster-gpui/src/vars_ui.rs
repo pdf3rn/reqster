@@ -147,9 +147,7 @@ impl Reqster {
             }
             let title = this.vars_title(&view);
             let body = this.vars_body(&view, cx);
-            let uses_vault = matches!(this.vdlg.as_ref().map(|d| d.view), Some(VarsView::Request))
-                && this.dlg_reqvars.iter().any(|r| r.var.kind == vars::ReqVarKind::Vault);
-            let (v2, v3) = (view.clone(), view.clone());
+            let v3 = view.clone();
             d.title(title)
                 // Enter does not close the dialog; it ends a rename.
                 .on_ok(move |_, _, cx| {
@@ -162,12 +160,6 @@ impl Reqster {
                     h_flex()
                         .w_full()
                         .gap_2()
-                        .when(uses_vault, |f| {
-                            f.child(crate::ui::btn("vars-vault").icon(Lucide::KeyRound).label(t!("Vault")).on_click(move |_, w, cx| {
-                                w.close_dialog(cx);
-                                let _ = v2.update(cx, |this, cx| this.open_vault_dialog(w, cx));
-                            }))
-                        })
                         .child(div().flex_1())
                         .child(crate::ui::footer(&view, t!("Save"), |this, w, cx| {
                             this.vars_save(w, cx);

@@ -352,6 +352,89 @@ pub fn variables() -> Vec<(String, String)> {
     v.secrets().iter().map(|s| (format!("{PREFIX}{}", s.name), s.value.clone())).collect()
 }
 
+/// The global variable a vault secret ends up as: one with the same name
+/// and value, or a new secret one (`name-2` and so on when the name is
+/// taken by another value).
+fn global_for(ws: &mut crate::model::Workspace, name: &str, value: &str) -> String {
+    let base = if name.is_empty() { "secret" } else { name };
+    for n in std::iter::once(base.to_string()).chain((2..).map(|i| format!("{base}-{i}"))) {
+        match ws.globals.iter_mut().find(|k| k.key == n) {
+            Some(k) if k.value == value => {
+                k.secret = true;
+                return n;
+            }
+            Some(_) => continue,
+            None => {
+                ws.globals.retain(|k| !k.is_blank());
+                ws.globals.push(crate::model::KeyValue { secret: true, ..crate::model::KeyValue::new(n.clone(), value) });
+                return n;
+            }
+        }
+    }
+    unreachable!()
+}
+
+/// Joins the old local vault into the workspace: the first time, every
+/// secret becomes a secret global variable; after that, only one that is
+/// still written as `{{vault:name}}` (as when it comes from a synced repo).
+/// Every `{{vault:name}}` becomes `{{name}}`. Returns whether anything
+/// changed.
+pub fn fold_into(ws: &mut crate::model::Workspace, secrets: &[Secret]) -> bool {
+    let mut changed = false;
+    let mut map: std::collections::HashMap<String, String> = Default::default();
+    if !ws.vault_folded {
+        for s in secrets {
+            let before = ws.globals.len();
+            let to = global_for(ws, &s.name, &s.value);
+            changed |= ws.globals.len() != before;
+            map.insert(s.name.clone(), to);
+        }
+        ws.vault_folded = true;
+    }
+    let text = serde_json::to_string(&(&ws.collections, &ws.environments, &ws.globals)).unwrap_or_default();
+    let open = format!("{{{{{PREFIX}");
+    if !text.contains(&open) {
+        return changed;
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text.as_str();
+    while let Some(at) = rest.find(&open) {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + open.len()..];
+        let Some(end) = after.find("}}") else {
+            out.push_str(&rest[at..]);
+            rest = "";
+            break;
+        };
+        let name = &after[..end];
+        let to = match map.get(name) {
+            Some(n) => n.clone(),
+            None => match secrets.iter().find(|s| s.name == name) {
+                Some(s) => {
+                    let n = global_for(ws, &s.name, &s.value);
+                    map.insert(name.to_string(), n.clone());
+                    n
+                }
+                None => name.to_string(),
+            },
+        };
+        out.push_str(&format!("{{{{{to}}}}}"));
+        rest = &after[end + 2..];
+    }
+    out.push_str(rest);
+    type Parts = (Vec<crate::model::Collection>, Vec<crate::model::Environment>, Vec<crate::model::KeyValue>);
+    if let Ok((collections, environments, globals)) = serde_json::from_str::<Parts>(&out) {
+        // Globals may have grown while rewriting; keep the new ones.
+        let extra: Vec<_> = ws.globals.iter().filter(|k| !globals.iter().any(|g| g.key == k.key)).cloned().collect();
+        ws.collections = collections;
+        ws.environments = environments;
+        ws.globals = globals;
+        ws.globals.extend(extra);
+        changed = true;
+    }
+    changed
+}
+
 /// What a sealed value starts with.
 const SEALED: &str = "rqs1:";
 
@@ -392,6 +475,36 @@ pub fn name_for(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folds_into_global_secrets() {
+        use crate::model::{Collection, Item, KeyValue, Method, Request, Workspace};
+        let mut ws = Workspace::default();
+        let mut c = Collection::new("C");
+        let mut r = Request::new(Method::Get, "https://x.test/{{vault:path}}");
+        r.headers.push(KeyValue::new("X-Key", "{{vault:api-key}}"));
+        c.items.push(Item::Request(r));
+        ws.collections.push(c);
+        ws.globals.push(KeyValue::new("api-key", "something else"));
+        let secrets = vec![
+            Secret { name: "api-key".into(), value: "k1".into() },
+            Secret { name: "path".into(), value: "v1".into() },
+            Secret { name: "unused".into(), value: "u".into() },
+        ];
+        assert!(fold_into(&mut ws, &secrets));
+        let Item::Request(r) = &ws.collections[0].items[0] else { panic!() };
+        assert_eq!(r.url, "https://x.test/{{path}}");
+        assert_eq!(r.headers[0].value, "{{api-key-2}}");
+        fn g(ws: &Workspace, n: &str) -> Option<(String, bool)> {
+            ws.globals.iter().find(|k| k.key == n).map(|k| (k.value.clone(), k.secret))
+        }
+        assert_eq!(g(&ws, "api-key-2"), Some(("k1".into(), true)));
+        assert_eq!(g(&ws, "unused"), Some(("u".into(), true)));
+        // A second time changes nothing, and a deleted one stays deleted.
+        ws.globals.retain(|k| k.key != "unused");
+        assert!(!fold_into(&mut ws, &secrets));
+        assert!(g(&ws, "unused").is_none());
+    }
 
     fn tmp() -> PathBuf {
         let d = std::env::temp_dir().join(format!("reqster-vault-test-{}", uuid::Uuid::new_v4()));

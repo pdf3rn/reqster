@@ -113,7 +113,10 @@ while the headers table suggests values for `Accept`:
   environment can hold a value per collection, like a different `baseUrl`
   for each API.
 - Each variable has a padlock: open (public) or closed (secret). Secret values are
-  saved encrypted with the vault key and never go to the synced repo.
+  saved encrypted on your computer, with the key in the system keychain (or
+  in a file only your user can read when there is no keychain), and go to
+  the synced repo empty. Secrets kept in the old local vault become secret
+  global variables, and `{{vault:name}}` becomes `{{name}}`.
 - Help with every keyboard shortcut (Ctrl+/ or the keyboard button).
 - The mouse cursor shows the hand on everything that can be pressed
   (buttons, tabs, checkboxes and menus) and the text cursor in fields.
@@ -237,7 +240,7 @@ while the headers table suggests values for `Accept`:
   and where it comes from; change it there and press Enter to save.
 - Before sending, the app checks the URL, headers, parameters, body and
   authorization (also the one inherited from the collection or folder). If a
-  variable or vault secret has no value, it lists them so you can fill them
+  variable has no value, it lists them so you can fill them
   in and send, or send anyway. Names a pre-request script sets are not
   counted. It can be turned off in Settings.
 - Secret variables are hidden and shown with the eye; on export they are
@@ -352,17 +355,12 @@ while the headers table suggests values for `Accept`:
       }
   id: 3c7d2b60-20f3-450e-9c17-bfde15a2c1b9
   ```
-- Local vault (in Settings): passwords, tokens and keys kept
-  encrypted on your computer only, with the key in the system keychain (or
-  in a file only your user can read when there is no keychain). Use them as
-  `{{vault:name}}` anywhere a variable works, also from the terminal. They
-  never go to a Git repo.
 - Before syncing with Git, the app looks for credentials written as they
   are (in authorization, headers, parameters, form fields and variables
   with names like token, password or api key). If it finds any, it pauses
   the sync, marks the branch in the status bar and lists them, with one
-  button that moves them all to the vault and leaves `{{vault:name}}` in
-  their place. OAuth 2.0 tokens obtained by the app are not pushed either.
+  button that makes them all secret: a variable is marked secret, and any
+  other value becomes `{{name}}` with a secret variable in its collection. OAuth 2.0 tokens obtained by the app are not pushed either.
 
 ## Download
 
@@ -556,7 +554,7 @@ crates/
                  MQTT, gRPC, mock server, scripts,
                  code generation, JSON, XML and HTML formatting, search,
                  import and export, cURL, saving and backups, workspaces,
-                 Git sync, the local vault and translations
+                 Git sync, secret values and translations
                  (locales/es.txt)
   reqster-gpui   desktop application (GPUI)
   reqster-cli    terminal tool

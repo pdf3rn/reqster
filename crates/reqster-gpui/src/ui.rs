@@ -696,14 +696,6 @@ impl Reqster {
             )
             .child(div().w(px(4.)))
             .child(
-                crate::ui::btn("top-vault")
-                    .icon(Lucide::KeyRound)
-                    .small()
-                    .ghost()
-                    .tooltip(t!("Vault"))
-                    .on_click(cx.listener(|this, _, w, cx| this.open_vault_dialog(w, cx))),
-            )
-            .child(
                 crate::ui::btn("top-settings")
                     .icon(IconName::Settings)
                     .small()

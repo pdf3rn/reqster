@@ -1720,6 +1720,10 @@ pub struct Workspace {
     pub globals: Vec<KeyValue>,
     pub history: VecDeque<HistoryEntry>,
     pub settings: Settings,
+    /// The old local vault's secrets were already added as secret global
+    /// variables (see [`crate::vault::fold_into`]).
+    #[serde(skip_serializing_if = "is_false")]
+    pub vault_folded: bool,
 }
 
 /// Where to drop an item dragged in the tree.
