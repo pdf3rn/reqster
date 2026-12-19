@@ -128,16 +128,32 @@ fn main() {
                 KeyBinding::new("cmd-shift-c", ShowCode, None),
             ]);
             let bounds = Bounds::centered(None, size(px(1280.), px(820.)), cx);
+            // The app's own title bar (the default) draws the window buttons
+            // in the top bar; the system one keeps the usual frame.
+            let own_bar = !reqster_core::spaces::load_index().system_title_bar;
+            let base = if own_bar {
+                WindowOptions {
+                    titlebar: Some(TitlebarOptions {
+                        title: Some("Reqster".into()),
+                        ..gpui_kit::component::TitleBar::title_bar_options()
+                    }),
+                    #[cfg(target_os = "linux")]
+                    window_decorations: Some(WindowDecorations::Client),
+                    ..gpui_kit::component::TitleBar::window_options()
+                }
+            } else {
+                WindowOptions {
+                    titlebar: Some(TitlebarOptions { title: Some("Reqster".into()), ..Default::default() }),
+                    ..Default::default()
+                }
+            };
             gpui_kit::open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    titlebar: Some(TitlebarOptions {
-                        title: Some("Reqster".into()),
-                        ..Default::default()
-                    }),
+                    window_min_size: Some(size(px(720.), px(480.))),
                     app_id: Some("dev.reqster.Reqster".into()),
                     icon: window_icon(),
-                    ..Default::default()
+                    ..base
                 },
                 cx,
                 |window, cx| {

@@ -94,6 +94,9 @@ pub struct SpaceIndex {
     /// Text size: empty is small, or "normal" / "large".
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text_size: String,
+    /// Use the system's window title bar instead of the app's own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub system_title_bar: bool,
 }
 
 impl Default for SpaceIndex {
@@ -105,6 +108,7 @@ impl Default for SpaceIndex {
             language: String::new(),
             theme: String::new(),
             text_size: String::new(),
+            system_title_bar: false,
         }
     }
 }

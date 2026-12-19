@@ -294,6 +294,8 @@ while the headers table suggests values for `Accept`:
   are kept). If the data file turns out damaged, the app sets it aside and
   opens the most recent healthy backup.
 - Dark and light themes.
+- Its own title bar: the top bar holds the window buttons and moves the
+  window. It can be turned off in Settings, General, to use the system one.
 - Its own icon in the window and the applications menu, and icons on tabs,
   buttons and menus.
 

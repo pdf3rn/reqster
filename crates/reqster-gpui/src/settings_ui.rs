@@ -195,6 +195,15 @@ impl Reqster {
     }
 
     /// Puts the text size ("" small, "normal" or "large") and remembers it.
+    /// Chooses between the app's own title bar and the system one. The
+    /// window keeps its bar until the app restarts.
+    pub fn set_own_title_bar(&mut self, on: bool, cx: &mut Cx) {
+        self.spaces.system_title_bar = !on;
+        let _ = reqster_core::spaces::save_index(&self.spaces);
+        self.title_bar_changed = self.own_title_bar != on;
+        cx.notify();
+    }
+
     pub fn set_text_size(&mut self, size: &str, window: &mut Window, cx: &mut Cx) {
         if self.spaces.text_size != size {
             self.spaces.text_size = size.to_string();
@@ -351,6 +360,18 @@ impl Reqster {
                         |this, ix, w, cx| this.set_text_size(["", "normal", "large"][ix], w, cx),
                         cx,
                     ),
+                    cx,
+                ),
+                row(
+                    t!("Reqster's own title bar"),
+                    self.title_bar_changed.then(|| t!("Applies after restarting the app.")),
+                    {
+                        let view = cx.entity().downgrade();
+                        Switch::new("set-title-bar").checked(!self.spaces.system_title_bar).on_click(move |on: &bool, _, cx| {
+                            let on = *on;
+                            let _ = view.update(cx, |this, cx| this.set_own_title_bar(on, cx));
+                        })
+                    },
                     cx,
                 ),
                 row(

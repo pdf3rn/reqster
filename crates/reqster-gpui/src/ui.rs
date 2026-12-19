@@ -577,7 +577,7 @@ impl Render for Reqster {
 impl Reqster {
     // ================= top bar =================
 
-    fn render_topbar(&mut self, _: &mut Window, cx: &mut Cx) -> impl IntoElement {
+    fn render_topbar(&mut self, _: &mut Window, cx: &mut Cx) -> AnyElement {
         let view = cx.entity().downgrade();
         let env_label = self
             .ws
@@ -592,10 +592,12 @@ impl Reqster {
             .collect();
         let active_env = self.ws.active_environment;
         let env_color = self.ws.active_env().and_then(|e| e.color.as_deref()).and_then(palette::env_color);
-        h_flex()
-            .h(px(44.))
-            .pl_4()
-            .pr_3()
+        let own_bar = self.own_title_bar;
+        let bar = h_flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .when(!own_bar, |d| d.pl_4().pr_3())
             .gap_1()
             .child(
                 h_flex()
@@ -702,7 +704,22 @@ impl Reqster {
                     .ghost()
                     .tooltip(t!("Settings"))
                     .on_click(cx.listener(|this, _, w, cx| this.open_settings_dialog(w, cx))),
-            )
+            );
+        if own_bar {
+            // Drag to move, double click to maximize, and the window buttons
+            // at the end.
+            gpui_kit::component::TitleBar::new()
+                .h(px(44.))
+                // macOS keeps room for its window buttons on the left.
+                .when(!cfg!(target_os = "macos"), |d| d.pl_4())
+                .pr_2()
+                .bg(cx.theme().sidebar)
+                .border_b_0()
+                .child(bar.pr_2())
+                .into_any_element()
+        } else {
+            h_flex().h(px(44.)).child(bar).into_any_element()
+        }
     }
 
     // ================= sidebar =================

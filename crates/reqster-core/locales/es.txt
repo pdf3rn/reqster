@@ -3869,3 +3869,9 @@ Sincronización en pausa: este espacio tiene contraseñas o tokens escritos tal 
 
 {n} credentials are now secret.
 {n} credenciales ahora son secretas.
+
+Applies after restarting the app.
+Se aplica al reiniciar la app.
+
+Reqster's own title bar
+Barra de título propia de Reqster

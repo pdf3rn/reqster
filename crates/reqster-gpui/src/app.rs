@@ -286,6 +286,10 @@ pub struct Reqster {
     pub set_error: Option<String>,
     /// The language was changed while the app is open.
     pub lang_changed: bool,
+    /// The window was opened with the app's own title bar.
+    pub own_title_bar: bool,
+    /// The title bar choice changed and applies after a restart.
+    pub title_bar_changed: bool,
     /// New published version, if any.
     pub update: Option<reqster_core::update_check::Release>,
     pub dlg_pre: Entity<EditorState>,
@@ -781,6 +785,8 @@ impl Reqster {
             set_section: 0,
             set_error: None,
             lang_changed: false,
+            own_title_bar: !spaces.system_title_bar,
+            title_bar_changed: false,
             update: None,
             dlg_pre,
             dlg_test,
