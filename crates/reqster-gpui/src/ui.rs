@@ -610,12 +610,13 @@ impl Reqster {
             .child(div().w(px(10.)))
             .child(div().w(px(1.)).h(px(18.)).bg(cx.theme().border))
             .child(div().w(px(6.)))
-            .child(self.render_space_switcher(cx))
+            .child(no_drag(self.render_space_switcher(cx)))
             .child(div().w(px(10.)))
             .child(div().flex_1().min_w(px(12.)))
             .child(
                 h_flex()
                     .id("top-search")
+                    .occlude()
                     .w(px(300.))
                     .flex_shrink(1.)
                     .min_w(px(160.))
@@ -637,7 +638,7 @@ impl Reqster {
             )
             .child(div().flex_1().min_w(px(12.)))
             .when_some(self.update.clone(), |row, r| {
-                row.child(
+                row.child(no_drag(
                     crate::ui::btn("top-update")
                         .icon(Lucide::Download)
                         .label(t!("Version {v}", v = r.version))
@@ -645,10 +646,10 @@ impl Reqster {
                         .primary()
                         .tooltip(t!("Open the download page"))
                         .on_click(move |_, _, cx| cx.open_url(&r.url)),
-                )
+                ))
                 .child(div().w(px(6.)))
             })
-            .child(
+            .child(no_drag(
                 crate::ui::btn("top-env")
                     .map(|b| match env_color {
                         Some(c) => b
@@ -695,16 +696,16 @@ impl Reqster {
                                     .on_click(act(&view, |this, w, cx| this.open_new_env(w, cx))),
                             )
                     }),
-            )
+            ))
             .child(div().w(px(4.)))
-            .child(
+            .child(no_drag(
                 crate::ui::btn("top-settings")
                     .icon(IconName::Settings)
                     .small()
                     .ghost()
                     .tooltip(t!("Settings"))
                     .on_click(cx.listener(|this, _, w, cx| this.open_settings_dialog(w, cx))),
-            );
+            ));
         if own_bar {
             // Drag to move, double click to maximize, and the window buttons
             // at the end.
@@ -3072,4 +3073,11 @@ impl Reqster {
                 )
         });
     }
+}
+
+/// Keeps a control in the title bar clickable. The bar is a drag area, and on
+/// Windows the system takes a press anywhere in it as a move of the window
+/// unless something on top blocks the mouse.
+fn no_drag(e: impl IntoElement) -> Div {
+    div().flex_none().occlude().child(e)
 }
