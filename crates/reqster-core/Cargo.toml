@@ -38,6 +38,7 @@ thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "fs", "time", "net", "io-util"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tokio-stream = "0.1"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots", "connect"] }
 tonic = { version = "0.14", default-features = false, features = ["transport", "codegen"] }
 tonic-reflection = "0.14"

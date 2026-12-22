@@ -258,8 +258,15 @@ while the headers table suggests values for `Accept`:
   iteration, available in `rq.iterationData` and as `{{variable}}`).
   gRPC requests run; WebSocket, SSE, Socket.IO and MQTT requests are
   skipped.
-- Import collections and environments in the JSON v2.0 and v2.1 format, and
-  cURL commands.
+- Import collections, environments and global variables in the JSON v2.0
+  and v2.1 format, and cURL commands. Pick several files, a folder or a
+  .zip, paste a link, or drop files anywhere on the window. A preview shows
+  what was found before anything changes: choose what comes in, which
+  collection each environment is for, and whether something that already
+  exists is updated, copied or skipped. Updating keeps the same collection,
+  so open tabs and history still point at it, and keeps values you already
+  filled in when the file brings them empty. The preview also warns about
+  script functions and authorization types Reqster does not have.
 - Import OpenAPI 3 and Swagger 2 specs, in JSON or YAML: one folder per tag,
   one request per operation with its parameters, a sample body built from
   the schema and the declared authentication. The base address goes in the

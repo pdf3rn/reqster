@@ -273,6 +273,43 @@ impl HttpClient {
         Ok(crate::update_check::parse_release(&text))
     }
 
+    /// Downloads a file to import: its name (from the link) and its bytes.
+    /// A web page is refused, since it usually means the link needs a
+    /// sign-in or points to a page about the file.
+    pub async fn fetch_import(&self, url: &str) -> Result<(String, Vec<u8>), HttpError> {
+        let url = crate::import_plan::raw_link(url);
+        let res = self
+            .plain
+            .0
+            .get(&url)
+            .header(reqwest::header::USER_AGENT, concat!("Reqster/", env!("CARGO_PKG_VERSION")))
+            .header(reqwest::header::ACCEPT, "application/json, application/yaml, text/yaml, application/zip, */*")
+            .timeout(std::time::Duration::from_secs(60))
+            .send()
+            .await
+            .map_err(|e| HttpError::Client(e.to_string()))?;
+        if !res.status().is_success() {
+            return Err(HttpError::Client(t!("The link answered {status}.", status = res.status())));
+        }
+        let html = res
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(|v| v.starts_with("text/html"))
+            .unwrap_or(false);
+        if html {
+            return Err(HttpError::Client(t!("The link opens a web page, not a file. It may need a sign-in.").to_string()));
+        }
+        let name = res
+            .url()
+            .path_segments()
+            .and_then(|mut s| s.next_back().map(|x| x.to_string()))
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| res.url().host_str().unwrap_or("link").to_string());
+        let bytes = res.bytes().await.map_err(|e| HttpError::Client(e.to_string()))?;
+        Ok((name, bytes.to_vec()))
+    }
+
     /// Refreshes the token with the saved refresh token.
     pub async fn oauth2_refresh(&self, o: &OAuth2, scope: &VarScope) -> Result<crate::oauth2::Token, HttpError> {
         let r = crate::oauth2::resolved(o, scope);

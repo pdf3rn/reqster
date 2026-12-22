@@ -1157,20 +1157,8 @@ cURL convertido: {method} con {part}.
 cURL converted: {method} with {parts} and {last}.
 cURL convertido: {method} con {parts} y {last}.
 
-There is nothing to import.
-No hay nada para importar.
-
 cURL imported into a new tab.
 cURL importado en una pestaña nueva.
-
-Collection '{name}' imported with {n} requests.
-Colección «{name}» importada con {n} peticiones.
-
-Environment '{name}' imported.
-Entorno «{name}» importado.
-
-Collection, environment or OpenAPI
-Colección, entorno u OpenAPI
 
 All files
 Todos los archivos
@@ -3881,3 +3869,147 @@ de la app: {value}
 
 from the collection
 de la colección
+
+Paste a link, a cURL command or the text of a collection
+Pegá un enlace, un comando cURL o el texto de una colección
+
+The link answered {status}.
+El enlace respondió {status}.
+
+The link opens a web page, not a file. It may need a sign-in.
+El enlace abre una página web, no un archivo. Puede que pida iniciar sesión.
+
+'{name}' is not a text file.
+'{name}' no es un archivo de texto.
+
+Could not open the .zip: {e}
+No se pudo abrir el .zip: {e}
+
+Could not read the folder: {e}
+No se pudo leer la carpeta: {e}
+
+same requests
+mismas peticiones
+
+{n} change value
+{n} cambian de valor
+
+{n} items use {k} authorization, which Reqster does not have. They come in without it.
+{n} elementos usan autorización {k}, que Reqster no tiene. Entran sin autorización.
+
+{n} new
+{n} nuevas
+
+{n} removed
+{n} se quitan
+
+{n} scripts use {m}, which Reqster does not have. They are kept as written.
+{n} scripts usan {m}, que Reqster no tiene. Quedan escritos tal cual.
+
+All collections
+Todas las colecciones
+
+Already exists
+Ya existe
+
+Back
+Volver
+
+Choose files or paste something to import.
+Elegí archivos o pegá algo para importar.
+
+Choose files…
+Elegir archivos…
+
+Choose folder…
+Elegir carpeta…
+
+Collections, environments or OpenAPI
+Colecciones, entornos u OpenAPI
+
+Collections, environments, global variables and OpenAPI, in JSON or YAML
+Colecciones, entornos, variables globales y OpenAPI, en JSON o YAML
+
+Continue
+Continuar
+
+Could not read {name}: {e}
+No se pudo leer {name}: {e}
+
+Downloading…
+Descargando…
+
+Drop files, a folder or a .zip here
+Soltá acá archivos, una carpeta o un .zip
+
+Everything comes in, but this will not work the same:
+Se importa todo, pero esto no va a funcionar igual:
+
+For
+Para
+
+From {origin}
+De {origin}
+
+Import 1
+Importar 1
+
+Import 1 item
+Importar 1 elemento
+
+Import {n}
+Importar {n}
+
+Import {n} items
+Importar {n} elementos
+
+No collection, environment, global variables or OpenAPI spec found in {origin}.
+No se encontró ninguna colección, entorno, variables globales ni especificación OpenAPI en {origin}.
+
+Not recognized, left out: {names}
+No se reconocieron y quedan afuera: {names}
+
+Skip
+Omitir
+
+Update
+Actualizar
+
+or paste
+o pegá
+
+pasted text
+texto pegado
+
+{names} and {n} more
+{names} y {n} más
+
+{n} files
+{n} archivos
+
+Drop to import
+Soltá para importar
+
+Files, folders or a .zip
+Archivos, carpetas o un .zip
+
+1 script uses {m}, which Reqster does not have. It is kept as written.
+1 script usa {m}, que Reqster no tiene. Queda escrito tal cual.
+
+1 item uses {k} authorization, which Reqster does not have. It comes in without it.
+1 elemento usa autorización {k}, que Reqster no tiene. Entra sin autorización.
+
+1 new
+1 nueva
+
+1 removed
+1 se quita
+
+1 changes value
+1 cambia de valor
+
+Imported 1 item.
+Se importó 1 elemento.
+
+Imported {n} items.
+Se importaron {n} elementos.

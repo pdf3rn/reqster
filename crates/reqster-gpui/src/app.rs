@@ -273,6 +273,8 @@ pub struct Reqster {
     pub dlg_name: Entity<InputState>,
     pub dlg_name2: Entity<InputState>,
     pub dlg_text: Entity<TextareaState>,
+    /// The import preview being shown.
+    pub imp: Option<crate::import_ui::ImportDlg>,
     pub dlg_kv: Entity<KvEditor>,
     /// Variables ticked in the "Add missing ones" list.
     pub vars_pick: Vec<String>,
@@ -479,8 +481,8 @@ impl Reqster {
         let repo_msg = cx.new(|cx| TextareaState::new(window, cx).rows(2).placeholder(t!("Commit message")));
         let dlg_text = cx.new(|cx| {
             TextareaState::new(window, cx)
-                .rows(12)
-                .placeholder(t!("Paste a collection, an environment, an OpenAPI spec or a cURL command"))
+                .rows(3)
+                .placeholder(t!("Paste a link, a cURL command or the text of a collection"))
         });
         let dlg_kv = cx.new(|cx| KvEditor::new("dlgkv", t!("Variable"), t!("Value"), window, cx).for_variables(window, cx).outer_bar().movable());
 
@@ -786,6 +788,7 @@ impl Reqster {
             dlg_name,
             dlg_name2,
             dlg_text,
+            imp: None,
             dlg_kv,
             vars_pick: Vec::new(),
             dlg_coll: None,
@@ -1038,7 +1041,7 @@ impl Reqster {
         let areas: [(&Entity<TextareaState>, &str); 4] = [
             (&self.grpc_protos, t!("/path/to/service.proto (one per line)")),
             (&self.grpc_imports, t!("Folders for imports (one per line, optional)")),
-            (&self.dlg_text, t!("Paste a collection, an environment, an OpenAPI spec or a cURL command")),
+            (&self.dlg_text, t!("Paste a link, a cURL command or the text of a collection")),
             (&self.repo_msg, t!("Commit message")),
         ];
         for (e, ph) in areas {
@@ -2048,53 +2051,6 @@ impl Reqster {
         window.toast(note, cx);
         cx.notify();
         true
-    }
-
-    // ---------- import ----------
-
-    pub fn import_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) -> Result<(), String> {
-        let t = text.trim();
-        if t.is_empty() {
-            return Err(t!("There is nothing to import.").into());
-        }
-        if t.starts_with("curl") {
-            let req = curl::from_curl(t).map_err(|e| e.to_string())?;
-            self.open_request(req, None, window, cx);
-            window.toast(t!("cURL imported into a new tab."), cx);
-            return Ok(());
-        }
-        match interchange::import(t).map_err(|e| e.to_string())? {
-            interchange::Imported::Collection(c) => {
-                let msg = t!("Collection '{name}' imported with {n} requests.", name = c.name, n = c.requests().len());
-                self.ws.collections.push(c);
-                self.side_section = 0;
-                window.toast(msg, cx);
-            }
-            interchange::Imported::Environment(e) => {
-                let msg = t!("Environment '{name}' imported.", name = e.name);
-                self.ws.environments.push(e);
-                self.side_section = 1;
-                window.toast(msg, cx);
-            }
-        }
-        self.persist();
-        cx.notify();
-        Ok(())
-    }
-
-    /// Picks a file and imports it directly, without going through the text
-    /// box (a large spec would make it slow).
-    pub fn pick_import_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let dialog = rfd::AsyncFileDialog::new()
-            .add_filter(t!("Collection, environment or OpenAPI"), &["json", "yaml", "yml"])
-            .add_filter(t!("All files"), &["*"]);
-        crate::file_dialog::open(dialog, window, cx, |this, path, window, cx| match std::fs::read_to_string(&path) {
-            Ok(text) => match this.import_text(&text, window, cx) {
-                Ok(()) => window.close_dialog(cx),
-                Err(e) => window.toast(t!("Could not import: {e}", e = e), cx),
-            },
-            Err(e) => window.toast(t!("Could not read the file: {e}", e = e), cx),
-        });
     }
 
     // ---------- environments ----------

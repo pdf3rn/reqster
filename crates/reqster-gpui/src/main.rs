@@ -5,6 +5,7 @@
 
 mod app;
 mod file_dialog;
+mod import_ui;
 mod vars_ui;
 mod reqvars_ui;
 mod statusbar_ui;

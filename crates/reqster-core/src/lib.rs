@@ -32,6 +32,7 @@ pub mod net;
 pub mod oauth2;
 pub mod openapi;
 pub mod interchange;
+pub mod import_plan;
 pub mod script;
 pub mod sse;
 pub mod store;

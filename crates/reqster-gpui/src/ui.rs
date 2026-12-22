@@ -15,7 +15,7 @@ use gpui_kit::component::{
     button::{Button, ButtonVariants as _},
     checkbox::Checkbox,
     h_flex,
-    input::{Editor, Input, Textarea},
+    input::{Editor, Input},
     menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem},
     resizable_panel,
     scroll::ScrollableElement as _,
@@ -520,8 +520,13 @@ impl Render for Reqster {
         let theme = cx.theme();
         let canvas = theme.sidebar;
         let fg = theme.foreground;
+        let accent = theme.primary;
+        let card = theme.background;
+        let muted_fg = theme.muted_foreground;
         v_flex()
             .id("reqster")
+            .group("reqster-root")
+            .relative()
             .key_context("Reqster")
             .track_focus(&self.focus)
             .size_full()
@@ -571,6 +576,33 @@ impl Render for Reqster {
                 ),
             )
             .child(self.render_statusbar(cx))
+            // Files dropped anywhere on the window are imported.
+            .on_drop(cx.listener(|this, p: &ExternalPaths, w, cx| this.import_paths(p.paths().to_vec(), false, w, cx)))
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(accent.opacity(0.12))
+                    .opacity(0.)
+                    .group_drag_over::<ExternalPaths>("reqster-root", |s| s.opacity(1.))
+                    .child(
+                        v_flex()
+                            .items_center()
+                            .gap_1()
+                            .px_10()
+                            .py_6()
+                            .rounded(px(12.))
+                            .border_2()
+                            .border_dashed()
+                            .border_color(accent)
+                            .bg(card.opacity(0.92))
+                            .child(div().text_title().font_weight(FontWeight::SEMIBOLD).child(t!("Drop to import")))
+                            .child(div().text_meta().text_color(muted_fg).child(t!("Files, folders or a .zip"))),
+                    ),
+            )
     }
 }
 
@@ -2668,39 +2700,6 @@ pub(crate) fn footer(view: &WeakEntity<Reqster>, ok: &'static str, f: impl Fn(&m
 }
 
 impl Reqster {
-    pub fn open_import_dialog(&mut self, window: &mut Window, cx: &mut Cx) {
-        self.dlg_text.update(cx, |s, cx| s.set_value("", window, cx));
-        let view = cx.entity().downgrade();
-        let text = self.dlg_text.clone();
-        window.open_dialog(cx, move |d, _, _| {
-            let d = d.entrance(crate::ui::DIALOG_ENTRANCE);
-            d.title(t!("Import"))
-                .w(px(680.))
-                .child(
-                    v_flex()
-                        .gap_2()
-                        .child(Textarea::new(&text).h(px(280.)))
-                        .child(
-                            crate::ui::btn("imp-file")
-                                .icon(Lucide::FileUp)
-                                .label(t!("Choose file…"))
-                                .small()
-                                .on_click(act(&view, |this, w, cx| this.pick_import_file(w, cx))),
-                        ),
-                )
-                .footer(footer(&view, t!("Import"), |this, w, cx| {
-                    let t = this.dlg_text.read(cx).value().to_string();
-                    match this.import_text(&t, w, cx) {
-                        Ok(()) => true,
-                        Err(e) => {
-                            w.toast(t!("Could not import: {e}", e = e), cx);
-                            false
-                        }
-                    }
-                }))
-        });
-    }
-
     pub fn open_name_dialog(&mut self, kind: NameDialog, window: &mut Window, cx: &mut Cx) {
         let (title, current) = match kind {
             NameDialog::NewCollection => (t!("New collection"), String::new()),

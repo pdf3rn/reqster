@@ -44,6 +44,23 @@ pub fn open_many<T: 'static>(
     .detach();
 }
 
+/// Asks for a folder.
+pub fn open_folder<T: 'static>(
+    dialog: AsyncFileDialog,
+    window: &mut Window,
+    cx: &mut Context<T>,
+    done: impl FnOnce(&mut T, PathBuf, &mut Window, &mut Context<T>) + 'static,
+) {
+    let pick = dialog.pick_folder();
+    cx.spawn_in(window, async move |this, cx| {
+        if let Some(dir) = pick.await {
+            let path = dir.path().to_path_buf();
+            let _ = this.update_in(cx, |this, w, cx| done(this, path, w, cx));
+        }
+    })
+    .detach();
+}
+
 /// Asks where to save a file, suggesting `name`.
 pub fn save<T: 'static>(
     name: impl Into<String>,
