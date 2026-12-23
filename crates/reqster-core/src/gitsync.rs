@@ -86,6 +86,10 @@ type R<T> = Result<T, SyncError>;
 fn git_cmd(dir: &Path) -> Command {
     let mut c = Command::new("git");
     c.arg("-C").arg(dir);
+    // Windows limits paths to 260 characters unless git is told it may go
+    // past that; nested folders with long names reach it. The hint git adds
+    // about it would otherwise be the last line of every such error.
+    c.args(["-c", "core.longpaths=true", "-c", "advice.nameTooLong=false"]);
     // Never wait for a password typed by hand.
     c.env("GIT_TERMINAL_PROMPT", "0");
     if std::env::var_os("GIT_SSH_COMMAND").is_none() {
@@ -131,8 +135,20 @@ fn ok(dir: &Path, args: &[&str]) -> R<String> {
 /// Turns the most common git errors into plain words.
 fn explain(err: &str) -> String {
     let e = err.to_lowercase();
-    let first = err.lines().last().unwrap_or(err).trim().to_string();
-    if e.contains("could not read username") || e.contains("authentication failed") || e.contains("permission denied") {
+    // The line that says what went wrong: the last one that is not one of
+    // git's hints on how to silence or fix it.
+    let lines: Vec<&str> = err.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("hint:")).collect();
+    let first = lines
+        .iter()
+        .rev()
+        .find(|l| l.starts_with("error:") || l.starts_with("fatal:"))
+        .or(lines.last())
+        .copied()
+        .unwrap_or(err.trim())
+        .to_string();
+    if e.contains("filename too long") {
+        t!("A file name in the repo is too long for Windows. Shorten the names of deep folders or requests, or turn on long paths in Windows.").into()
+    } else if e.contains("could not read username") || e.contains("authentication failed") || e.contains("permission denied") {
         t!("The repo asked for credentials and none are saved. Set up an SSH key or the git credential manager.").into()
     } else if e.contains("repository not found") || e.contains("does not appear to be a git repository") || e.contains("not found") {
         t!("The repo was not found. Check the address and that you have access.").into()
@@ -683,6 +699,14 @@ pub fn status(dir: &Path, cfg: &GitSync, local: &Content) -> R<RepoStatus> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn explain_skips_git_hints() {
+        let err = "error: unable to open object x: oops\nhint: Disable this message with \"git config set advice.foo false\"";
+        assert_eq!(super::explain(err), "error: unable to open object x: oops");
+        let long = "error: unable to create file a/b.yaml: Filename too long\nhint: Disable this message with \"git config set advice.nameTooLong false\"";
+        assert!(super::explain(long).contains("too long"));
+    }
+
     use super::*;
     use crate::model::{Item, Method, Request};
     use std::path::PathBuf;

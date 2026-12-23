@@ -4037,3 +4037,7 @@ Se movieron {n} peticiones a '{dest}'.
 
 {n} requests picked
 {n} peticiones elegidas
+
+
+A file name in the repo is too long for Windows. Shorten the names of deep folders or requests, or turn on long paths in Windows.
+Un nombre de archivo del repo es demasiado largo para Windows. Acortá los nombres de las carpetas o peticiones muy anidadas, o activá las rutas largas en Windows.

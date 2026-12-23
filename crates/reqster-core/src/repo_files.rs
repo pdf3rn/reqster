@@ -254,6 +254,9 @@ impl Names {
     }
 }
 
+/// Longest file or folder name written, in characters.
+const MAX_STEM: usize = 60;
+
 /// A name that works as a file name on every system.
 pub fn file_stem(name: &str) -> String {
     let clean: String = name
@@ -261,8 +264,10 @@ pub fn file_stem(name: &str) -> String {
         .map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { '-' } else { c })
         .collect();
     let mut s = clean.trim().trim_start_matches('.').trim_end_matches(['.', ' ']).trim().to_string();
-    if s.chars().count() > 100 {
-        s = s.chars().take(100).collect::<String>().trim_end_matches(['.', ' ']).to_string();
+    // Short enough that a few nested folders stay inside Windows' path
+    // limit, along with the folder Reqster keeps the repo in.
+    if s.chars().count() > MAX_STEM {
+        s = s.chars().take(MAX_STEM).collect::<String>().trim_end_matches(['.', ' ']).to_string();
     }
     if s.is_empty() {
         s = "Untitled".into();
@@ -627,5 +632,6 @@ mod tests {
         assert_eq!(file_stem(""), "Untitled");
         assert_eq!(file_stem("con"), "con_");
         assert_eq!(file_stem("COM1.txt"), "COM1_.txt");
+        assert_eq!(file_stem(&"x".repeat(200)).chars().count(), MAX_STEM);
     }
 }
