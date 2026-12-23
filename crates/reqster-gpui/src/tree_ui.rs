@@ -3,6 +3,7 @@
 //! even with thousands of saved requests.
 
 use crate::palette::TextScale as _;
+use crate::toast::Toast as _;
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -15,7 +16,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use reqster_core::{DropPlace, Item, Method, Request, RequestKind, Workspace, count_requests, fold_text, request_matches, t};
+use reqster_core::{Collection, DropPlace, Item, Method, Request, RequestKind, Workspace, count_requests, fold_text, request_matches, t};
 use uuid::Uuid;
 
 use crate::app::*;
@@ -38,6 +39,8 @@ pub struct DragTreeItem {
     pub badge: Option<(&'static str, Hsla)>,
     /// Where the row was grabbed; the label is offset so it does not cover the target.
     pub grab: Point<Pixels>,
+    /// Requests picked together that move with it (it among them).
+    pub group: Rc<Vec<(Uuid, Uuid)>>,
 }
 
 impl Render for DragTreeItem {
@@ -56,6 +59,7 @@ impl Render for DragTreeItem {
             .text_body()
             .text_color(theme.foreground)
             .child(match self.badge {
+                _ if self.group.len() > 1 => Icon::new(Lucide::Files).small().into_any_element(),
                 Some((t, c)) => div().text_meta().font_weight(FontWeight::BOLD).text_color(c).child(t).into_any_element(),
                 None => Icon::new(IconName::FolderOpen).small().into_any_element(),
             })
@@ -243,6 +247,10 @@ impl Reqster {
             Some(DropHint::Into(id)) => DropPlace::Into(Some(id)),
             None => return,
         };
+        if d.group.len() > 1 {
+            self.move_picked(&d.group, to, place, window, cx);
+            return;
+        }
         if !self.ws.move_item_to(d.cid, d.id, to, place) {
             if d.badge.is_none() && matches!(place, DropPlace::After(_) | DropPlace::Before(_) | DropPlace::Into(Some(_))) && d.cid == to {
                 // Dropping a folder on itself or inside it does nothing.
@@ -274,6 +282,247 @@ impl Reqster {
         self.persist();
         let _ = window;
         cx.notify();
+    }
+
+    // ---------- several requests at once ----------
+
+    /// Ctrl click: adds or takes a request out of the pick. The first one
+    /// also picks the request that is open, so two clicks give two.
+    pub(crate) fn toggle_tree_pick(&mut self, cid: Uuid, rid: Uuid, cx: &mut Context<Self>) {
+        if self.tree_sel.is_empty() {
+            if let Some(open) = self.open_tree_request() {
+                if open != (cid, rid) {
+                    self.tree_sel.push(open);
+                }
+            }
+        }
+        match self.tree_sel.iter().position(|x| *x == (cid, rid)) {
+            Some(i) => {
+                self.tree_sel.remove(i);
+            }
+            None => self.tree_sel.push((cid, rid)),
+        }
+        self.tree_anchor = Some((cid, rid));
+        cx.notify();
+    }
+
+    /// Shift click: picks every request shown between the last click and this one.
+    pub(crate) fn extend_tree_pick(&mut self, cid: Uuid, rid: Uuid, cx: &mut App) {
+        let q = fold_text(self.side_search.read(cx).value().trim());
+        let reqs: Vec<(Uuid, Uuid)> = self
+            .cached_tree_rows(&q)
+            .iter()
+            .filter_map(|r| match r {
+                TreeRow::Req { cid, rid, .. } => Some((*cid, *rid)),
+                _ => None,
+            })
+            .collect();
+        let anchor = self.tree_anchor.or_else(|| self.open_tree_request()).unwrap_or((cid, rid));
+        let a = reqs.iter().position(|x| *x == anchor);
+        let b = reqs.iter().position(|x| *x == (cid, rid));
+        self.tree_sel = match (a, b) {
+            (Some(a), Some(b)) => reqs[a.min(b)..=a.max(b)].to_vec(),
+            _ => vec![(cid, rid)],
+        };
+    }
+
+    /// The saved request open in the active tab, if it is in the tree.
+    fn open_tree_request(&self) -> Option<(Uuid, Uuid)> {
+        let t = self.tab();
+        let cid = t.coll?;
+        self.ws.collection(cid)?.find(t.req.id)?;
+        Some((cid, t.req.id))
+    }
+
+    /// The picked requests that still exist, in tree order.
+    fn picked(&self) -> Vec<(Uuid, Uuid)> {
+        self.tree_sel.iter().copied().filter(|(c, r)| self.ws.collection(*c).and_then(|x| x.find(*r)).is_some()).collect()
+    }
+
+    fn retarget_tabs(&mut self, moved: &[(Uuid, Uuid)], to: Uuid) {
+        for t in &mut self.tabs {
+            if moved.iter().any(|(c, r)| t.coll == Some(*c) && t.req.id == *r) {
+                t.coll = Some(to);
+            }
+        }
+    }
+
+    /// Moves the picked requests to `place`, keeping their order.
+    fn move_picked(&mut self, group: &[(Uuid, Uuid)], to: Uuid, place: DropPlace, window: &mut Window, cx: &mut Context<Self>) {
+        let target = match place {
+            DropPlace::Before(t) | DropPlace::After(t) => Some(t),
+            DropPlace::Into(_) => None,
+        };
+        let mut items: Vec<(Uuid, Uuid)> = group.iter().copied().filter(|(_, r)| Some(*r) != target).collect();
+        if matches!(place, DropPlace::After(_)) {
+            items.reverse();
+        }
+        let mut moved = Vec::new();
+        for (c, r) in items {
+            if self.ws.move_item_to(c, r, to, place) {
+                moved.push((c, r));
+            }
+        }
+        self.retarget_tabs(&moved, to);
+        self.tree_sel = moved.iter().map(|(_, r)| (to, *r)).collect();
+        self.expanded.insert(to);
+        if let DropPlace::Into(Some(f)) = place {
+            self.expanded.insert(f);
+        }
+        self.persist();
+        let _ = window;
+        cx.notify();
+    }
+
+    /// "Move to" for the picked requests.
+    pub(crate) fn move_picked_to(&mut self, to: Uuid, folder: Option<Uuid>, window: &mut Window, cx: &mut Context<Self>) {
+        let group = self.picked();
+        let n = group.len();
+        self.move_picked(&group, to, DropPlace::Into(folder), window, cx);
+        let dest = match folder {
+            Some(f) => self.ws.collection(to).and_then(|c| c.find(f)).map(|i| i.name().to_string()),
+            None => self.ws.collection(to).map(|c| c.name.clone()),
+        }
+        .unwrap_or_default();
+        window.toast(t!("{n} requests moved to '{dest}'.", n = n, dest = dest), cx);
+    }
+
+    pub(crate) fn ask_delete_picked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let n = self.picked().len();
+        if n == 0 {
+            return;
+        }
+        crate::ui_help::confirm_danger(
+            cx.entity().downgrade(),
+            window,
+            cx,
+            t!("Delete the {n} picked requests?", n = n),
+            String::new(),
+            t!("Delete"),
+            |this, w, cx| this.delete_picked(w, cx),
+        );
+    }
+
+    fn delete_picked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let group = self.picked();
+        if group.is_empty() {
+            return;
+        }
+        let mut snaps: Vec<Collection> = Vec::new();
+        let mut tabs = Vec::new();
+        for (c, r) in &group {
+            if !snaps.iter().any(|s| s.id == *c) {
+                if let Some(coll) = self.ws.collection(*c) {
+                    snaps.push(coll.clone());
+                }
+            }
+            if let Some(coll) = self.ws.collection_mut(*c) {
+                coll.remove(*r);
+            }
+            for t in &mut self.tabs {
+                if t.coll == Some(*c) && t.req.id == *r {
+                    t.coll = None;
+                    tabs.push(t.uid);
+                }
+            }
+        }
+        self.tree_sel.clear();
+        self.trash = Some((Trashed::Collections(snaps), tabs));
+        self.persist();
+        let view = cx.entity().downgrade();
+        let note = gpui_kit::component::notification::Notification::new()
+            .message(t!("{n} requests deleted.", n = group.len()))
+            .icon(Icon::new(Lucide::Trash))
+            .action(move |_, _, cx| {
+                let view = view.clone();
+                crate::ui::btn("undo-delete").label(t!("Undo")).on_click(cx.listener(move |note, _, w, cx| {
+                    let _ = view.update(cx, |this, cx| this.undo_delete(w, cx));
+                    note.dismiss(w, cx);
+                }))
+            })
+            .autohide(true);
+        window.toast(note, cx);
+        cx.notify();
+    }
+
+    /// Puts back the collections saved before deleting several requests,
+    /// and reconnects the tabs that were open on them. Returns how many
+    /// requests came back.
+    pub(crate) fn restore_collections(&mut self, colls: Vec<Collection>, tabs: &[Uuid]) -> usize {
+        let mut back = 0;
+        for coll in colls {
+            let before = self.ws.collection(coll.id).map(|c| c.requests().len()).unwrap_or(0);
+            back += coll.requests().len().saturating_sub(before);
+            for t in &mut self.tabs {
+                if tabs.contains(&t.uid) && t.coll.is_none() && coll.find(t.req.id).is_some() {
+                    t.coll = Some(coll.id);
+                }
+            }
+            match self.ws.collections.iter().position(|c| c.id == coll.id) {
+                Some(i) => self.ws.collections[i] = coll,
+                None => self.ws.collections.push(coll),
+            }
+        }
+        back
+    }
+
+    /// Bar under the tree while several requests are picked.
+    pub(crate) fn render_pick_bar(&self, targets: &Rc<Vec<(Uuid, Option<Uuid>, String)>>, cx: &mut Cx) -> Option<AnyElement> {
+        let n = self.picked().len();
+        if n < 2 {
+            return None;
+        }
+        let view = cx.entity().downgrade();
+        let theme = cx.theme();
+        let tg = targets.clone();
+        let v = view.clone();
+        Some(
+            h_flex()
+                .mx_2()
+                .mb_1()
+                .px_2()
+                .py_1()
+                .gap_1()
+                .rounded(px(6.))
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.secondary)
+                .text_meta()
+                .child(div().flex_1().min_w_0().truncate().child(t!("{n} requests picked", n = n)))
+                .child(
+                    crate::ui::btn("pick-move")
+                        .icon(Lucide::FolderInput)
+                        .xsmall()
+                        .ghost()
+                        .tooltip(t!("Move to"))
+                        .dropdown_menu(move |mut menu, _, _| {
+                            for (to_c, to_f, label) in tg.iter().cloned() {
+                                menu = menu.item(PopupMenuItem::new(label).on_click(act(&v, move |this, w, cx| this.move_picked_to(to_c, to_f, w, cx))));
+                            }
+                            menu
+                        }),
+                )
+                .child(
+                    crate::ui::btn("pick-delete")
+                        .icon(Lucide::Trash)
+                        .xsmall()
+                        .ghost()
+                        .tooltip(t!("Delete…"))
+                        .on_click(act(&view, |this, w, cx| this.ask_delete_picked(w, cx))),
+                )
+                .child(
+                    crate::ui::btn("pick-clear")
+                        .icon(IconName::Close)
+                        .xsmall()
+                        .ghost()
+                        .tooltip(t!("Clear the pick"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.tree_sel.clear();
+                            cx.notify();
+                        })),
+                )
+                .into_any_element(),
+        )
     }
 
     fn saved_request(&self, cid: Uuid, rid: Uuid) -> Option<Request> {
@@ -396,7 +645,7 @@ impl Reqster {
             TreeRow::Folder { cid, fid, name, depth, open, scripts } => {
                 let v = view.clone();
                 let tg = targets.clone();
-                let drag = DragTreeItem { cid, id: fid, label: name.clone(), badge: None, grab: Point::default() };
+                let drag = DragTreeItem { cid, id: fid, label: name.clone(), badge: None, grab: Point::default(), group: Rc::default() };
                 let fmenu: MenuFn = Rc::new(move |menu: PopupMenu, w: &mut Window, cx: &mut Context<PopupMenu>| {
                         let menu = menu
                             .item(PopupMenuItem::new(t!("New request")).icon(IconName::Plus).on_click(act(&v, move |this, w, cx| this.add_request_to_folder(cid, fid, w, cx))))
@@ -468,7 +717,19 @@ impl Reqster {
                 let is_active = t.coll == Some(cid) && t.req.id == rid;
                 let v = view.clone();
                 let tg = targets.clone();
-                let drag = DragTreeItem { cid, id: rid, label: name.clone(), badge: Some(badge), grab: Point::default() };
+                let picked = self.tree_sel.contains(&(cid, rid));
+                let group = (picked && self.tree_sel.len() > 1).then(|| Rc::new(self.tree_sel.clone()));
+                let drag = match &group {
+                    Some(g) => DragTreeItem {
+                        cid,
+                        id: rid,
+                        label: t!("{n} requests", n = g.len()).into(),
+                        badge: Some(badge),
+                        grab: Point::default(),
+                        group: g.clone(),
+                    },
+                    None => DragTreeItem { cid, id: rid, label: name.clone(), badge: Some(badge), grab: Point::default(), group: Rc::default() },
+                };
                 let rmenu: MenuFn = Rc::new(move |menu: PopupMenu, w: &mut Window, cx: &mut Context<PopupMenu>| {
                         let menu = menu
                             .item(PopupMenuItem::new(t!("Open")).icon(Lucide::ExternalLink).on_click(act(&v, move |this, w, cx| {
@@ -490,6 +751,11 @@ impl Reqster {
                         .separator()
                         .item(PopupMenuItem::new(t!("Delete…")).icon(Lucide::Trash).danger().on_click(act(&v, move |this, w, cx| this.ask_delete_item(cid, rid, w, cx))))
                 });
+                // On one of several picked requests, the menu acts on all of them.
+                let rmenu = match &group {
+                    Some(g) => selection_menu(view.clone(), targets.clone(), g.len()),
+                    None => rmenu,
+                };
                 marks(base(format!("req-{rid}")), rid)
                     .group(SharedString::from(format!("req-{rid}")))
                     .gap_1()
@@ -512,7 +778,19 @@ impl Reqster {
                     }))
                     .on_drop(cx.listener(move |this, d: &DragTreeItem, w, cx| this.drop_tree_item(d, cid, w, cx)))
                     .when(is_active, |d| d.bg(cx.theme().list_active))
+                    .when(picked, |d| d.bg(accent.opacity(0.16)))
                     .on_click(cx.listener(move |this, ev: &ClickEvent, w, cx| {
+                        let m = ev.modifiers();
+                        if m.secondary(cx) {
+                            this.toggle_tree_pick(cid, rid, cx);
+                            return;
+                        }
+                        if m.shift {
+                            this.extend_tree_pick(cid, rid, cx);
+                            return;
+                        }
+                        this.tree_sel.clear();
+                        this.tree_anchor = Some((cid, rid));
                         if let Some(r) = this.saved_request(cid, rid) {
                             this.open_request(r, Some(cid), w, cx);
                         }
@@ -541,6 +819,26 @@ impl Reqster {
 }
 
 type MenuFn = Rc<dyn Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu>;
+
+/// Menu of a request that is one of several picked.
+fn selection_menu(v: WeakEntity<Reqster>, targets: Rc<Vec<(Uuid, Option<Uuid>, String)>>, n: usize) -> MenuFn {
+    Rc::new(move |menu: PopupMenu, w: &mut Window, cx: &mut Context<PopupMenu>| {
+        let v2 = v.clone();
+        let tg = targets.clone();
+        menu.submenu_with_icon(Some(Icon::new(Lucide::FolderInput)), t!("Move {n} requests to", n = n), w, cx, move |mut sub, _, _| {
+            for (to_c, to_f, label) in tg.iter().cloned() {
+                sub = sub.item(PopupMenuItem::new(label).on_click(act(&v2, move |this, w, cx| this.move_picked_to(to_c, to_f, w, cx))));
+            }
+            sub
+        })
+        .item(PopupMenuItem::new(t!("Clear the pick")).icon(IconName::Close).on_click(act(&v, |this, _, cx| {
+            this.tree_sel.clear();
+            cx.notify();
+        })))
+        .separator()
+        .item(PopupMenuItem::new(t!("Delete {n} requests…", n = n)).icon(Lucide::Trash).danger().on_click(act(&v, |this, w, cx| this.ask_delete_picked(w, cx))))
+    })
+}
 
 /// "..." button that shows while the pointer is over the row and opens the
 /// same menu as a right click.

@@ -175,6 +175,8 @@ pub struct Runner {
 pub enum Trashed {
     Collection { coll: Collection, pos: usize },
     Item { cid: Uuid, parent: Option<Uuid>, pos: usize, item: Item },
+    /// Several requests deleted at once: the collections as they were.
+    Collections(Vec<Collection>),
 }
 
 pub struct Reqster {
@@ -361,6 +363,10 @@ pub struct Reqster {
     pub tree_cache: std::cell::RefCell<crate::tree_ui::TreeCache>,
     /// Where the item being dragged in the tree would land.
     pub drop_hint: Option<crate::tree_ui::DropHint>,
+    /// Requests picked in the tree with Ctrl or Shift (collection, request).
+    pub tree_sel: Vec<(Uuid, Uuid)>,
+    /// Where a Shift click extends the pick from.
+    pub tree_anchor: Option<(Uuid, Uuid)>,
     /// Tab under a dragged tab, and whether the drop lands past it.
     pub tab_drop: Option<(usize, bool)>,
     /// Variables offered after `{{`, shared with the editors.
@@ -838,6 +844,8 @@ impl Reqster {
             jt_scroll: UniformListScrollHandle::new(),
             tree_cache: Default::default(),
             drop_hint: None,
+            tree_sel: Vec::new(),
+            tree_anchor: None,
             tab_drop: None,
             var_list,
             url_var_sel: 0,
@@ -1791,10 +1799,18 @@ impl Reqster {
     /// Puts back the last deleted thing, in the same place.
     pub fn undo_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((what, tabs)) = self.trash.take() else { return };
+        if let Trashed::Collections(colls) = what {
+            let n = self.restore_collections(colls, &tabs);
+            self.persist();
+            window.toast(t!("{n} requests are back.", n = n), cx);
+            cx.notify();
+            return;
+        }
         let name = match &what {
             Trashed::Collection { coll, .. } => t!("Collection '{name}' is back.", name = coll.name),
             Trashed::Item { item: Item::Folder(f), .. } => t!("Folder '{name}' is back.", name = f.name),
             Trashed::Item { item, .. } => t!("'{name}' is back.", name = item.name()),
+            Trashed::Collections(_) => unreachable!(),
         };
         let cid = match what {
             Trashed::Collection { coll, pos } => {
@@ -1803,6 +1819,7 @@ impl Reqster {
                 self.ws.collections.insert(pos, coll);
                 id
             }
+            Trashed::Collections(_) => unreachable!(),
             Trashed::Item { cid, parent, pos, item } => {
                 let Some(c) = self.ws.collection_mut(cid) else {
                     window.toast(t!("The collection no longer exists; it could not be undone."), cx);

@@ -225,7 +225,9 @@ while the headers table suggests values for `Accept`:
 - Collections with their own folders, variables and authorization. Folders
   are created, renamed and deleted from the app.
 - Drag requests and folders in the tree to reorder them, move them into
-  another folder or to another collection.
+  another folder or to another collection. Ctrl+click (Cmd+click on macOS)
+  or Shift+click picks several requests to drag, move or delete together;
+  a delete can be undone.
 - Environments and global variables; `{{variable}}` in the URL, headers,
   body and authorization. Dynamic variables: `{{$guid}}`, `{{$timestamp}}`,
   `{{$isoTimestamp}}`, `{{$randomInt}}`, `{{$randomBoolean}}`.

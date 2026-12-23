@@ -884,6 +884,7 @@ impl Reqster {
             );
         }
         let targets = self.move_targets();
+        let pick_bar = self.render_pick_bar(&targets, cx);
         let count = rows.len();
         list.child(
             div().relative().flex_1().min_h_0().child(
@@ -900,6 +901,7 @@ impl Reqster {
             )
             .vertical_scrollbar(&self.side_tree_scroll),
         )
+        .children(pick_bar)
     }
 
     /// Places something can be moved to: each collection and its folders.

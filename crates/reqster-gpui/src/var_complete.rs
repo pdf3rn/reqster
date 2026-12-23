@@ -199,6 +199,9 @@ impl Reqster {
                 }
                 let ix = this.url_var_sel;
                 this.pick_url_var(ix, w, cx);
+                // Tab also moves to the next control after the action; the
+                // pick keeps the caret in the address.
+                cx.defer_in(w, |this, w, cx| this.url.update(cx, |s, cx| s.focus(w, cx)));
             }))
             .capture_action(cx.listener(|this, _: &Escape, _, cx| match this.url_var_match(cx) {
                 Some(m) => {

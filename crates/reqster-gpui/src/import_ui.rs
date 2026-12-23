@@ -194,7 +194,13 @@ impl Reqster {
         self.rt.spawn(async move {
             let _ = tx.send(client.fetch_import(&link).await);
         });
-        window.toast(t!("Downloading…"), cx);
+        window.toast(
+            gpui_kit::component::notification::Notification::new()
+                .message(t!("Downloading…"))
+                .icon(Icon::new(Lucide::Download))
+                .closable(false),
+            cx,
+        );
         cx.spawn_in(window, async move |this, cx| {
             let Ok(res) = rx.await else { return };
             let res = match res {
@@ -479,7 +485,7 @@ impl Reqster {
         }
         let n = done.added + done.updated;
         let msg = if n == 1 { t!("Imported 1 item.").to_string() } else { t!("Imported {n} items.", n = n) };
-        window.toast(msg, cx);
+        window.toast(gpui_kit::component::notification::Notification::success(msg), cx);
         cx.notify();
     }
 }

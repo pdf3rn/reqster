@@ -4013,3 +4013,27 @@ Se importó 1 elemento.
 
 Imported {n} items.
 Se importaron {n} elementos.
+
+{n} requests are back.
+Volvieron {n} peticiones.
+
+Clear the pick
+Quitar la selección
+
+Delete the {n} picked requests?
+¿Borrar las {n} peticiones elegidas?
+
+Delete {n} requests…
+Borrar {n} peticiones…
+
+Move {n} requests to
+Mover {n} peticiones a
+
+{n} requests deleted.
+Se borraron {n} peticiones.
+
+{n} requests moved to '{dest}'.
+Se movieron {n} peticiones a '{dest}'.
+
+{n} requests picked
+{n} peticiones elegidas
