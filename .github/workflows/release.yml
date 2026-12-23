@@ -1,13 +1,17 @@
 # Builds Reqster for Windows and Linux and publishes a GitHub release.
 #
-# - Pushing a tag that starts with "v" (for example v0.2.0) builds
-#   everything and creates the release with the files attached.
-# - From the Actions tab ("Run workflow") it builds the same without
-#   publishing anything: the files stay as artifacts of that run.
+# - A push to dev builds and tests everything without publishing: the
+#   files stay as artifacts of that run.
+# - A push to main publishes the version written in Cargo.toml: it tags
+#   v<version> and creates the release with the files attached. If that
+#   version is already published, it only builds.
+# - Pushing a tag that starts with "v" by hand still publishes that tag.
+# - From the Actions tab ("Run workflow") it builds without publishing.
 name: Release
 
 on:
   push:
+    branches: [main, dev]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -28,19 +32,31 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      # Tag to publish, or empty to only build.
+      tag: ${{ steps.v.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
       - id: v
         shell: bash
         run: |
+          base="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' Cargo.toml)"
+          tag=""
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             v="${GITHUB_REF_NAME#v}"
+            tag="${GITHUB_REF_NAME}"
+          elif [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF_NAME}" = "main" ]; then
+            v="$base"
+            if git ls-remote --exit-code --tags origin "refs/tags/v${base}" >/dev/null; then
+              echo "v${base} is already published; building without a release."
+            else
+              tag="v${base}"
+            fi
           else
-            base="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' Cargo.toml)"
             v="${base}~dev.$(git rev-parse --short HEAD)"
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "Version: $v"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Version: $v ${tag:+(publishes $tag)}"
 
   linux:
     name: Linux (deb and AppImage)
@@ -127,7 +143,7 @@ jobs:
   release:
     name: Publish release
     needs: [version, linux, windows]
-    if: github.ref_type == 'tag'
+    if: needs.version.outputs.tag != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -139,8 +155,11 @@ jobs:
         working-directory: dist
         run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
 
+      # Creates the tag on the commit that was built when it does not exist yet.
       - uses: softprops/action-gh-release@v2
         with:
-          name: Reqster ${{ github.ref_name }}
+          tag_name: ${{ needs.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Reqster ${{ needs.version.outputs.tag }}
           generate_release_notes: true
           files: dist/*

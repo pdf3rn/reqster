@@ -389,17 +389,19 @@ while the headers table suggests values for `Accept`:
 
 ### Publishing a new version
 
-The `.github/workflows/release.yml` workflow builds for Windows and Linux on
-GitHub Actions. Pushing a tag that starts with `v` builds the `.zip`, the
-`.deb` and the AppImage and creates the release with everything attached:
+Work happens on the `dev` branch and reaches `main` when it is ready to
+ship. The `.github/workflows/release.yml` workflow builds for Windows and
+Linux on GitHub Actions:
 
-```bash
-git tag v0.2.0
-git push origin v0.2.0
-```
+- A push to `dev` builds and tests everything without publishing; the files
+  stay as artifacts of that run.
+- A push to `main` publishes the version written in `Cargo.toml`: it tags
+  `v<version>`, builds the `.zip`, the `.deb` and the AppImage, and creates
+  the release with everything attached. Raise the version on `dev` before
+  moving it to `main`. If that version is already published, it only builds.
+- Pushing a `v` tag by hand still publishes that tag.
 
-From the Actions tab, "Run workflow" builds the same without publishing
-anything: the files stay as artifacts of that run. To build the Linux
+From the Actions tab, "Run workflow" builds without publishing anything. To build the Linux
 packages on your machine: `packaging/linux/package.sh target/release 0.2.0
 dist` (the AppImage needs `appimagetool`).
 
