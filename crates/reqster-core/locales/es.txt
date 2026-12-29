@@ -2201,7 +2201,7 @@ Tidy and colored
 Ordenada y con colores
 
 Raw
-Tal cual
+Original
 
 The exact text the server sent
 El texto exacto que mandó el servidor
@@ -4041,3 +4041,6 @@ Se movieron {n} peticiones a '{dest}'.
 
 A file name in the repo is too long for Windows. Shorten the names of deep folders or requests, or turn on long paths in Windows.
 Un nombre de archivo del repo es demasiado largo para Windows. Acortá los nombres de las carpetas o peticiones muy anidadas, o activá las rutas largas en Windows.
+
+HTTP
+HTTP

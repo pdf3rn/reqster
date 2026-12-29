@@ -2368,7 +2368,7 @@ impl Reqster {
                     )
                     .child(
                         crate::ui::btn(SharedString::from(format!("{id}-raw")))
-                            .label(t!("Raw"))
+                            .label(t!("HTTP"))
                             .xsmall()
                             .ghost()
                             .selected(raw)
